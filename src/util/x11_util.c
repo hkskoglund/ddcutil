@@ -151,21 +151,19 @@ GPtrArray * get_x11_edids(bool use_screen_resources_current) {
         size_t atom_avail = 0;
         Atom edid_atoms[EDID_NAME_COUNT];
 
-        if( XInternAtoms(disp, (char **)edid_names, EDID_NAME_COUNT, True, edid_atoms) )
+        XInternAtoms(disp, (char **)edid_names, EDID_NAME_COUNT, True, edid_atoms);
+        /* remove missing some atoms */
+        atom_avail = 0;
+        for(size_t atom_count=0; atom_count<EDID_NAME_COUNT; ++atom_count)
         {
-          /* remove missing some atoms */
-          atom_avail = 0;
-          for(size_t atom_count=0; atom_count<EDID_NAME_COUNT; ++atom_count)
+          Atom edid_atom = edid_atoms[atom_count];
+          if( None != edid_atom )
           {
-            Atom edid_atom = edid_atoms[atom_count];
-            if( None != edid_atom )
+            if( atom_avail < atom_count )
             {
-              if( atom_avail < atom_count )
-              {
-                edid_atoms[atom_avail] = edid_atom;
-              }
-              ++atom_avail;
+              edid_atoms[atom_avail] = edid_atom;
             }
+            ++atom_avail;
           }
         }
 
@@ -230,12 +228,19 @@ GPtrArray * get_x11_edids(bool use_screen_resources_current) {
                         {
                            // printf("found edid. nitems = %lu\n", nitems);
                            X11_Edid_Rec * edidrec = calloc(1, sizeof(X11_Edid_Rec));
-                           edidrec->edidbytes = calloc(1,128);
-                           memcpy(edidrec->edidbytes, data, 128);
-                           edidrec->output_name = calloc(1, output_info->nameLen + 1);
-                           memcpy(edidrec->output_name, output_info->name, output_info->nameLen);
-                           g_ptr_array_add(edid_recs, edidrec);
-                           edid_found = true;
+                           if (edidrec) {
+                              edidrec->edidbytes = calloc(1, 128);
+                              edidrec->output_name = calloc(1, output_info->nameLen + 1);
+                              if (edidrec->edidbytes && edidrec->output_name) {
+                                 size_t copy_len = (nitems < 128) ? nitems : 128;
+                                 memcpy(edidrec->edidbytes, data, copy_len);
+                                 memcpy(edidrec->output_name, output_info->name, output_info->nameLen);
+                                 g_ptr_array_add(edid_recs, edidrec);
+                                 edid_found = true;
+                              } else {
+                                 edid_recs_free_func(edidrec);
+                              }
+                           }
 
                           // physical_address = CEDIDParser::GetPhysicalAddressFromEDID(data, nitems);
                         }
@@ -246,7 +251,7 @@ GPtrArray * get_x11_edids(bool use_screen_resources_current) {
                   XRRFreeOutputInfo(output_info);
                 }
                 else
-                  break;  /* problem ? */
+                  continue;  /* problem ? */
               }
               XRRFreeScreenResources(rsrc);
             }
@@ -283,6 +288,7 @@ void free_x11_edids(GPtrArray * edidrecs) {
 bool get_x11_dpms_info(unsigned short * power_level, unsigned char * state) {
    Display *disp = XOpenDisplay(NULL);
    bool result = false;
+   BOOL x_state;
    if( disp ) {
        int major_opcode;
        int minor_opcode;
@@ -295,7 +301,10 @@ bool get_x11_dpms_info(unsigned short * power_level, unsigned char * state) {
            * or disabled (FALSE). The power_level return parameter indicates the current
            * power level (one of DPMSModeOn, DPMSModeStandby, DPMSModeSuspend, or DPMSModeOff.)
            */
-          result = DPMSInfo(disp, power_level, state);
+          result = DPMSInfo(disp, power_level, &x_state);
+          if (result) {
+             *state = (unsigned char)x_state;
+          }
        }
        XCloseDisplay(disp);
    }
@@ -313,5 +322,3 @@ const char* dpms_power_level_name(unsigned short power_level) {
    }
    return name;
 }
-
-
