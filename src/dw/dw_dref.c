@@ -165,21 +165,23 @@ Display_Ref * dw_add_display_by_businfo(I2C_Bus_Info * businfo) {
 Display_Ref * dw_remove_display_by_businfo(I2C_Bus_Info * businfo) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "businfo=%p, busno=%d", businfo, businfo->busno);
-
-   i2c_reset_bus_info(businfo);
    int busno = businfo->busno;
-
    Display_Ref * dref = GET_DREF_BY_BUSNO(businfo->busno, /*ignore_invalid*/ true);
+
    char buf[100];
    g_snprintf(buf, 100, "Removing connected display on bus %d", businfo->busno);
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,"%s", buf);
    SYSLOG2(DDCA_SYSLOG_NOTICE, "%s", buf); // *** TEMP ***
+
    if (dref) {
+      g_mutex_lock(&dref->disconnect_mutex);
       if (dref->disconnected) {
          MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "(%s) Dref %s already marked disconnected", __func__, dref_reprx_t(dref));
          DBGTRC_NOPREFIX(debug, TRACE_GROUP,  "Dref %s already marked disconnected", dref_reprx_t(dref));
       }
       mark_display_ref_removed(dref);
+      i2c_reset_bus_info(businfo);
+      g_mutex_unlock(&dref->disconnect_mutex);
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Updated flags: %s", interpret_dref_flags_t(dref->flags));
    }
    else {
@@ -187,6 +189,7 @@ Display_Ref * dw_remove_display_by_businfo(I2C_Bus_Info * businfo) {
       g_snprintf(s, 80, "No Display_Ref found for i2c bus: %d", busno);
       DBGTRC_NOPREFIX(debug, TRACE_GROUP,"%s", s);
       SYSLOG2(DDCA_SYSLOG_ERROR, "(%s) %s", __func__, s);
+      i2c_reset_bus_info(businfo);
    }
 
    DBGTRC_DONE(debug, TRACE_GROUP, "Returning dref=%p=%s", dref, dref_reprx_t(dref));
