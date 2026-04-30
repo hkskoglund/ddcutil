@@ -228,8 +228,10 @@ gpointer dw_recheck_displays_func(gpointer data) {
 
          DBGTRC_NOPREFIX(false, DDCA_TRC_NONE, "locking process_event_mutex");
          g_mutex_lock(&process_event_mutex);
+         DDCA_Display_Event_Type event_type = (only_emit_connected_if_ddc_working) ?
+                                              DDCA_EVENT_DISPLAY_CONNECTED : DDCA_EVENT_DDC_ENABLED;
          dw_emit_or_queue_display_status_event(
-               DDCA_EVENT_DDC_ENABLED,
+               event_type,
                dref->drm_connector,
                dref,
                dref->io_path,
