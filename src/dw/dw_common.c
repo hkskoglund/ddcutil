@@ -59,6 +59,7 @@
 #include "dw_status_events.h"
 #include "dw_dref.h"
 #ifdef USE_X11
+#include "dw_recheck.h" // For dw_put_recheck_queue
 #include "dw_xevent.h"
 #endif
 
@@ -81,6 +82,8 @@ GMutex    master_dw_mutex;
 bool      watch_laptops                  = false;
 #endif
 
+Bus_Machine_Context bus_status_machines[256];
+#define STABILIZATION_THRESHOLD 3
 
 uint32_t dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode) {
    assert(watch_mode != Watch_Mode_Dynamic);
@@ -509,7 +512,7 @@ void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck) {
    bool debug = false;
    for (int i = 0; i < 256; i++) {
       Bus_Machine_Context *ctx = &bus_status_machines[i];
-      bool hardware_present = i2c_device_exists(i) && i2c_bus_has_edid_check(i);
+      bool hardware_present = i2c_device_exists(i) && i2c_edid_exists(i);
 
       switch (ctx->state) {
       case BUS_ST_EMPTY:
