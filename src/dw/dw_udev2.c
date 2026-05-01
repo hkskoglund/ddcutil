@@ -97,8 +97,8 @@ bool exclude_event( Udev_Event_Detail * detail) {
 /** Poll udev to watch for display connection/disconnection
  *
  *  @param  watch_loop_millisec
- *  @retval true   returning because watching terminated
- *  @retval false  display change detected
+ *  @retval true   display change detected (udev event)
+ *  @retval false  poll timed out or watching terminated
  */
 bool dw_udev_watch(int watch_loop_millisec) {
    bool debug = false;
@@ -113,6 +113,7 @@ bool dw_udev_watch(int watch_loop_millisec) {
    fds.fd = monitor_fd;
    fds.events = POLLIN;
 
+   bool event_found = false;
    bool found = false;
    int pollctr = 0;
    while(!found && !terminate_watch_thread) {
@@ -122,7 +123,8 @@ bool dw_udev_watch(int watch_loop_millisec) {
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling poll()...(%d)", pollctr);
       int rc = poll(&fds, 1, poll_timeout_millisec);   // consider using ppol()
       if (rc == 0) {
-         // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "poll() timed out");
+         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "poll() timed out - returning to allow periodic scan");
+         found = true;
       }
       else if (rc < 0) {
          DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "poll() failed, errno=%d", errno);
@@ -135,7 +137,8 @@ bool dw_udev_watch(int watch_loop_millisec) {
                // Udev is a wake signal only. 
                // We don't parse the event type here to avoid edge-trigger racing.
                DBGTRC(debug, DDCA_TRC_NONE, "Udev activity detected - triggering state machine scan");
-               found = true; 
+               found = true;
+               event_found = true;
                udev_device_unref(dev);
             }
             else {
@@ -149,8 +152,8 @@ bool dw_udev_watch(int watch_loop_millisec) {
       }
    }
 
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, terminate_watch_thread, "");
-   return terminate_watch_thread;
+   DBGTRC_RET_BOOL(debug, TRACE_GROUP, event_found, "");
+   return event_found;
 }
 
 

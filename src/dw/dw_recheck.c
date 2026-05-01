@@ -178,7 +178,7 @@ gpointer dw_recheck_displays_func(gpointer data) {
    GQueue * to_check_again = g_queue_new();
 
    int sleep_interval_millis = 200;    // temp
-   int max_sleep_time_millis = 3000;
+   int max_sleep_time_millis = 5000;
    int pop_interval_millis   = 100;
 
    while (!terminate_watch_thread) {

@@ -16,6 +16,7 @@ extern bool recheck_thread_active;   // ?? needed?
 extern GMutex process_event_mutex;
 
 gpointer dw_watch_display_connections(gpointer data);
+void invoke_process_screen_change_event(GPtrArray* displays_to_recheck, bool full_scan);
 void init_dw_poll();
 
 #endif /* DW_POLL_H_ */

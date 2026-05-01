@@ -82,19 +82,15 @@ bool recheck_thread_active = false;
 GMutex process_event_mutex;
 
 
-STATIC void process_screen_change_event(
-      GPtrArray * displays_to_recheck
-      )
+STATIC void process_screen_change_event(GPtrArray * displays_to_recheck, bool full_scan)
 {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
-   dw_update_bus_state_machine(displays_to_recheck);
+   dw_update_bus_state_machine(displays_to_recheck, full_scan);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
-
-void invoke_process_screen_change_event(
-      GPtrArray* displays_to_recheck)
+void invoke_process_screen_change_event(GPtrArray* displays_to_recheck, bool full_scan)
 {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "");
@@ -107,7 +103,7 @@ void invoke_process_screen_change_event(
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Processing screen change event");
 
    // The per-bus state machine handles stabilization and hotplug logic
-   process_screen_change_event(displays_to_recheck);
+   process_screen_change_event(displays_to_recheck, full_scan);
 
    g_mutex_unlock(&process_event_mutex);
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "unlocked process_event_mutex");
@@ -191,11 +187,10 @@ gpointer dw_watch_display_connections(gpointer data) {
          continue;
       dw_terminate_if_invalid_thread_or_process(cur_pid, cur_tid);
 
+       bool full_scan = true;
       if (wdd->watch_mode == Watch_Mode_Udev) {
-         // sem_wait(&sem);
-         // close the door behind us:
-         // sem_post(&sem);
-         dw_udev_watch(wdd->watch_loop_millisec);
+         // dw_udev_watch now returns true if an event occurred, false on timeout
+         full_scan = dw_udev_watch(wdd->watch_loop_millisec);
          if (terminate_watch_thread)
             continue;
       }
@@ -225,23 +220,14 @@ gpointer dw_watch_display_connections(gpointer data) {
 
       uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
       uint64_t elapsed_ms = NANOS2MILLIS(elapsed_ns);
-      char * msg = g_strdup_printf(
-                      "Time since last return from sleep = %"PRIu64" ns = %"PRIu64" ms",
-                      elapsed_ns, elapsed_ms);
-      DBGTRC(debug, TRACE_GROUP, "%s", msg);
-      syslog(LOG_WARNING, "%s", msg);
-      free(msg);
+      
 
       if (elapsed_ms < 1000) {
          uint64_t remaining_sleep_ms = 1000 - elapsed_ms;
-         char * msg2 = g_strdup_printf("Sleeping for %"PRIu64, remaining_sleep_ms);
-         syslog(LOG_WARNING, "%s", msg2);
-         DBGTRC(debug, DDCA_TRC_NONE, "%s", msg2);
-         LOGGABLE_SLEEP(remaining_sleep_ms, SLEEP_OPT_TRACEABLE, LOG_WARNING, "%s", msg2);
-         free(msg2);
+         SLEEP_MILLIS_SIMPLE(remaining_sleep_ms);
       }
 
-      invoke_process_screen_change_event(displays_to_recheck);
+      invoke_process_screen_change_event(displays_to_recheck, full_scan);
 
    } // while()
 

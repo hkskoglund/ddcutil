@@ -6,6 +6,11 @@
 #ifndef DW_COMMON_H_
 #define DW_COMMON_H_
 
+/** Enable logic to identify and ignore laptop displays. 
+ *  This can also be enabled via compiler flags: -DLAPTOPS_IGNORABLE 
+ */
+#define LAPTOPS_IGNORABLE
+
 #include <glib-2.0/glib.h>
 #include <sys/types.h>
 
@@ -119,7 +124,7 @@ bool dw_hotplug_change_handler(
       GArray * events_queue,
       GPtrArray * drefs_to_recheck);
 
-void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck);
+void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck, bool full_scan);
 
 void record_active_callback_thread(GThread* thread);
 void remove_active_callback_thread(GThread* thread);

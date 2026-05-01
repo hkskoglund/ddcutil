@@ -505,13 +505,31 @@ bool dw_hotplug_change_handler(
    return event_emitted;
 }
 
+static const char * bus_status_state_name(Bus_Status_State state) {
+   switch (state) {
+      case BUS_ST_EMPTY:     return "EMPTY";
+      case BUS_ST_ATTACHING: return "ATTACHING";
+      case BUS_ST_READY:     return "READY";
+      case BUS_ST_DETACHING: return "DETACHING";
+      default:               return "UNKNOWN";
+   }
+}
+
 /** Performs per-bus state machine updates based on hardware sampling.
  *  Only emits events when a state transition becomes stable.
+ *
+ *  @param drefs_to_recheck  array to populate if DDC not yet working
+ *  @param full_scan         if true, check all 256 buses. If false,
+ *                           only check buses that are not in EMPTY state.
  */
-void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck) {
+void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck, bool full_scan) {
    bool debug = false;
    for (int i = 0; i < 256; i++) {
       Bus_Machine_Context *ctx = &bus_status_machines[i];
+
+      if (!full_scan && ctx->state == BUS_ST_EMPTY)
+         continue;
+
       bool hardware_present = i2c_device_exists(i) && i2c_edid_exists(i);
 
       switch (ctx->state) {
@@ -519,6 +537,8 @@ void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck) {
          if (hardware_present) {
             ctx->state = BUS_ST_ATTACHING;
             ctx->consistent_samples = 1;
+            DBGTRC(debug, TRACE_GROUP, "Bus %d: EMPTY -> ATTACHING", i);
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: EMPTY -> ATTACHING", i);
          }
          break;
 
@@ -526,12 +546,23 @@ void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck) {
          if (hardware_present) {
             ctx->consistent_samples++;
             if (ctx->consistent_samples >= STABILIZATION_THRESHOLD) {
-               DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: ATTACHED", i);
+               DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: ATTACHED (ctx: state=%s, samples=%d)", i, bus_status_state_name(ctx->state), ctx->consistent_samples);
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d stabilized: ATTACHED (ctx: state=%s, samples=%d)", i, bus_status_state_name(ctx->state), ctx->consistent_samples);
                I2C_Bus_Info *businfo = i2c_get_and_check_bus_info(i);
                if (businfo && businfo->edid) {
+#ifdef LAPTOPS_IGNORABLE
+                  if (!watch_laptops && (businfo->flags & I2C_BUS_LAPTOP)) {
+                     DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: ATTACHED (ignoring laptop display)", i);
+                     SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d stabilized: ATTACHED (ignoring laptop display)", i);
+                     ctx->state = BUS_ST_READY;
+                  }
+                  else {
+#endif
                   Display_Ref* dref = dw_add_display_by_businfo(businfo);
                   if (dref) {
                      ctx->state = BUS_ST_READY;
+                     DBGTRC(debug, TRACE_GROUP, "Bus %d: ATTACHING -> READY", i);
+                     SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: ATTACHING -> READY", i);
                      // Integrate recheck logic if DDC isn't ready
                      if (!(dref->flags & DREF_DDC_COMMUNICATION_WORKING) && drefs_to_recheck) {
                         g_ptr_array_add(drefs_to_recheck, dref);
@@ -540,11 +571,16 @@ void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck) {
                      dw_emit_or_queue_display_status_event(DDCA_EVENT_DISPLAY_CONNECTED, 
                                                           businfo->drm_connector_name, dref, dref->io_path, NULL);
                   }
+#ifdef LAPTOPS_IGNORABLE
+                  }
+#endif
                }
             }
          } else {
             ctx->state = BUS_ST_EMPTY;
             ctx->consistent_samples = 0;
+            DBGTRC(debug, TRACE_GROUP, "Bus %d: ATTACHING -> EMPTY (hardware lost during stabilization)", i);
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: ATTACHING -> EMPTY (hardware lost during stabilization)", i);
          }
          break;
 
@@ -552,6 +588,8 @@ void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck) {
          if (!hardware_present) {
             ctx->state = BUS_ST_DETACHING;
             ctx->consistent_samples = 1;
+            DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> DETACHING", i);
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: READY -> DETACHING", i);
          }
          break;
 
@@ -559,21 +597,37 @@ void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck) {
          if (!hardware_present) {
             ctx->consistent_samples++;
             if (ctx->consistent_samples >= STABILIZATION_THRESHOLD) {
-               DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: DETACHED", i);
+               DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: DETACHED (ctx: state=%s, samples=%d)", i, bus_status_state_name(ctx->state), ctx->consistent_samples);
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d stabilized: DETACHED (ctx: state=%s, samples=%d)", i, bus_status_state_name(ctx->state), ctx->consistent_samples);
                I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(i);
                if (businfo) {
+#ifdef LAPTOPS_IGNORABLE
+                  if (businfo->flags & I2C_BUS_LAPTOP) {
+                     DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: DETACHED (ignoring laptop display)", i);
+                     SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d stabilized: DETACHED (ignoring laptop display)", i);
+                     i2c_reset_bus_info(businfo);
+                  }
+                  else {
+#endif
                   Display_Ref* dref = dw_remove_display_by_businfo(businfo);
                   if (dref) {
                      dw_emit_or_queue_display_status_event(DDCA_EVENT_DISPLAY_DISCONNECTED,
                                                           dref->drm_connector, dref, dref->io_path, NULL);
                   }
+#ifdef LAPTOPS_IGNORABLE
+                  }
+#endif
                }
                ctx->state = BUS_ST_EMPTY;
                ctx->consistent_samples = 0;
+               DBGTRC(debug, TRACE_GROUP, "Bus %d: DETACHING -> EMPTY", i);
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: DETACHING -> EMPTY", i);
             }
          } else {
             ctx->state = BUS_ST_READY;
             ctx->consistent_samples = 0;
+            DBGTRC(debug, TRACE_GROUP, "Bus %d: DETACHING -> READY (hardware reappeared during stabilization)", i);
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: DETACHING -> READY (hardware reappeared during stabilization)", i);
          }
          break;
       }
