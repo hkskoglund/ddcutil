@@ -75,6 +75,11 @@ void dw_udev_teardown() {
 bool exclude_event( Udev_Event_Detail * detail) {
    bool exclude = false;
 
+   // Ignore events in the drm subsystem that do not specify a connector.
+   // Events in the i2c-dev subsystem typically do not have a connector property.
+   if (streq(detail->prop_subsystem, "drm") && detail->prop_connector == NULL)
+      exclude = true;
+
 #ifdef NO
    // excludes drm change events
    if (str_starts_with(detail->prop_devname, "/dev/dri"))
@@ -127,43 +132,10 @@ bool dw_udev_watch(int watch_loop_millisec) {
          if (fds.revents&POLLIN) {
             struct udev_device *dev = udev_monitor_receive_device(mon);
             if (dev) {
-               DBGTRC(debug, DDCA_TRC_NONE, "Udev event detected");
-               SYSLOG2(DDCA_SYSLOG_NOTICE, "Udev event detected");
-
-               Udev_Event_Detail * detail = collect_udev_event_detail(dev);
-               if (!exclude_event(detail)) {
-                  found = true;
-                  if (debug || report_udev_events) {
-                     dbgrpt_udev_event_basic_detail(detail,1);
-                  }
-                  char * connector_msg = NULL;
-                  if (detail->prop_connector) {
-                     I2C_Bus_Info * businfo = NULL;
-                     int ival = 0;
-                     bool valid_int = str_to_int(detail->prop_connector, &ival, 10);
-                     if (valid_int) {
-                        businfo = i2c_find_businfo_by_drm_connector_id(ival);
-                        if (businfo) {
-                           connector_msg = g_strdup_printf(
-                               "prop_connector = %d -> /dev/i2c-%d",
-                                 ival, businfo->busno);
-                        }
-                     }
-                     if (!businfo) {
-                        connector_msg = g_strdup_printf(
-                              "Could not find I2C_Bus_Info for connector id: %s",
-                              detail->prop_connector);
-                     }
-                  }
-                  GPtrArray* collector = udev_event_detail_to_collector(detail, NULL);  // allocates collector
-                  if (connector_msg) {
-                     g_ptr_array_add(collector, strdup(connector_msg));
-                     free(connector_msg);
-                  }
-                  g_ptr_array_to_syslog(LOG_DEBUG, collector, /*ornament*/ true, /*tag*/ NULL);
-                  g_ptr_array_free(collector, true);
-               }
-               free_udev_event_detail(detail);
+               // Udev is a wake signal only. 
+               // We don't parse the event type here to avoid edge-trigger racing.
+               DBGTRC(debug, DDCA_TRC_NONE, "Udev activity detected - triggering state machine scan");
+               found = true; 
                udev_device_unref(dev);
             }
             else {

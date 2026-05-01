@@ -41,6 +41,21 @@ typedef void (*Display_Change_Handler)(
                  GPtrArray *          connectors_removed,
                  GPtrArray *          connectors_added);
 
+typedef enum {
+   BUS_ST_EMPTY,      // No monitor detected
+   BUS_ST_ATTACHING,  // Monitor detected, waiting for stability
+   BUS_ST_READY,      // Stable connection, CONNECTED event emitted
+   BUS_ST_DETACHING   // Monitor gone, waiting for stability
+} Bus_Status_State;
+
+typedef struct {
+   Bus_Status_State state;
+   int              consistent_samples;
+   Parsed_Edid *    pending_edid;
+} Bus_Machine_Context;
+
+extern Bus_Machine_Context bus_status_machines[256];
+
 #define WATCH_DISPLAYS_DATA_MARKER "WDDM"
 typedef struct {
    char                     marker[4];
@@ -103,6 +118,8 @@ bool dw_hotplug_change_handler(
       Bit_Set_256    bs_buses_w_edid_added,
       GArray * events_queue,
       GPtrArray * drefs_to_recheck);
+
+void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck);
 
 void record_active_callback_thread(GThread* thread);
 void remove_active_callback_thread(GThread* thread);

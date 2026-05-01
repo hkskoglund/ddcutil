@@ -502,6 +502,80 @@ bool dw_hotplug_change_handler(
    return event_emitted;
 }
 
+/** Performs per-bus state machine updates based on hardware sampling.
+ *  Only emits events when a state transition becomes stable.
+ */
+void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck) {
+   bool debug = false;
+   for (int i = 0; i < 256; i++) {
+      Bus_Machine_Context *ctx = &bus_status_machines[i];
+      bool hardware_present = i2c_device_exists(i) && i2c_bus_has_edid_check(i);
+
+      switch (ctx->state) {
+      case BUS_ST_EMPTY:
+         if (hardware_present) {
+            ctx->state = BUS_ST_ATTACHING;
+            ctx->consistent_samples = 1;
+         }
+         break;
+
+      case BUS_ST_ATTACHING:
+         if (hardware_present) {
+            ctx->consistent_samples++;
+            if (ctx->consistent_samples >= STABILIZATION_THRESHOLD) {
+               DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: ATTACHED", i);
+               I2C_Bus_Info *businfo = i2c_get_and_check_bus_info(i);
+               if (businfo && businfo->edid) {
+                  Display_Ref* dref = dw_add_display_by_businfo(businfo);
+                  if (dref) {
+                     ctx->state = BUS_ST_READY;
+                     // Integrate recheck logic if DDC isn't ready
+                     if (!(dref->flags & DREF_DDC_COMMUNICATION_WORKING) && drefs_to_recheck) {
+                        g_ptr_array_add(drefs_to_recheck, dref);
+                        dw_put_recheck_queue(dref);
+                     }
+                     dw_emit_or_queue_display_status_event(DDCA_EVENT_DISPLAY_CONNECTED, 
+                                                          businfo->drm_connector_name, dref, dref->io_path, NULL);
+                  }
+               }
+            }
+         } else {
+            ctx->state = BUS_ST_EMPTY;
+            ctx->consistent_samples = 0;
+         }
+         break;
+
+      case BUS_ST_READY:
+         if (!hardware_present) {
+            ctx->state = BUS_ST_DETACHING;
+            ctx->consistent_samples = 1;
+         }
+         break;
+
+      case BUS_ST_DETACHING:
+         if (!hardware_present) {
+            ctx->consistent_samples++;
+            if (ctx->consistent_samples >= STABILIZATION_THRESHOLD) {
+               DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: DETACHED", i);
+               I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(i);
+               if (businfo) {
+                  Display_Ref* dref = dw_remove_display_by_businfo(businfo);
+                  if (dref) {
+                     dw_emit_or_queue_display_status_event(DDCA_EVENT_DISPLAY_DISCONNECTED,
+                                                          dref->drm_connector, dref, dref->io_path, NULL);
+                  }
+               }
+               ctx->state = BUS_ST_EMPTY;
+               ctx->consistent_samples = 0;
+            }
+         } else {
+            ctx->state = BUS_ST_READY;
+            ctx->consistent_samples = 0;
+         }
+         break;
+      }
+   }
+}
 
 #ifdef OLD
 /** Repeatedly calls i2c_detect_buses0() until the value read equals the prior value.
@@ -655,4 +729,5 @@ void init_dw_common() {
    RTTI_ADD_FUNC(active_callback_thread_ct);
 
    g_mutex_init(&master_dw_mutex);
+   memset(bus_status_machines, 0, sizeof(bus_status_machines));
 }

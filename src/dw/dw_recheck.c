@@ -225,7 +225,8 @@ gpointer dw_recheck_displays_func(gpointer data) {
              "ddc became enabled for %s after %ld milliseconds",
               dref_reprx_t(dref), NANOS2MILLIS(cur_realtime_nanosec() - rqe->initial_ts_nanos));
          dref->dispno = ++dispno_max;
-
+         dref->flags |= DREF_DDC_COMMUNICATION_WORKING;
+         
          DBGTRC_NOPREFIX(false, DDCA_TRC_NONE, "locking process_event_mutex");
          g_mutex_lock(&process_event_mutex);
          DDCA_Display_Event_Type event_type = (only_emit_connected_if_ddc_working) ?
