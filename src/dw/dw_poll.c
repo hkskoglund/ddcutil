@@ -75,6 +75,7 @@
 // Trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 
+uint64_t post_resume_delay_ms = 5000; // Define the global variable
 int  nonudev_poll_loop_millisec = DEFAULT_UDEV_WATCH_LOOP_MILLISEC;   // 2000;
 int  retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLISEC;
 bool stabilize_added_buses_w_edid;  // if set, stabilize when displays added as well as removed
@@ -219,15 +220,6 @@ gpointer dw_watch_display_connections(gpointer data) {
          }
       }
 #endif
-
-      uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
-      uint64_t elapsed_ms = NANOS2MILLIS(elapsed_ns);
-      
-
-      if (elapsed_ms < 1000) {
-         uint64_t remaining_sleep_ms = 1000 - elapsed_ms;
-         SLEEP_MILLIS_SIMPLE(remaining_sleep_ms);
-      }
 
       invoke_process_screen_change_event(displays_to_recheck, full_scan);
 

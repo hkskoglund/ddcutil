@@ -23,9 +23,12 @@
 #include "util/debug_util.h"
 #include "util/report_util.h"
 #include "util/string_util.h"
+#include "util/timestamp.h"  // For NANOS2MILLIS
 #include "util/udev_util.h"
+#include "util/dbus_util.h"   // For ldbus_elapsed_since_resume_from_sleep_ns
 
 #include "base/core.h"
+#include "base/sleep.h" 
 #include "base/rtti.h"
 /** \endcond */
 
@@ -33,6 +36,7 @@
 
 #include "dw/dw_udev2.h"
 
+#include "dw_poll.h" // For post_resume_delay_ms
 // Trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 
@@ -74,6 +78,10 @@ void dw_udev_teardown() {
 
 bool exclude_event( Udev_Event_Detail * detail) {
    bool exclude = false;
+
+   // Ignore events that do not specify a connector
+   if (detail->prop_connector == NULL)
+      exclude = true;
 
 #ifdef NO
    // excludes drm change events

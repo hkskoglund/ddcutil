@@ -360,6 +360,11 @@ dw_stop_watch_displays(bool wait, DDCA_Display_Event_Class* enabled_classes_loc)
       terminate_watch_thread = true;
 #endif
 
+      // Reset the state machine to EMPTY. When the watch restarts (e.g. after resume), 
+      // it should start from a clean slate to avoid ghost disconnect events 
+      // caused by transiently unreadable EDIDs during hardware wake-up.
+      dw_clear_bus_state_machine();
+
       // DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Waiting %d millisec for watch thread to terminate...", 4000);
       // usleep(4000*1000);  // greater than the sleep in watch_displays_using_poll()
       if (wait) {

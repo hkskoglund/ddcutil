@@ -41,6 +41,8 @@ extern bool primitive_sysfs;
 #define I2C_BUS_SYSFS_KNOWN_RELIABLE     0x0010
 #define I2C_BUS_INITIAL_CHECK_DONE       0x0020
 #define I2C_BUS_DDC_DISABLED             0x0040
+#define I2C_BUS_MST                      0x0080
+#define I2C_BUS_DPAUX                    0x4000
 
 // Flags that can change when monitor connected/disconnected
 // #define I2C_BUS_ADDR_0X50             0x----    ///< detected I2C bus address 0x50, may or may not have valid EDID

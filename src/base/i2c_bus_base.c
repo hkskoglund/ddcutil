@@ -67,6 +67,8 @@ Value_Name_Table i2c_bus_flags_table = {
 #endif
       VN(I2C_BUS_INITIAL_CHECK_DONE),
       VN(I2C_BUS_DDC_DISABLED),
+      VN(I2C_BUS_MST),
+      VN(I2C_BUS_DPAUX),
       VN(I2C_BUS_DDC_CHECKS_IGNORABLE),
       VN(I2C_BUS_SYSFS_KNOWN_RELIABLE),
       VN_END

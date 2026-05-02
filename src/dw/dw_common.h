@@ -114,12 +114,14 @@ typedef enum {
 typedef struct {
    Bus_Status_State state;
    int              consistent_samples;
+   int              stabilization_threshold;
 } Bus_Machine_Context;
 
 extern Bus_Machine_Context bus_status_machines[256];
 
 void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck, bool full_scan);
 bool dw_has_any_transitional_bus_machines();
+void dw_clear_bus_state_machine();
 void dw_sync_bus_state_machine_with_current_displays();
 void record_active_callback_thread(GThread* thread);
 void remove_active_callback_thread(GThread* thread);

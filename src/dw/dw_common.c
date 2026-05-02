@@ -19,10 +19,12 @@
 #include <unistd.h>
 
 #include "util/common_inlines.h"
+#include "util/dbus_util.h"
 #include "util/coredefs.h"
 #include "util/data_structures.h"
 #include "util/debug_util.h"
 #include "util/file_util.h"
+#include "util/timestamp.h"
 #include "util/glib_string_util.h"
 #include "util/glib_util.h"
 #include "util/i2c_util.h"
@@ -62,6 +64,7 @@
 #include "dw_recheck.h" // For dw_put_recheck_queue
 #include "dw_xevent.h"
 #endif
+#include "dw_poll.h"
 
 #include "dw_common.h"
 
@@ -83,7 +86,7 @@ bool      watch_laptops                  = false;
 #endif
 
 Bus_Machine_Context bus_status_machines[256];
-#define STABILIZATION_THRESHOLD 3
+#define STABILIZATION_THRESHOLD 10
 
 uint32_t dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode) {
    assert(watch_mode != Watch_Mode_Dynamic);
@@ -537,15 +540,38 @@ void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck, bool full_scan) {
          if (hardware_present) {
             ctx->state = BUS_ST_ATTACHING;
             ctx->consistent_samples = 1;
-            DBGTRC(debug, TRACE_GROUP, "Bus %d: EMPTY -> ATTACHING", i);
-            SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: EMPTY -> ATTACHING", i);
+
+            // Default to the long threshold (e.g. 10 samples / 5 seconds)
+            ctx->stabilization_threshold = STABILIZATION_THRESHOLD;
+
+            // Heuristic: If the system is stable (not recently resumed), we can allow
+            // standard hardware buses to stabilize faster than DP-Aux or MST buses.
+            uint64_t elapsed_ms = NANOS2MILLIS(ldbus_elapsed_since_resume_from_sleep_ns());
+            if (elapsed_ms > post_resume_delay_ms) {
+               char * bus_name = get_i2c_device_sysfs_name(i);
+               bool is_slow_bus = false;
+               if (bus_name) {
+                  // Check for strings associated with slow DP-Aux or MST interfaces
+                  if (strstr(bus_name, "aux") || strstr(bus_name, "DPMST")) {
+                     is_slow_bus = true;
+                  }
+                  free(bus_name);
+               }
+               
+               if (!is_slow_bus) {
+                  ctx->stabilization_threshold = 4; // 2 seconds for "fast" buses
+               }
+            }
+
+            DBGTRC(debug, TRACE_GROUP, "Bus %d: EMPTY -> ATTACHING (threshold=%d)", i, ctx->stabilization_threshold);
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: EMPTY -> ATTACHING (threshold=%d)", i, ctx->stabilization_threshold);
          }
          break;
 
       case BUS_ST_ATTACHING:
          if (hardware_present) {
             ctx->consistent_samples++;
-            if (ctx->consistent_samples >= STABILIZATION_THRESHOLD) {
+            if (ctx->consistent_samples >= ctx->stabilization_threshold) {
                DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: ATTACHED (ctx: state=%s, samples=%d)", i, bus_status_state_name(ctx->state), ctx->consistent_samples);
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d stabilized: ATTACHED (ctx: state=%s, samples=%d)", i, bus_status_state_name(ctx->state), ctx->consistent_samples);
                I2C_Bus_Info *businfo = i2c_get_and_check_bus_info(i);
@@ -595,6 +621,7 @@ void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck, bool full_scan) {
          if (!hardware_present) {
             ctx->state = BUS_ST_DETACHING;
             ctx->consistent_samples = 1;
+            ctx->stabilization_threshold = STABILIZATION_THRESHOLD; // Always cautious for detachment
             DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> DETACHING", i);
             SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: READY -> DETACHING", i);
          }
@@ -603,7 +630,7 @@ void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck, bool full_scan) {
       case BUS_ST_DETACHING:
          if (!hardware_present) {
             ctx->consistent_samples++;
-            if (ctx->consistent_samples >= STABILIZATION_THRESHOLD) {
+            if (ctx->consistent_samples >= ctx->stabilization_threshold) {
                DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: DETACHED (ctx: state=%s, samples=%d)", i, bus_status_state_name(ctx->state), ctx->consistent_samples);
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d stabilized: DETACHED (ctx: state=%s, samples=%d)", i, bus_status_state_name(ctx->state), ctx->consistent_samples);
                I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(i);
@@ -650,15 +677,23 @@ bool dw_has_any_transitional_bus_machines() {
    return false;
 }
 
-void dw_sync_bus_state_machine_with_current_displays() {
+void dw_clear_bus_state_machine() {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
    for (int i = 0; i < 256; i++) {
       bus_status_machines[i].state = BUS_ST_EMPTY;
       bus_status_machines[i].consistent_samples = 0;
+      bus_status_machines[i].stabilization_threshold = STABILIZATION_THRESHOLD;
    }
+   DBGTRC_DONE(debug, TRACE_GROUP, "");
+}
 
+void dw_sync_bus_state_machine_with_current_displays() {
+   bool debug = false;
+   DBGTRC_STARTING(debug, TRACE_GROUP, "");
+
+   dw_clear_bus_state_machine();
    g_mutex_lock(&all_display_refs_mutex);
    if (all_display_refs) {
       for (int i = 0; i < all_display_refs->len; i++) {
@@ -824,6 +859,7 @@ void init_dw_common() {
    RTTI_ADD_FUNC(dw_emit_deferred_events);
    RTTI_ADD_FUNC(dw_hotplug_change_handler);
    RTTI_ADD_FUNC(dw_update_bus_state_machine);
+   RTTI_ADD_FUNC(dw_clear_bus_state_machine);
    RTTI_ADD_FUNC(dw_has_any_transitional_bus_machines);
    RTTI_ADD_FUNC(dw_sync_bus_state_machine_with_current_displays);
    RTTI_ADD_FUNC(record_active_callback_thread);
