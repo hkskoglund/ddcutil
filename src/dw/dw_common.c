@@ -568,8 +568,15 @@ void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck, bool full_scan) {
                         g_ptr_array_add(drefs_to_recheck, dref);
                         dw_put_recheck_queue(dref);
                      }
-                     dw_emit_or_queue_display_status_event(DDCA_EVENT_DISPLAY_CONNECTED, 
-                                                          businfo->drm_connector_name, dref, dref->io_path, NULL);
+                     bool skip_connected = only_emit_connected_if_ddc_working &&
+                                           !(dref->flags & DREF_DDC_COMMUNICATION_WORKING);
+                     if (skip_connected) {
+                        DBGTRC(debug, TRACE_GROUP, "Suppressing CONNECTED event for %s (DDC not yet working)", dref_reprx_t(dref));
+                        SYSLOG2(DDCA_SYSLOG_NOTICE, "Suppressing CONNECTED event for %s (DDC not yet working)", dref_reprx_t(dref));
+                     } else {
+                        dw_emit_or_queue_display_status_event(DDCA_EVENT_DISPLAY_CONNECTED, 
+                                                             businfo->drm_connector_name, dref, dref->io_path, NULL);
+                     }
                   }
 #ifdef LAPTOPS_IGNORABLE
                   }

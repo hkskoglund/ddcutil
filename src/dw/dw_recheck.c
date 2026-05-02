@@ -248,7 +248,7 @@ gpointer dw_recheck_displays_func(gpointer data) {
                 dref_reprx_t(dref),
                 NANOS2MILLIS(cur_time_nanos - rqe->initial_ts_nanos));
 
-            dref->dispno = DISPNO_REMOVED;
+            mark_display_ref_removed(dref);
              dw_emit_or_queue_display_status_event(
                    DDCA_EVENT_DISPLAY_DISCONNECTED,
                    dref->drm_connector,
