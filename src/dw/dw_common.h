@@ -6,11 +6,6 @@
 #ifndef DW_COMMON_H_
 #define DW_COMMON_H_
 
-/** Enable logic to identify and ignore laptop displays. 
- *  This can also be enabled via compiler flags: -DLAPTOPS_IGNORABLE 
- */
-#define LAPTOPS_IGNORABLE
-
 #include <glib-2.0/glib.h>
 #include <sys/types.h>
 
@@ -29,8 +24,8 @@ extern uint16_t   udev_watch_loop_millisec;
 extern uint16_t   poll_watch_loop_millisec;
 extern uint16_t   xevent_watch_loop_millisec;
 extern bool       terminate_watch_thread;
-extern bool       terminate_using_x11_event;
 extern bool       only_emit_connected_if_ddc_working;
+extern bool       terminate_using_x11_event;
 extern GMutex     master_dw_mutex;
 #ifdef LAPTOPS_IGNORABLE
 extern bool       watch_laptops;
@@ -45,21 +40,6 @@ typedef void (*Display_Change_Handler)(
                  GPtrArray *          buses_added,
                  GPtrArray *          connectors_removed,
                  GPtrArray *          connectors_added);
-
-typedef enum {
-   BUS_ST_EMPTY,      // No monitor detected
-   BUS_ST_ATTACHING,  // Monitor detected, waiting for stability
-   BUS_ST_READY,      // Stable connection, CONNECTED event emitted
-   BUS_ST_DETACHING   // Monitor gone, waiting for stability
-} Bus_Status_State;
-
-typedef struct {
-   Bus_Status_State state;
-   int              consistent_samples;
-   Parsed_Edid *    pending_edid;
-} Bus_Machine_Context;
-
-extern Bus_Machine_Context bus_status_machines[256];
 
 #define WATCH_DISPLAYS_DATA_MARKER "WDDM"
 typedef struct {
@@ -124,8 +104,23 @@ bool dw_hotplug_change_handler(
       GArray * events_queue,
       GPtrArray * drefs_to_recheck);
 
-void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck, bool full_scan);
+typedef enum {
+   BUS_ST_EMPTY,
+   BUS_ST_ATTACHING,
+   BUS_ST_READY,
+   BUS_ST_DETACHING,
+} Bus_Status_State;
 
+typedef struct {
+   Bus_Status_State state;
+   int              consistent_samples;
+} Bus_Machine_Context;
+
+extern Bus_Machine_Context bus_status_machines[256];
+
+void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck, bool full_scan);
+bool dw_has_any_transitional_bus_machines();
+void dw_sync_bus_state_machine_with_current_displays();
 void record_active_callback_thread(GThread* thread);
 void remove_active_callback_thread(GThread* thread);
 int  active_callback_thread_ct();

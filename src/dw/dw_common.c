@@ -634,6 +634,41 @@ void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck, bool full_scan) {
    }
 }
 
+bool dw_has_any_transitional_bus_machines() {
+   for (int i = 0; i < 256; i++) {
+      if (bus_status_machines[i].state == BUS_ST_ATTACHING ||
+          bus_status_machines[i].state == BUS_ST_DETACHING)
+         return true;
+   }
+   return false;
+}
+
+void dw_sync_bus_state_machine_with_current_displays() {
+   bool debug = false;
+   DBGTRC_STARTING(debug, TRACE_GROUP, "");
+
+   for (int i = 0; i < 256; i++) {
+      bus_status_machines[i].state = BUS_ST_EMPTY;
+      bus_status_machines[i].consistent_samples = 0;
+   }
+
+   g_mutex_lock(&all_display_refs_mutex);
+   if (all_display_refs) {
+      for (int i = 0; i < all_display_refs->len; i++) {
+         Display_Ref * dref = g_ptr_array_index(all_display_refs, i);
+         if (dref && !dref->disconnected && dref->io_path.io_mode == DDCA_IO_I2C) {
+            int busno = dref->io_path.path.i2c_busno;
+            if (busno >= 0 && busno < 256) {
+               bus_status_machines[busno].state = BUS_ST_READY;
+               DBGTRC(debug, TRACE_GROUP, "Synced Bus %d to READY", busno);
+            }
+         }
+      }
+   }
+   g_mutex_unlock(&all_display_refs_mutex);
+   DBGTRC_DONE(debug, TRACE_GROUP, "");
+}
+
 #ifdef OLD
 /** Repeatedly calls i2c_detect_buses0() until the value read equals the prior value.
  *
@@ -781,10 +816,13 @@ void init_dw_common() {
    RTTI_ADD_FUNC(dw_stabilized_buses_bs);
    RTTI_ADD_FUNC(dw_emit_deferred_events);
    RTTI_ADD_FUNC(dw_hotplug_change_handler);
+   RTTI_ADD_FUNC(dw_update_bus_state_machine);
+   RTTI_ADD_FUNC(dw_has_any_transitional_bus_machines);
+   RTTI_ADD_FUNC(dw_sync_bus_state_machine_with_current_displays);
    RTTI_ADD_FUNC(record_active_callback_thread);
    RTTI_ADD_FUNC(remove_active_callback_thread);
    RTTI_ADD_FUNC(active_callback_thread_ct);
 
    g_mutex_init(&master_dw_mutex);
-   memset(bus_status_machines, 0, sizeof(bus_status_machines));
+   dw_sync_bus_state_machine_with_current_displays();
 }

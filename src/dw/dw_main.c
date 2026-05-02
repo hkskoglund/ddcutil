@@ -465,6 +465,8 @@ dw_redetect_displays() {
    g_mutex_lock(&all_display_refs_mutex);
    all_display_refs = ddc_detect_all_displays(&display_open_errors);
    g_mutex_unlock(&all_display_refs_mutex);
+   dw_sync_bus_state_machine_with_current_displays();
+
    if (debug) {
       ddc_dbgrpt_drefs("all_displays:", all_display_refs, 1);
    }

@@ -62,6 +62,7 @@
 #include "ddc/ddc_vcp.h"
 
 #ifdef WATCH_DISPLAYS
+#include "dw/dw_common.h"
 #include "dw/dw_main.h"
 #include "dw/dw_services.h"
 #include "dw/dw_status_events.h"
@@ -944,6 +945,7 @@ ddci_init(const char *      libopts,
    DBGF(debug, "performing display detection ...");
 
    ddc_ensure_displays_detected();  // calls i2c_detect_buses() if necessary
+   dw_sync_bus_state_machine_with_current_displays();
 #ifdef OUT
       if (parsed_cmd->flags&CMD_FLAG_WATCH_DISPLAY_HOTPLUG_EVENTS) {
          dw_start_watch_displays(DDCA_EVENT_CLASS_DISPLAY_CONNECTION | DDCA_EVENT_CLASS_DPMS);
@@ -1608,4 +1610,3 @@ void init_api_base() {
    RTTI_ADD_FUNC(ddca_set_default_sleep_multiplier);
 #endif
 }
-

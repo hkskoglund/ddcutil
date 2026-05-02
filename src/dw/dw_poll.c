@@ -78,7 +78,6 @@ static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 int  nonudev_poll_loop_millisec = DEFAULT_UDEV_WATCH_LOOP_MILLISEC;   // 2000;
 int  retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLISEC;
 bool stabilize_added_buses_w_edid;  // if set, stabilize when displays added as well as removed
-bool recheck_thread_active = false;
 GMutex process_event_mutex;
 
 
@@ -145,8 +144,8 @@ gpointer dw_watch_display_connections(gpointer data) {
 
    // may need to wait on startup
    while (!all_i2c_buses) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Waiting 1 sec for all_i2c_buses");
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "Waiting 1 sec for all_i2c_buses");
+      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Waiting 500 ms for all_i2c_buses");
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "Waiting 500 ms for all_i2c_buses");
       SLEEP_MILLIS_WITH_STATS(500);
    }
 
@@ -187,11 +186,14 @@ gpointer dw_watch_display_connections(gpointer data) {
          continue;
       dw_terminate_if_invalid_thread_or_process(cur_pid, cur_tid);
 
-       bool full_scan = true;
+      bool event_occurred = true;
+      bool full_scan = true;
       if (wdd->watch_mode == Watch_Mode_Udev) {
-         // dw_udev_watch now returns true if an event occurred, false on timeout
-         full_scan = dw_udev_watch(wdd->watch_loop_millisec);
+         event_occurred = dw_udev_watch(wdd->watch_loop_millisec);
          if (terminate_watch_thread)
+            continue;
+         full_scan = event_occurred;
+         if (!event_occurred && !dw_has_any_transitional_bus_machines())
             continue;
       }
 
