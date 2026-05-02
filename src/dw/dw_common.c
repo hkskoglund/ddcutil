@@ -60,8 +60,8 @@
 
 #include "dw_status_events.h"
 #include "dw_dref.h"
-#ifdef USE_X11
 #include "dw_recheck.h" // For dw_put_recheck_queue
+#ifdef USE_X11
 #include "dw_xevent.h"
 #endif
 #include "dw_poll.h"
@@ -87,6 +87,17 @@ bool      watch_laptops                  = false;
 
 Bus_Machine_Context bus_status_machines[256];
 #define STABILIZATION_THRESHOLD 10
+
+const char * bus_status_state_name(Bus_Status_State state) {
+   char * name = "UNKNOWN";
+   switch (state) {
+   case BUS_ST_EMPTY:     name = "BUS_ST_EMPTY";     break;
+   case BUS_ST_ATTACHING: name = "BUS_ST_ATTACHING"; break;
+   case BUS_ST_READY:     name = "BUS_ST_READY";     break;
+   case BUS_ST_DETACHING: name = "BUS_ST_DETACHING"; break;
+   }
+   return name;
+}
 
 uint32_t dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode) {
    assert(watch_mode != Watch_Mode_Dynamic);
@@ -348,185 +359,16 @@ Bit_Set_256 ddc_i2c_check_bus_asleep(
 }
 #endif
 
-
-/** Updates persistent data structures for bus changes and either
- *  emits change events or queues them for later processing.
- *
- *  For buses with edid removed, marks the display ref as removed
- *  For buses with edid added, create a new display ref.
- *
- *  @param  bs_buses_w_edid_removed
- *  @param  bs_buses_w_edid_added
- *  @param  events_queue    if non-null, put events on the queue,
- *                          otherwise, emit them directly
- *  @return true if an event was emitted or placed on the queue,
- *          false if not
- */
-bool dw_hotplug_change_handler(
-      Bit_Set_256    bs_buses_w_edid_removed,
-      Bit_Set_256    bs_buses_w_edid_added,
-      GArray *       events_queue,
-      GPtrArray*     drefs_to_recheck)
-{
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "bs_buses_w_edid_removed: %s",
-         BS256_REPR(bs_buses_w_edid_removed));
-   if (IS_DBGTRC(debug, TRACE_GROUP)) {
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "bs_buses_w_edid_added: %s",
-            BS256_REPR(bs_buses_w_edid_added));
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "events_queue=%p",
-            events_queue);
-   }
-   // debug_current_traced_function_stack(false);   // ** TEMP **/
-
-   bool event_emitted = false;
-
-   if (IS_DBGTRC(debug, DDCA_TRC_NONE)) {
-      //  i2c_dbgrpt_buses(false, false, 1);
-      DBGMSG("buses before event processed:");
-      i2c_dbgrpt_buses_summary(1);
-      DBGMSG("display references before event processed:");
-      // ddc_dbgrpt_display_refs_summary(true,     // include_invalid_displays
-      //                                 false,    // report_businfo
-      //                                 1);       // depth
-      ddc_dbgrpt_display_refs_terse(true, 1);
-      rpt_nl();
-   }
-
-   Bit_Set_256_Iterator iter = bs256_iter_new(bs_buses_w_edid_removed);
-   while(true) {
-      int busno = bs256_iter_next(iter);
-      if (busno < 0)
-         break;
-
-      I2C_Bus_Info * businfo = i2c_find_bus_info_by_busno(busno);
-      if (!businfo) {
-         SYSLOG2(DDCA_SYSLOG_ERROR, "Failed to find I2C_BUS_INFO for /dev/i2c-%d", busno);
-         continue;
-      }
-#ifdef LAPTOPS_IGNORABLE
-      if (businfo->flags & I2C_BUS_LAPTOP) {
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Ignoring removal of laptop on bus %d", busno);
-      }
-      else {
-#endif
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Removing bus %d", busno);
-         Display_Ref* dref = dw_remove_display_by_businfo(businfo);
-         if (dref) {
-            dw_emit_or_queue_display_status_event(DDCA_EVENT_DISPLAY_DISCONNECTED,
-                  dref->drm_connector, dref, dref->io_path, events_queue);
-            event_emitted = true;
-         }
-         if (i2c_device_exists(busno)) {
-            // i2c_reset_bus_info(businfo);  // already done in ddc_remove_display_by_businfo2()
-         }
-         else {
-            // is this possible? yes, remove MST bus
-            char * s = g_strdup_printf("Removing /dev/i2c-%d which no longer exists.", busno);
-            DBGTRC_NOPREFIX(debug, TRACE_GROUP, "%s", s);
-            // MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "Removing /dev/i2c-%d which no longer exists.", busno);
-            SYSLOG2(DDCA_SYSLOG_WARNING, "%s", s);
-            free(s);
-            i2c_remove_bus_by_busno(busno);
-         }
-#ifdef LAPTOPS_IGNORABLE
-      }
-#endif
-   }
-   bs256_iter_free(iter);
-
-   iter = bs256_iter_new(bs_buses_w_edid_added);
-   while (true) {
-      int busno = bs256_iter_next(iter);
-      if (busno < 0)
-         break;
-
-       // need to protect ?
-      I2C_Bus_Info * businfo = i2c_get_and_check_bus_info(busno);
-#ifdef LAPTOPS_IGNORABLE
-      if (!watch_laptops) {
-         if (businfo->flags & I2C_BUS_LAPTOP) {
-            DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-                                   "Bus %d is for laptop display, not adding display ref", busno);
-         }
-         else {
-#endif
-            DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Adding display ref for bus: %d", busno);
-            char buf[100];
-            g_snprintf(buf, 100, "Adding connected display with bus %d", busno);
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,"%s", buf);
-            SYSLOG2(DDCA_SYSLOG_NOTICE, "%s", buf);
-            DDCA_IO_Path path;
-            path.io_mode = DDCA_IO_I2C;
-            path.path.i2c_busno = busno;
-            Display_Ref* dref = dw_add_display_by_businfo(businfo);
-            if (dref && !(dref->flags& DREF_TRANSIENT)) {
-               add_published_dref_id_by_dref(dref);
-               if (!(dref->flags & DREF_DDC_COMMUNICATION_WORKING)
-                     && (businfo->flags & I2C_BUS_ADDR_X37)
-                     && drefs_to_recheck)
-               {
-                  DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Adding %s to drefs_to_recheck", dref_reprx_t(dref));
-                  g_ptr_array_add(drefs_to_recheck, dref);
-               }
-
-               bool skip_connected = only_emit_connected_if_ddc_working &&
-                                     !(dref->flags & DREF_DDC_COMMUNICATION_WORKING);
-               if (skip_connected) {
-                  DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Suppressing CONNECTED event for %s (DDC not yet working)", dref_reprx_t(dref));
-                  SYSLOG2(DDCA_SYSLOG_NOTICE, "Suppressing CONNECTED event for %s (DDC not yet working)", dref_reprx_t(dref));
-               } else {
-                  dw_emit_or_queue_display_status_event(DDCA_EVENT_DISPLAY_CONNECTED, businfo->drm_connector_name, dref, path, events_queue);
-                  event_emitted = true;
-               }
-            }
-            else {
-               DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Newly detected display has disappeared!!!");
-               event_emitted = false;
-            }
-#ifdef LAPTOPS_IGNORABLE
-         }
-      }
-#endif
-   }
-   bs256_iter_free(iter);
-
-   if (IS_DBGTRC(debug, DDCA_TRC_NONE)) {
-      rpt_nl();
-      rpt_label(0,"After buses added or removed:");
-      // i2c_dbgrpt_buses(false, false, 1);
-      i2c_dbgrpt_buses_summary(1);
-      rpt_label(0,"After display refs added or marked disconnected:");
-      // ddc_dbgrpt_display_refs_summary(true,     // include_invalid_displays
-      //                                 false,    // report_businfo
-      //                                 1);       // depth
-      ddc_dbgrpt_display_refs_terse(true, 1);
-   }
-
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP,event_emitted, "");
-   // debug_current_traced_function_stack(false);   // ** TEMP **/
-   return event_emitted;
-}
-
-static const char * bus_status_state_name(Bus_Status_State state) {
-   switch (state) {
-      case BUS_ST_EMPTY:     return "EMPTY";
-      case BUS_ST_ATTACHING: return "ATTACHING";
-      case BUS_ST_READY:     return "READY";
-      case BUS_ST_DETACHING: return "DETACHING";
-      default:               return "UNKNOWN";
-   }
-}
-
 /** Performs per-bus state machine updates based on hardware sampling.
  *  Only emits events when a state transition becomes stable.
  *
- *  @param drefs_to_recheck  array to populate if DDC not yet working
  *  @param full_scan         if true, check all 256 buses. If false,
  *                           only check buses that are not in EMPTY state.
  */
-void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck, bool full_scan) {
+void dw_update_bus_state_machine(bool full_scan) {
    bool debug = false;
+   uint64_t elapsed_since_resume_ms = NANOS2MILLIS(ldbus_elapsed_since_resume_from_sleep_ns());
+
    for (int i = 0; i < 256; i++) {
       Bus_Machine_Context *ctx = &bus_status_machines[i];
 
@@ -546,8 +388,7 @@ void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck, bool full_scan) {
 
             // Heuristic: If the system is stable (not recently resumed), we can allow
             // standard hardware buses to stabilize faster than DP-Aux or MST buses.
-            uint64_t elapsed_ms = NANOS2MILLIS(ldbus_elapsed_since_resume_from_sleep_ns());
-            if (elapsed_ms > post_resume_delay_ms) {
+            if (elapsed_since_resume_ms > post_resume_delay_ms) {
                char * bus_name = get_i2c_device_sysfs_name(i);
                bool is_slow_bus = false;
                if (bus_name) {
@@ -589,9 +430,8 @@ void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck, bool full_scan) {
                      ctx->state = BUS_ST_READY;
                      DBGTRC(debug, TRACE_GROUP, "Bus %d: ATTACHING -> READY", i);
                      SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: ATTACHING -> READY", i);
-                     // Integrate recheck logic if DDC isn't ready
-                     if (!(dref->flags & DREF_DDC_COMMUNICATION_WORKING) && drefs_to_recheck) {
-                        g_ptr_array_add(drefs_to_recheck, dref);
+                     // Signal recheck thread if DDC isn't ready
+                     if (!(dref->flags & DREF_DDC_COMMUNICATION_WORKING)) {
                         dw_put_recheck_queue(dref);
                      }
                      bool skip_connected = only_emit_connected_if_ddc_working &&
@@ -765,54 +605,6 @@ ddc_i2c_stabilized_buses(GPtrArray* prior, bool some_displays_disconnected) {
 #endif
 
 
-Bit_Set_256
-dw_stabilized_buses_bs(Bit_Set_256 bs_prior, bool some_displays_disconnected) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "prior =%s, some_displays_disconnected=%s, initial_stabilization_millisec=%d",
-         BS256_REPR(bs_prior), SBOOL(some_displays_disconnected), initial_stabilization_millisec);
-   // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "bs_prior:", BS256_REPR(bs_prior));
-
-   // Special handling for case of apparently disconnected displays.
-   // It has been observed that in some cases (Samsung U32H750) a disconnect is followed a
-   // few seconds later by a connect. Wait a few seconds to avoid triggering events
-   // in this case.
-   if (some_displays_disconnected) {
-      if (initial_stabilization_millisec > 0) {
-         char * s = g_strdup_printf(
-               "Delaying %d milliseconds to avoid a false disconnect/connect sequence...",
-               initial_stabilization_millisec);
-         DBGTRC(debug, TRACE_GROUP, "%s", s);
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "%s", s);
-         free(s);
-         SLEEP_MILLIS_WITH_SYSLOG(initial_stabilization_millisec,  "Initial stabilization delay");
-      }
-   }
-
-   int stablect = 0;
-   bool stable = false;
-   while (!stable) {
-      // DW_SLEEP_MILLIS(stabilization_poll_millisec, "Loop until stable"); // TMI
-      SLEEP_MILLIS_WITH_STATS(stabilization_poll_millisec);
-      BS256 bs_latest = i2c_buses_w_edid_as_bitset();
-      if (bs256_eq(bs_latest, bs_prior))
-            stable = true;
-      bs_prior = bs_latest;
-      stablect++;
-   }
-   if (stablect > 1) {
-      char buf[100];
-      g_snprintf(buf, 100,
-            "Required %d extra %d millisecond calls to i2c_buses_w_edid_as_bitset()",
-            stablect+1, stabilization_poll_millisec);
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "%s", buf);
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "%s", buf);
-   }
-
-   DBGTRC_RET_STRING(debug, TRACE_GROUP, BS256_REPR(bs_prior),"");
-   return bs_prior;
-}
-
-
 GMutex       active_callback_threads_mutex;
 GHashTable * active_callback_threads;
 
@@ -855,9 +647,8 @@ void init_dw_common() {
 #ifdef WATCH_ASLEEP
    RTTI_ADD_FUNC(ddc_i2c_check_bus_asleep);
 #endif
-   RTTI_ADD_FUNC(dw_stabilized_buses_bs);
+   RTTI_ADD_FUNC(bus_status_state_name);
    RTTI_ADD_FUNC(dw_emit_deferred_events);
-   RTTI_ADD_FUNC(dw_hotplug_change_handler);
    RTTI_ADD_FUNC(dw_update_bus_state_machine);
    RTTI_ADD_FUNC(dw_clear_bus_state_machine);
    RTTI_ADD_FUNC(dw_has_any_transitional_bus_machines);

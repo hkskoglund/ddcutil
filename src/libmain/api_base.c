@@ -827,7 +827,6 @@ ddci_init(const char *      libopts,
          add_traced_function("ddci_set_non_table_vcp_value_verify");
          add_traced_function("dw_start_watch_displays");
          add_traced_function("dw_stop_watch_displays");
-         add_traced_function("dw_hotplug_change_handler");
          add_traced_function("dw_emit_display_status_record");
       }
    }

@@ -35,12 +35,6 @@ uint32_t  dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode);
 uint32_t  dw_split_sleep(int watch_loop_millisec);
 void      dw_terminate_if_invalid_thread_or_process(pid_t cur_pid, pid_t cur_tid);
 
-typedef void (*Display_Change_Handler)(
-                 GPtrArray *          buses_removed,
-                 GPtrArray *          buses_added,
-                 GPtrArray *          connectors_removed,
-                 GPtrArray *          connectors_added);
-
 #define WATCH_DISPLAYS_DATA_MARKER "WDDM"
 typedef struct {
    char                     marker[4];
@@ -86,9 +80,6 @@ typedef struct {
 bool bs256_pair_eq(Bit_Set_256_Pair pair1, Bit_Set_256_Pair pair2);
 #endif
 
-Bit_Set_256
-dw_stabilized_buses_bs(Bit_Set_256 bs_prior, bool some_displays_disconnected);
-
 #ifdef WATCH_ASLEEP
 Bit_Set_256 ddc_i2c_check_bus_asleep(
       Bit_Set_256  bs_active_buses,
@@ -98,18 +89,14 @@ Bit_Set_256 ddc_i2c_check_bus_asleep(
 
 void dw_emit_deferred_events(GArray * deferred_events);
 
-bool dw_hotplug_change_handler(
-      Bit_Set_256    bs_buses_w_edid_removed,
-      Bit_Set_256    bs_buses_w_edid_added,
-      GArray * events_queue,
-      GPtrArray * drefs_to_recheck);
-
 typedef enum {
    BUS_ST_EMPTY,
    BUS_ST_ATTACHING,
    BUS_ST_READY,
    BUS_ST_DETACHING,
 } Bus_Status_State;
+
+const char * bus_status_state_name(Bus_Status_State state);
 
 typedef struct {
    Bus_Status_State state;
@@ -119,7 +106,7 @@ typedef struct {
 
 extern Bus_Machine_Context bus_status_machines[256];
 
-void dw_update_bus_state_machine(GPtrArray* drefs_to_recheck, bool full_scan);
+void dw_update_bus_state_machine(bool full_scan);
 bool dw_has_any_transitional_bus_machines();
 void dw_clear_bus_state_machine();
 void dw_sync_bus_state_machine_with_current_displays();

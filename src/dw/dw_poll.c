@@ -82,15 +82,15 @@ bool stabilize_added_buses_w_edid;  // if set, stabilize when displays added as 
 GMutex process_event_mutex;
 
 
-STATIC void process_screen_change_event(GPtrArray * displays_to_recheck, bool full_scan)
+STATIC void process_screen_change_event(bool full_scan)
 {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
-   dw_update_bus_state_machine(displays_to_recheck, full_scan);
+   dw_update_bus_state_machine(full_scan);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
-void invoke_process_screen_change_event(GPtrArray* displays_to_recheck, bool full_scan)
+void invoke_process_screen_change_event(bool full_scan)
 {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "");
@@ -103,7 +103,7 @@ void invoke_process_screen_change_event(GPtrArray* displays_to_recheck, bool ful
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Processing screen change event");
 
    // The per-bus state machine handles stabilization and hotplug logic
-   process_screen_change_event(displays_to_recheck, full_scan);
+   process_screen_change_event(full_scan);
 
    g_mutex_unlock(&process_event_mutex);
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "unlocked process_event_mutex");
@@ -130,7 +130,6 @@ gpointer dw_watch_display_connections(gpointer data) {
    if (wdd->watch_mode == Watch_Mode_Xevent)
       assert(wdd->evdata);
 #endif
-   GPtrArray * displays_to_recheck = g_ptr_array_new();
 
    DBGTRC_STARTING(debug, TRACE_GROUP,
          "Caller process id: %d, caller thread id: %d, our thread id: %d, event_classes=0x%02x, terminate_using_x11_event=%s",
@@ -221,7 +220,7 @@ gpointer dw_watch_display_connections(gpointer data) {
       }
 #endif
 
-      invoke_process_screen_change_event(displays_to_recheck, full_scan);
+      invoke_process_screen_change_event(full_scan);
 
    } // while()
 
@@ -232,7 +231,6 @@ gpointer dw_watch_display_connections(gpointer data) {
    // n. slept == 0 if no sleep was performed
    DBGTRC_DONE(debug, TRACE_GROUP,
          "Terminating thread.  Final polling sleep was %d millisec.", slept_millisec);
-   g_ptr_array_free(displays_to_recheck, true);
    dw_free_watch_displays_data(wdd);
    if (deferred_events)
       g_array_free(deferred_events, true);
