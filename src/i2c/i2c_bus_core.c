@@ -1589,8 +1589,14 @@ void set_connector_for_businfo_using_edid(I2C_Bus_Info * businfo) {
       char * msg = g_strdup_printf(
             "Failed to find connector name for /dev/i2c-%d, %s at line %d in file %s. ",
             businfo->busno,  __func__, __LINE__, __FILE__);
-      if (sysfs_connector_directories_exist())
-         LOGABLE_MSG(DDCA_SYSLOG_ERROR,"%s", msg);
+      if (sysfs_connector_directories_exist()) {
+         if (is_laptop_parsed_edid(businfo->edid)) {
+            SYSLOG2(DDCA_SYSLOG_INFO, "%s /dev/i2c-%d is a laptop display", msg, businfo->busno);
+            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "%s /dev/i2c-%d is a laptop display", msg, businfo->busno);
+         } else {
+            LOGABLE_MSG(DDCA_SYSLOG_ERROR,"%s", msg);
+         }
+      }
       else {
          SYSLOG2(DDCA_SYSLOG_INFO, "%s", msg);
          SYSLOG2(DDCA_SYSLOG_INFO, "drm connector directories do not exist");
@@ -2707,4 +2713,3 @@ void init_i2c_bus_core() {
    init_i2c_bus_core_func_name_table();
    open_failures_reported = EMPTY_BIT_SET_256;
 }
-

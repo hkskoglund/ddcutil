@@ -102,6 +102,7 @@ typedef struct {
    Bus_Status_State state;
    int              consistent_samples;
    int              stabilization_threshold;
+   bool             is_slow_bus;
 } Bus_Machine_Context;
 
 extern Bus_Machine_Context bus_status_machines[256];

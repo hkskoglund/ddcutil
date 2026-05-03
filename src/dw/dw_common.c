@@ -86,7 +86,8 @@ bool      watch_laptops                  = false;
 #endif
 
 Bus_Machine_Context bus_status_machines[256];
-#define STABILIZATION_THRESHOLD 10
+#define STABILIZATION_THRESHOLD 6
+#define STABILIZATION_THRESHOLD_FAST 4
 
 const char * bus_status_state_name(Bus_Status_State state) {
    char * name = "UNKNOWN";
@@ -359,6 +360,19 @@ Bit_Set_256 ddc_i2c_check_bus_asleep(
 }
 #endif
 
+static bool is_slow_i2c_bus(int busno) {
+   char * bus_name = get_i2c_device_sysfs_name(busno);
+   bool slow = false;
+   if (bus_name) {
+      // Check for strings associated with slow DP-Aux or MST interfaces
+      if (strstr(bus_name, "aux") || strstr(bus_name, "DPMST")) {
+         slow = true;
+      }
+      free(bus_name);
+   }
+   return slow;
+}
+
 /** Performs per-bus state machine updates based on hardware sampling.
  *  Only emits events when a state transition becomes stable.
  *
@@ -386,22 +400,10 @@ void dw_update_bus_state_machine(bool full_scan) {
             // Default to the long threshold (e.g. 10 samples / 5 seconds)
             ctx->stabilization_threshold = STABILIZATION_THRESHOLD;
 
-            // Heuristic: If the system is stable (not recently resumed), we can allow
-            // standard hardware buses to stabilize faster than DP-Aux or MST buses.
-            if (elapsed_since_resume_ms > post_resume_delay_ms) {
-               char * bus_name = get_i2c_device_sysfs_name(i);
-               bool is_slow_bus = false;
-               if (bus_name) {
-                  // Check for strings associated with slow DP-Aux or MST interfaces
-                  if (strstr(bus_name, "aux") || strstr(bus_name, "DPMST")) {
-                     is_slow_bus = true;
-                  }
-                  free(bus_name);
-               }
-               
-               if (!is_slow_bus) {
-                  ctx->stabilization_threshold = 4; // 2 seconds for "fast" buses
-               }
+            // Heuristic: standard hardware buses can stabilize faster than DP-Aux or MST buses.
+            ctx->is_slow_bus = is_slow_i2c_bus(i);
+            if (!ctx->is_slow_bus) {
+               ctx->stabilization_threshold = STABILIZATION_THRESHOLD_FAST;
             }
 
             DBGTRC(debug, TRACE_GROUP, "Bus %d: EMPTY -> ATTACHING (threshold=%d)", i, ctx->stabilization_threshold);
@@ -459,11 +461,22 @@ void dw_update_bus_state_machine(bool full_scan) {
 
       case BUS_ST_READY:
          if (!hardware_present) {
-            ctx->state = BUS_ST_DETACHING;
-            ctx->consistent_samples = 1;
-            ctx->stabilization_threshold = STABILIZATION_THRESHOLD; // Always cautious for detachment
-            DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> DETACHING", i);
-            SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: READY -> DETACHING", i);
+            if (elapsed_since_resume_ms < post_resume_delay_ms) {
+               // During the post-resume window, sysfs attributes and EDID availability can be transiently 
+               // unreliable. Avoid transitioning from READY to DETACHING to prevent ghost disconnects.
+               DBGTRC(debug, TRACE_GROUP, "Bus %d: hardware presence lost shortly after resume. Ignoring while in READY state.", i);
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: hardware presence lost shortly after resume. Ignoring.", i);
+            } else {
+               ctx->state = BUS_ST_DETACHING;
+               ctx->consistent_samples = 1;
+               ctx->stabilization_threshold = STABILIZATION_THRESHOLD;
+               // Standard hardware buses can stabilize detachment faster than slow DP-Aux or MST buses.
+               if (!ctx->is_slow_bus) {
+                  ctx->stabilization_threshold = STABILIZATION_THRESHOLD_FAST;
+               }
+               DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> DETACHING", i);
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: READY -> DETACHING", i);
+            }
          }
          break;
 
@@ -525,6 +538,7 @@ void dw_clear_bus_state_machine() {
       bus_status_machines[i].state = BUS_ST_EMPTY;
       bus_status_machines[i].consistent_samples = 0;
       bus_status_machines[i].stabilization_threshold = STABILIZATION_THRESHOLD;
+      bus_status_machines[i].is_slow_bus = false;
    }
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
@@ -542,6 +556,7 @@ void dw_sync_bus_state_machine_with_current_displays() {
             int busno = dref->io_path.path.i2c_busno;
             if (busno >= 0 && busno < 256) {
                bus_status_machines[busno].state = BUS_ST_READY;
+               bus_status_machines[busno].is_slow_bus = is_slow_i2c_bus(busno);
                DBGTRC(debug, TRACE_GROUP, "Synced Bus %d to READY", busno);
             }
          }

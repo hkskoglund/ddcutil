@@ -23,6 +23,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "util/dbus_util.h"
 #include "public/ddcutil_types.h"
 
 #include "util/debug_util.h"
@@ -60,6 +61,7 @@
 #include "ddc/ddc_displays.h"
 #include "ddc/ddc_try_data.h"
 
+#include "dw/dw_poll.h"
 #include "ddc/ddc_packet_io.h"
 
 
@@ -324,13 +326,18 @@ ddc_open_display(
       possibly_write_detect_to_status_by_dref(dref);
       char * status;
       int tryct = 0;
+
+      uint64_t elapsed_ms = NANOS2MILLIS(ldbus_elapsed_since_resume_from_sleep_ns());
+      int max_tries = (elapsed_ms < post_resume_delay_ms) ? 5 : 2;
+
    retry_status:
       RPT_ATTR_TEXT(-1, &status, "/sys/class/drm", dref->drm_connector, "status");
       if (streq(status, "disconnected")) {
-         if (tryct == 0) {
+         if (tryct < max_tries - 1) {
             free(status);
-            // DBGTRC_NOPREFIX(debug, TRACE_GROUP, "status == disconnected, sleeping 1 sec and retrying");
-            SLEEP_MILLIS_WITH_SYSLOG(1000, "Delay before rechecking attribute status");
+            char * patience_msg = g_strdup_printf("Delay before rechecking attribute status (%s patience)", (elapsed_ms < post_resume_delay_ms) ? "recent resume" : "standard");
+            SLEEP_MILLIS_WITH_SYSLOG(1000, "%s", patience_msg);
+            free(patience_msg);
             tryct++;
             goto retry_status;
          }
@@ -1304,4 +1311,3 @@ terminate_ddc_packet_io() {
    // ddc_close_all_displays();
    g_hash_table_destroy(open_displays);
 }
-
