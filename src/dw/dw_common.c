@@ -471,15 +471,24 @@ void dw_update_bus_state_machine(bool full_scan) {
                DBGTRC(debug, TRACE_GROUP, "Bus %d: hardware presence lost shortly after resume. Ignoring while in READY state.", i);
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: hardware presence lost shortly after resume. Ignoring.", i);
             } else {
-               ctx->state = BUS_ST_DETACHING;
-               ctx->consistent_samples = 1;
-               ctx->stabilization_threshold = STABILIZATION_THRESHOLD;
-               // Standard hardware buses can stabilize detachment faster than slow DP-Aux or MST buses.
-               if (!ctx->is_slow_bus) {
-                  ctx->stabilization_threshold = STABILIZATION_THRESHOLD_FAST;
+               I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(i);
+               if (businfo && !watch_laptops && (businfo->flags & I2C_BUS_LAPTOP)) {
+                  ctx->state = BUS_ST_EMPTY;
+                  ctx->consistent_samples = 0;
+                  DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> EMPTY (ignoring laptop display disappearance)", i);
+                  SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: ignoring laptop display disappearance", i);
+                  i2c_reset_bus_info(businfo);
+               } else {
+                  ctx->state = BUS_ST_DETACHING;
+                  ctx->consistent_samples = 1;
+                  ctx->stabilization_threshold = STABILIZATION_THRESHOLD;
+                  // Standard hardware buses can stabilize detachment faster than slow DP-Aux or MST buses.
+                  if (!ctx->is_slow_bus) {
+                     ctx->stabilization_threshold = STABILIZATION_THRESHOLD_FAST;
+                  }
+                  DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> DETACHING", i);
+                  SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: READY -> DETACHING", i);
                }
-               DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> DETACHING", i);
-               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: READY -> DETACHING", i);
             }
          }
          break;
@@ -562,6 +571,21 @@ void dw_sync_bus_state_machine_with_current_displays() {
       }
    }
    g_mutex_unlock(&all_display_refs_mutex);
+
+   // Also sync laptop displays that are already identified but not in all_display_refs
+   if (all_i2c_buses) {
+      for (int i = 0; i < all_i2c_buses->len; i++) {
+         I2C_Bus_Info * businfo = g_ptr_array_index(all_i2c_buses, i);
+         if (businfo && (businfo->flags & I2C_BUS_LAPTOP)) {
+            int busno = businfo->busno;
+            if (busno >= 0 && busno < 256) {
+               bus_status_machines[busno].state = BUS_ST_READY;
+               bus_status_machines[busno].is_slow_bus = is_slow_i2c_bus(busno);
+               DBGTRC(debug, TRACE_GROUP, "Synced laptop bus %d to READY", busno);
+            }
+         }
+      }
+   }
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 

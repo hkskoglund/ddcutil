@@ -1574,13 +1574,14 @@ void set_connector_for_businfo_using_edid(I2C_Bus_Info * businfo) {
           businfo->busno, SBOOL(sysfs_connector_directories_exist()));
    assert(businfo->edid);
 
-   businfo->drm_connector_name = NULL;
+   g_clear_pointer(&businfo->drm_connector_name, g_free);
    Found_Sys_Drm_Connector conres =    // n.b. struct returned on stack, not pointer
        find_sys_drm_connector_by_busno_or_edid(-1, businfo->edid->bytes);
    if (conres.connector_name) {
         businfo->drm_connector_name = conres.connector_name;
         businfo->drm_connector_found_by = DRM_CONNECTOR_FOUND_BY_EDID;
         businfo->drm_connector_id = conres.connector_id;
+        conres.connector_name = NULL; // Transfer ownership
         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
               "Finding connector name for /dev/i2c-%d using EDID found: %s",
                businfo->busno, businfo->drm_connector_name);
@@ -1606,6 +1607,7 @@ void set_connector_for_businfo_using_edid(I2C_Bus_Info * businfo) {
       }
       free(msg);
    }
+   free_found_sys_drm_connector_result_contents(conres);
    DBGTRC_DONE(debug, DDCA_TRC_NONE,"");
 }
 
@@ -1625,6 +1627,8 @@ bool is_laptop_for_businfo(I2C_Bus_Info * businfo) {
             //   ddcutil issue #384
             //   freedesktop.org issue #10389, DRM connector for external monitor has name card1-eDP-1
             b = is_laptop_parsed_edid(businfo->edid);
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "/dev/i2c-%d: connector name = %s, is_laptop_parsed_edid() returned %s",
+                   businfo->busno, businfo->drm_connector_name, SBOOL(b));
              DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "connector name = %s, is_laptop_parsed_edid() returned %s",
                             businfo->drm_connector_name, SBOOL(b));
              }
@@ -1645,7 +1649,9 @@ bool is_laptop_for_businfo(I2C_Bus_Info * businfo) {
 
    if (is_laptop) {
       businfo->flags |= I2C_BUS_LAPTOP;
-   }
+      businfo->flags |= I2C_BUS_DDC_DISABLED;
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "/dev/i2c-%d identified as laptop display. DDC checks will be disabled.", businfo->busno);
+      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "/dev/i2c-%d identified as laptop display. DDC checks will be disabled.", businfo->busno);}
 
    ASSERT_IFF(is_laptop, businfo->flags & (I2C_BUS_LVDS_OR_EDP | I2C_BUS_APPARENT_LAPTOP | I2C_BUS_LAPTOP));
    DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, is_laptop, "");
@@ -1724,6 +1730,7 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "busno=%d, businfo=%p, primitive_sysfs=%s",
          businfo->busno, businfo, SBOOL(primitive_sysfs) );
+   SYSLOG2(DDCA_SYSLOG_NOTICE, "Inspecting bus /dev/i2c-%d", businfo->busno);
    assert(businfo && ( memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0) );
    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "businfo->flags = 0x%04x = %s", businfo->flags,
          i2c_interpret_bus_flags_t(businfo->flags));
@@ -1765,7 +1772,8 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
    if (!primitive_sysfs) {
       if (!businfo->driver) {
          Sysfs_I2C_Info * driver_info = get_i2c_driver_info(businfo->busno, -1);
-         businfo->driver = g_strdup(driver_info->driver);  // ** LEAKY
+         g_free(businfo->driver);
+         businfo->driver = g_strdup(driver_info->driver);
          // perhaps save businfo->driver_version
          // assert(driver_info->adapter_class);
          if (driver_info->adapter_class && 
@@ -1803,19 +1811,21 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
                "Finding DRM connector name for bus %s using busno", dev_name);
          Found_Sys_Drm_Connector res = find_sys_drm_connector_by_busno_or_edid(businfo->busno,NULL);
          if (res.connector_name) {
-            businfo->drm_connector_name = strdup(res.connector_name);  // *** LEAKS ***
+            g_clear_pointer(&businfo->drm_connector_name, g_free);
+            businfo->drm_connector_name = res.connector_name;
+            res.connector_name = NULL; // Transfer ownership
             businfo->drm_connector_found_by = DRM_CONNECTOR_FOUND_BY_BUSNO;
             businfo->drm_connector_id = res.connector_id;
             DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
                   "Found DRM connector name %s by busno, found_by=%s",
                   businfo->drm_connector_name,
                   drm_connector_found_by_name(businfo->drm_connector_found_by));
-            free_found_sys_drm_connector_result_contents(res);
          }
          else {
             DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
                   "DRM connector not found by busno %d", businfo->busno);
          }
+         free_found_sys_drm_connector_result_contents(res);
       }
    }
 
@@ -1835,6 +1845,12 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
             checked_connector_for_edid = true;
          }
       }
+   }
+
+   // Initial check if laptop based on DRM connector name or sysfs EDID.
+   // Identified even if subsequent checks or opening the bus fail.
+   if (!(businfo->flags & I2C_BUS_DISPLAYLINK)) {
+      is_laptop_for_businfo(businfo);
    }
 
    // *** Open bus
@@ -1888,12 +1904,6 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
 
    if (businfo->drm_connector_found_by == DRM_CONNECTOR_NOT_CHECKED)
       businfo->drm_connector_found_by = DRM_CONNECTOR_NOT_FOUND;
-
-   // Initial check if laptop based on DRM connector name. 
-   // Identified even if subsequent checks or opening the bus fail.
-   if (!(businfo->flags & I2C_BUS_DISPLAYLINK)) {
-      is_laptop_for_businfo(businfo);
-   }
 
    // Re-check laptop status in case EDID was read from the I2C bus.
    if (!(businfo->flags & I2C_BUS_DISPLAYLINK)) {
@@ -2236,6 +2246,7 @@ Byte_Value_Array i2c_detect_attached_buses() {
    bva_free(bva0);
 
    char * s = bva_as_string(bva,  false,  ", ");
+   SYSLOG2(DDCA_SYSLOG_NOTICE, "I2C buses present: %s", s);
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "possible i2c device bus numbers: %s", s);
    free(s);
    return bva;
