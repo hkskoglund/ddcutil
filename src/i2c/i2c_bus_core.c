@@ -77,6 +77,7 @@
 #include "i2c/i2c_strategy_dispatcher.h"
 #include "i2c/i2c_execute.h"
 #include "i2c/i2c_edid.h"
+#include "dw/dw_udev2.h" // For report_udev_events
 
 #include "i2c/i2c_bus_core.h"
 
@@ -758,9 +759,11 @@ static bool is_laptop_drm_connector(int busno, char * drm_name_fragment) {
 
 STATIC bool
 is_laptop_drm_connector_name(const char * connector_name) {
-   bool debug = false;
-   bool result = strstr(connector_name, "-eDP-") ||
-                 strstr(connector_name, "-LVDS-");
+   bool debug = false || report_udev_events;
+   bool result = strstr(connector_name, "-eDP-") != NULL ||
+                 strstr(connector_name, "eDP-")  != NULL ||
+                 strstr(connector_name, "-LVDS-") != NULL ||
+                 strstr(connector_name, "LVDS-") != NULL;
    DBGF(debug, "connector_name=|%s|, returning %s", connector_name, sbool(result));
    return result;
 }
@@ -1615,31 +1618,36 @@ bool is_laptop_for_businfo(I2C_Bus_Info * businfo) {
 
    bool is_laptop = false;
    if (businfo->drm_connector_name) {
-      if ( is_laptop_drm_connector_name(businfo->drm_connector_name) ) {
+      if (is_laptop_drm_connector_name(businfo->drm_connector_name)) {
          bool b = true;
-         if (!edp_always_laptop) {
+         if (!edp_always_laptop && businfo->edid) {
             // double check, eDP has been seen to be applied to external display, see:
             //   ddcutil issue #384
             //   freedesktop.org issue #10389, DRM connector for external monitor has name card1-eDP-1
             b = is_laptop_parsed_edid(businfo->edid);
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-                   "connector name = %s, is_laptop_parsed_edid() returned %s",
-                   businfo->drm_connector_name, SBOOL(b));
-         }
+             DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "connector name = %s, is_laptop_parsed_edid() returned %s",
+                            businfo->drm_connector_name, SBOOL(b));
+             }
          if (b) {
             businfo->flags |= I2C_BUS_LVDS_OR_EDP;
             is_laptop = true;
          }
       }
    }
-   else {
-      if ( is_laptop_parsed_edid(businfo->edid) ) {
+
+   // Fallback to EDID analysis if not identified by connector name
+   if (!is_laptop && businfo->edid) {
+      if (is_laptop_parsed_edid(businfo->edid)) {
          businfo->flags |= I2C_BUS_APPARENT_LAPTOP;
          is_laptop = true;
       }
    }
 
-   ASSERT_IFF(is_laptop, businfo->flags & (I2C_BUS_LVDS_OR_EDP | I2C_BUS_APPARENT_LAPTOP));
+   if (is_laptop) {
+      businfo->flags |= I2C_BUS_LAPTOP;
+   }
+
+   ASSERT_IFF(is_laptop, businfo->flags & (I2C_BUS_LVDS_OR_EDP | I2C_BUS_APPARENT_LAPTOP | I2C_BUS_LAPTOP));
    DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, is_laptop, "");
    return is_laptop;
 }
@@ -1823,7 +1831,9 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
             businfo->edid = edid;
             businfo->flags |= I2C_BUS_SYSFS_EDID;
          }
-         checked_connector_for_edid = true;
+         if (businfo->edid || (businfo->flags & I2C_BUS_DISPLAYLINK)) {
+            checked_connector_for_edid = true;
+         }
       }
    }
 
@@ -1879,12 +1889,17 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
    if (businfo->drm_connector_found_by == DRM_CONNECTOR_NOT_CHECKED)
       businfo->drm_connector_found_by = DRM_CONNECTOR_NOT_FOUND;
 
-   // *** Check if laptop
-   bool is_laptop = false;
-   if (businfo->edid && !(businfo->flags&I2C_BUS_DISPLAYLINK)) {
-      is_laptop = is_laptop_for_businfo(businfo);
+   // Initial check if laptop based on DRM connector name. 
+   // Identified even if subsequent checks or opening the bus fail.
+   if (!(businfo->flags & I2C_BUS_DISPLAYLINK)) {
+      is_laptop_for_businfo(businfo);
    }
 
+   // Re-check laptop status in case EDID was read from the I2C bus.
+   if (!(businfo->flags & I2C_BUS_DISPLAYLINK)) {
+      is_laptop_for_businfo(businfo);
+   }
+   bool is_laptop = (businfo->flags & I2C_BUS_LAPTOP);
 
    // *** Check x37
    if (is_laptop) {

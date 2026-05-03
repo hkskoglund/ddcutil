@@ -81,9 +81,7 @@ bool      only_emit_connected_if_ddc_working = DEFAULT_ONLY_EMIT_CONNECTED_IF_DD
 bool      terminate_watch_thread         = false;
 bool      terminate_using_x11_event      = false;
 GMutex    master_dw_mutex;
-#ifdef LAPTOPS_IGNORABLE
 bool      watch_laptops                  = false;
-#endif
 
 Bus_Machine_Context bus_status_machines[256];
 #define STABILIZATION_THRESHOLD 6
@@ -384,6 +382,8 @@ void dw_update_bus_state_machine(bool full_scan) {
    uint64_t elapsed_since_resume_ms = NANOS2MILLIS(ldbus_elapsed_since_resume_from_sleep_ns());
 
    for (int i = 0; i < 256; i++) {
+      if (terminate_watch_thread)
+         break;
       Bus_Machine_Context *ctx = &bus_status_machines[i];
 
       if (!full_scan && ctx->state == BUS_ST_EMPTY)
@@ -394,20 +394,30 @@ void dw_update_bus_state_machine(bool full_scan) {
       switch (ctx->state) {
       case BUS_ST_EMPTY:
          if (hardware_present) {
-            ctx->state = BUS_ST_ATTACHING;
-            ctx->consistent_samples = 1;
+            I2C_Bus_Info *businfo = i2c_get_and_check_bus_info(i);
+            if (!watch_laptops && businfo && (businfo->flags & I2C_BUS_LAPTOP)) {
+               ctx->state = BUS_ST_READY;
+               ctx->consistent_samples = 0;
+               ctx->is_slow_bus = is_slow_i2c_bus(i);
+               DBGTRC(debug, TRACE_GROUP, "Bus %d: EMPTY -> READY (ignoring laptop display)", i);
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: ignoring laptop display (I2C_BUS_LAPTOP set)", i);
+               break;
+            } else {
+               ctx->state = BUS_ST_ATTACHING;
+               ctx->consistent_samples = 1;
 
-            // Default to the long threshold (e.g. 10 samples / 5 seconds)
-            ctx->stabilization_threshold = STABILIZATION_THRESHOLD;
+               // Default to the long threshold (e.g. 10 samples / 5 seconds)
+               ctx->stabilization_threshold = STABILIZATION_THRESHOLD;
 
-            // Heuristic: standard hardware buses can stabilize faster than DP-Aux or MST buses.
-            ctx->is_slow_bus = is_slow_i2c_bus(i);
-            if (!ctx->is_slow_bus) {
-               ctx->stabilization_threshold = STABILIZATION_THRESHOLD_FAST;
+               // Heuristic: standard hardware buses can stabilize faster than DP-Aux or MST buses.
+               ctx->is_slow_bus = is_slow_i2c_bus(i);
+               if (!ctx->is_slow_bus) {
+                  ctx->stabilization_threshold = STABILIZATION_THRESHOLD_FAST;
+               }
+
+               DBGTRC(debug, TRACE_GROUP, "Bus %d: EMPTY -> ATTACHING (threshold=%d)", i, ctx->stabilization_threshold);
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: EMPTY -> ATTACHING (threshold=%d)", i, ctx->stabilization_threshold);
             }
-
-            DBGTRC(debug, TRACE_GROUP, "Bus %d: EMPTY -> ATTACHING (threshold=%d)", i, ctx->stabilization_threshold);
-            SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: EMPTY -> ATTACHING (threshold=%d)", i, ctx->stabilization_threshold);
          }
          break;
 
@@ -418,22 +428,19 @@ void dw_update_bus_state_machine(bool full_scan) {
                DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: ATTACHED (ctx: state=%s, samples=%d)", i, bus_status_state_name(ctx->state), ctx->consistent_samples);
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d stabilized: ATTACHED (ctx: state=%s, samples=%d)", i, bus_status_state_name(ctx->state), ctx->consistent_samples);
                I2C_Bus_Info *businfo = i2c_get_and_check_bus_info(i);
-               if (businfo && businfo->edid) {
-#ifdef LAPTOPS_IGNORABLE
-                  if (!watch_laptops && (businfo->flags & I2C_BUS_LAPTOP)) {
-                     DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: ATTACHED (ignoring laptop display)", i);
-                     SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d stabilized: ATTACHED (ignoring laptop display)", i);
-                     ctx->state = BUS_ST_READY;
-                  }
-                  else {
-#endif
+               if (!watch_laptops && businfo && (businfo->flags & I2C_BUS_LAPTOP)) {
+                  DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: ATTACHED (ignoring laptop display)", i);
+                  SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d stabilized: ATTACHED (ignoring laptop display)", i);
+                  ctx->state = BUS_ST_READY;
+               } else if (businfo && businfo->edid) {
                   Display_Ref* dref = dw_add_display_by_businfo(businfo);
                   if (dref) {
                      ctx->state = BUS_ST_READY;
                      DBGTRC(debug, TRACE_GROUP, "Bus %d: ATTACHING -> READY", i);
                      SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: ATTACHING -> READY", i);
-                     // Signal recheck thread if DDC isn't ready
-                     if (!(dref->flags & DREF_DDC_COMMUNICATION_WORKING)) {
+                     // Signal recheck thread if DDC isn't ready and it's not a laptop display or a bus without x37
+                     if (!(dref->flags & DREF_DDC_COMMUNICATION_WORKING) &&
+                         (businfo->flags & I2C_BUS_ADDR_X37) && !(businfo->flags & I2C_BUS_LAPTOP)) {
                         dw_put_recheck_queue(dref);
                      }
                      bool skip_connected = only_emit_connected_if_ddc_working &&
@@ -446,9 +453,6 @@ void dw_update_bus_state_machine(bool full_scan) {
                                                              businfo->drm_connector_name, dref, dref->io_path, NULL);
                      }
                   }
-#ifdef LAPTOPS_IGNORABLE
-                  }
-#endif
                }
             }
          } else {
@@ -488,22 +492,17 @@ void dw_update_bus_state_machine(bool full_scan) {
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d stabilized: DETACHED (ctx: state=%s, samples=%d)", i, bus_status_state_name(ctx->state), ctx->consistent_samples);
                I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(i);
                if (businfo) {
-#ifdef LAPTOPS_IGNORABLE
-                  if (businfo->flags & I2C_BUS_LAPTOP) {
+                  if (!watch_laptops && (businfo->flags & I2C_BUS_LAPTOP)) {
                      DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: DETACHED (ignoring laptop display)", i);
                      SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d stabilized: DETACHED (ignoring laptop display)", i);
                      i2c_reset_bus_info(businfo);
-                  }
-                  else {
-#endif
+                  } else {
                   Display_Ref* dref = dw_remove_display_by_businfo(businfo);
                   if (dref) {
                      dw_emit_or_queue_display_status_event(DDCA_EVENT_DISPLAY_DISCONNECTED,
                                                           dref->drm_connector, dref, dref->io_path, NULL);
                   }
-#ifdef LAPTOPS_IGNORABLE
                   }
-#endif
                }
                ctx->state = BUS_ST_EMPTY;
                ctx->consistent_samples = 0;

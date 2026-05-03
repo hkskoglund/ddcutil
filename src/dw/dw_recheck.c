@@ -125,7 +125,7 @@ dw_recheck_dref(Display_Ref * dref) {
    }
    else {
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Obtained lock on %s:", dref_reprx_t(dref));
-      dref->flags = 0;
+      dref->flags &= ~(DREF_DDC_COMMUNICATION_WORKING | DREF_DDC_COMMUNICATION_CHECKED | DREF_DDC_BUSY);
       err = ddc_initial_checks_by_dref(dref, false);
       dref_unlock(dref);
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Released lock on %s:", dref_reprx_t(dref));
@@ -220,7 +220,7 @@ gpointer dw_recheck_displays_func(gpointer data) {
       DBGTRC_NOPREFIX(false, DDCA_TRC_NONE, "after dw_recheck_dref(), dref->flags=%s",
             interpret_dref_flags_t(dref->flags));
       // dbgrpt_display_ref(dref,false,2);
-      if (!err) {
+      if (!err && (dref->flags & DREF_DDC_COMMUNICATION_WORKING)) {
          emit_recheck_debug_msg(debug, DDCA_SYSLOG_NOTICE,
              "ddc became enabled for %s after %ld milliseconds",
               dref_reprx_t(dref), NANOS2MILLIS(cur_realtime_nanosec() - rqe->initial_ts_nanos));
@@ -239,6 +239,14 @@ gpointer dw_recheck_displays_func(gpointer data) {
                NULL);    //  deferred_event_queue);
          g_mutex_unlock(&process_event_mutex);
          DBGTRC_NOPREFIX(false, DDCA_TRC_NONE, "unlocked process_event_mutex");
+         dw_free_recheck_queue_entry(rqe);
+      }
+      else if (!err) {
+         // Initial checks completed, but DDC is not working (e.g. laptop display). 
+         // Stop rechecking.
+         emit_recheck_debug_msg(debug, DDCA_SYSLOG_NOTICE,
+             "ddc check completed for %s, but communication not working (e.g. laptop). Stopping recheck.",
+              dref_reprx_t(dref));
          dw_free_recheck_queue_entry(rqe);
       }
       else {
