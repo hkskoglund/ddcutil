@@ -22,7 +22,6 @@ extern uint16_t   udev_watch_loop_millisec;
 extern uint16_t   poll_watch_loop_millisec;
 extern uint16_t   xevent_watch_loop_millisec;
 extern bool       terminate_watch_thread;
-extern bool       only_emit_connected_if_ddc_working;
 extern bool       terminate_using_x11_event;
 extern GMutex     master_dw_mutex;
 extern bool       watch_laptops;

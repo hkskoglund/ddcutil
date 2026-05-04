@@ -229,14 +229,18 @@ gpointer dw_recheck_displays_func(gpointer data) {
          
          DBGTRC_NOPREFIX(false, DDCA_TRC_NONE, "locking process_event_mutex");
          g_mutex_lock(&process_event_mutex);
-         DDCA_Display_Event_Type event_type = (only_emit_connected_if_ddc_working) ?
-                                              DDCA_EVENT_DISPLAY_CONNECTED : DDCA_EVENT_DDC_ENABLED;
          dw_emit_or_queue_display_status_event(
-               event_type,
+                  DDCA_EVENT_DISPLAY_CONNECTED,
+                  dref->drm_connector,
+                  dref,
+                  dref->io_path,
+                  NULL);
+         dw_emit_or_queue_display_status_event(
+               DDCA_EVENT_DDC_ENABLED,
                dref->drm_connector,
                dref,
                dref->io_path,
-               NULL);    //  deferred_event_queue);
+               NULL);
          g_mutex_unlock(&process_event_mutex);
          DBGTRC_NOPREFIX(false, DDCA_TRC_NONE, "unlocked process_event_mutex");
          dw_free_recheck_queue_entry(rqe);

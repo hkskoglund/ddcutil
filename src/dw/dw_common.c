@@ -74,7 +74,6 @@ static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 uint16_t  udev_watch_loop_millisec       = DEFAULT_UDEV_WATCH_LOOP_MILLISEC;
 uint16_t  poll_watch_loop_millisec       = DEFAULT_POLL_WATCH_LOOP_MILLISEC;
 uint16_t  xevent_watch_loop_millisec     = DEFAULT_XEVENT_WATCH_LOOP_MILLISEC;
-bool      only_emit_connected_if_ddc_working = DEFAULT_ONLY_EMIT_CONNECTED_IF_DDC_WORKING;
 
 bool      terminate_watch_thread         = false;
 bool      terminate_using_x11_event      = false;
@@ -440,15 +439,19 @@ void dw_update_bus_state_machine(bool full_scan) {
                      if (!(dref->flags & DREF_DDC_COMMUNICATION_WORKING) &&
                          (businfo->flags & I2C_BUS_ADDR_X37) && !(businfo->flags & I2C_BUS_LAPTOP)) {
                         dw_put_recheck_queue(dref);
-                     }
-                     bool skip_connected = only_emit_connected_if_ddc_working &&
-                                           !(dref->flags & DREF_DDC_COMMUNICATION_WORKING);
-                     if (skip_connected) {
-                        DBGTRC(debug, TRACE_GROUP, "Suppressing CONNECTED event for %s (DDC not yet working)", dref_reprx_t(dref));
-                        SYSLOG2(DDCA_SYSLOG_NOTICE, "Suppressing CONNECTED event for %s (DDC not yet working)", dref_reprx_t(dref));
                      } else {
-                        dw_emit_or_queue_display_status_event(DDCA_EVENT_DISPLAY_CONNECTED, 
-                                                             businfo->drm_connector_name, dref, dref->io_path, NULL);
+                           dw_emit_or_queue_display_status_event(
+                              DDCA_EVENT_DISPLAY_CONNECTED, 
+                              businfo->drm_connector_name, 
+                              dref,
+                              dref->io_path,
+                              NULL);
+                           dw_emit_or_queue_display_status_event(
+                              DDCA_EVENT_DDC_ENABLED,
+                              businfo->drm_connector_name,
+                              dref,
+                              dref->io_path,
+                              NULL);
                      }
                   }
                }
