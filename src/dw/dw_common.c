@@ -426,8 +426,8 @@ void dw_update_bus_state_machine(bool full_scan) {
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d stabilized: ATTACHED (ctx: state=%s, samples=%d)", i, bus_status_state_name(ctx->state), ctx->consistent_samples);
                I2C_Bus_Info *businfo = i2c_get_and_check_bus_info(i);
                if (!watch_laptops && businfo && (businfo->flags & I2C_BUS_LAPTOP)) {
-                  DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: ATTACHED (ignoring laptop display)", i);
-                  SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d stabilized: ATTACHED (ignoring laptop display)", i);
+                  DBGTRC(debug, TRACE_GROUP, "Bus %d stabilized: ATTACHED (ignoring laptop display for DDC recheck)", i);
+                  SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d stabilized: ATTACHED (ignoring laptop display for DDC recheck)", i);
                   ctx->state = BUS_ST_READY;
                } else if (businfo && businfo->edid) {
                   Display_Ref* dref = dw_add_display_by_businfo(businfo);
@@ -435,17 +435,22 @@ void dw_update_bus_state_machine(bool full_scan) {
                      ctx->state = BUS_ST_READY;
                      DBGTRC(debug, TRACE_GROUP, "Bus %d: ATTACHING -> READY", i);
                      SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: ATTACHING -> READY", i);
-                     // Signal recheck thread if DDC isn't ready and it's not a laptop display or a bus without x37
+
+                     // Always emit DDCA_EVENT_DISPLAY_CONNECTED when a dref is added.
+                     // The event's DDCA_DISPLAY_EVENT_DDC_WORKING flag will indicate DDC status.
+                     dw_emit_or_queue_display_status_event(
+                        DDCA_EVENT_DISPLAY_CONNECTED,
+                        businfo->drm_connector_name,
+                        dref,
+                        dref->io_path,
+                        NULL);
+
+                     // If DDC isn't working but is expected to, put it in the recheck queue.
+                     // Otherwise, emit DDCA_EVENT_DDC_ENABLED immediately.
                      if (!(dref->flags & DREF_DDC_COMMUNICATION_WORKING) &&
                          (businfo->flags & I2C_BUS_ADDR_X37) && !(businfo->flags & I2C_BUS_LAPTOP)) {
                         dw_put_recheck_queue(dref);
                      } else {
-                           dw_emit_or_queue_display_status_event(
-                              DDCA_EVENT_DISPLAY_CONNECTED, 
-                              businfo->drm_connector_name, 
-                              dref,
-                              dref->io_path,
-                              NULL);
                            dw_emit_or_queue_display_status_event(
                               DDCA_EVENT_DDC_ENABLED,
                               businfo->drm_connector_name,
