@@ -153,14 +153,6 @@
 #define DEFAULT_POLL_WATCH_LOOP_MILLISEC 2000
 #define DEFAULT_XEVENT_WATCH_LOOP_MILLISEC 100
 
-// Once an event is received that possibly indicates a display change,
-// libddcutil repeatedly checks /sys/class/drm until the reported displays
-// stabilize
-/** Extra time to wait before first stabilization check */
-#define DEFAULT_INITIAL_STABILIZATION_MILLISEC 0  // 500
-/** Polling interval between stabilization checks */
-#define DEFAULT_STABILIZATION_POLL_MILLISEC 100
-
 // When checking that DDC communication has become enabled,
 // checks occur at increasing multiples of this value.
 #define WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLISEC 500

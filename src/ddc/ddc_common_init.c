@@ -411,10 +411,6 @@ init_display_watch_options(Parsed_Cmd* parsed_cmd) {
       udev_watch_loop_millisec = parsed_cmd->i8;
    if (parsed_cmd->flags2 & CMD_FLAG2_F18)
       report_udev_events = true;
-   if (parsed_cmd->flags2 & CMD_FLAG2_I1_SET)
-      initial_stabilization_millisec = parsed_cmd->i1;
-   if (parsed_cmd->i7 >= 0 && (parsed_cmd->flags2 & CMD_FLAG2_I7_SET))
-      stabilization_poll_millisec = parsed_cmd->i7;
 }
 #endif
 
@@ -477,10 +473,6 @@ init_experimental_options(Parsed_Cmd* parsed_cmd) {
       verify_sysfs_edid = true;
 #endif
 
-#ifdef WATCH_DISPLAYS
-   if (parsed_cmd->flags2 & CMD_FLAG2_F19)
-      stabilize_added_buses_w_edid = true;
-#endif
    if (parsed_cmd->flags2 & CMD_FLAG2_F23)
       primitive_sysfs = true;
 
@@ -686,4 +678,3 @@ void init_ddc_common_init() {
    RTTI_ADD_FUNC(submaster_initializer);
    RTTI_ADD_FUNC(init_performance_options);
 }
-

@@ -251,9 +251,6 @@ dw_start_watch_displays(DDCA_Display_Event_Class event_classes) {
    MSG_W_SYSLOG(DDCA_SYSLOG_NOTICE,
          "Watching for display connection changes, resolved watch mode = %s, poll loop interval = %d millisec",
          watch_mode_name(resolved_watch_mode), calculated_watch_loop_millisec);
-   MSG_W_SYSLOG(DDCA_SYSLOG_NOTICE,
-         "                                         initial_stabilization_millisec: %d,  stabilization_poll_millisec: %d",
-         initial_stabilization_millisec, stabilization_poll_millisec);
 
    g_mutex_lock(&watch_thread_mutex);
    if (!(event_classes & (DDCA_EVENT_CLASS_DPMS|DDCA_EVENT_CLASS_DISPLAY_CONNECTION))) {
@@ -510,9 +507,6 @@ void dw_get_display_watch_settings(DDCA_DW_Settings * settings) {
    settings->poll_watch_interval_millisec    = poll_watch_loop_millisec;
    settings->xevent_watch_interval_millisec  = xevent_watch_loop_millisec;
 
-   settings->initial_stabilization_millisec  = initial_stabilization_millisec;
-   settings->stabilization_poll_millisec     = stabilization_poll_millisec;
-
    settings->watch_retry_interval_millisec = retry_thread_sleep_factor_millisec;
 }
 
@@ -526,9 +520,6 @@ DDCA_Status dw_set_display_watch_settings(DDCA_DW_Settings * settings) {
    // udev_watch_loop_millisec   =     settings->udev_watch_udev_interval_millisec;
    poll_watch_loop_millisec   =     settings->poll_watch_interval_millisec;
    xevent_watch_loop_millisec =     settings->xevent_watch_interval_millisec;
-
-   initial_stabilization_millisec = settings->initial_stabilization_millisec;
-   stabilization_poll_millisec =    settings->stabilization_poll_millisec;
 
    retry_thread_sleep_factor_millisec = settings->watch_retry_interval_millisec;
 

@@ -18,8 +18,6 @@
 #include "dw_xevent.h"
 #endif
 
-extern uint16_t   initial_stabilization_millisec;
-extern uint16_t   stabilization_poll_millisec;
 extern uint16_t   udev_watch_loop_millisec;
 extern uint16_t   poll_watch_loop_millisec;
 extern uint16_t   xevent_watch_loop_millisec;

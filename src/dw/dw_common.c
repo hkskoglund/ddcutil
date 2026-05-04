@@ -71,8 +71,6 @@
 // Trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 
-uint16_t  initial_stabilization_millisec = DEFAULT_INITIAL_STABILIZATION_MILLISEC;
-uint16_t  stabilization_poll_millisec    = DEFAULT_STABILIZATION_POLL_MILLISEC;
 uint16_t  udev_watch_loop_millisec       = DEFAULT_UDEV_WATCH_LOOP_MILLISEC;
 uint16_t  poll_watch_loop_millisec       = DEFAULT_POLL_WATCH_LOOP_MILLISEC;
 uint16_t  xevent_watch_loop_millisec     = DEFAULT_XEVENT_WATCH_LOOP_MILLISEC;
@@ -588,60 +586,6 @@ void dw_sync_bus_state_machine_with_current_displays() {
    }
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
-
-#ifdef OLD
-/** Repeatedly calls i2c_detect_buses0() until the value read equals the prior value.
- *
- *  @param prior                       initial array of I2C_Bus_Info for connected buses
- *  @param some_displays_disconnected  if true, add delay to avoid bogus disconnect/connect sequence
- *  @return stabilized array of Bus_Info for connected buses
- */
-GPtrArray *
-ddc_i2c_stabilized_buses(GPtrArray* prior, bool some_displays_disconnected) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "prior =%p, some_displays_disconnected=%s",
-         prior, SBOOL(some_displays_disconnected));
-   Bit_Set_256 bs_prior =  buses_bitset_from_businfo_array(prior, /* only_connected */ true);
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "bs_prior: %s", BS256_REPR(bs_prior));
-
-   // Special handling for case of apparently disconnected displays.
-   // It has been observed that in some cases (Samsung U32H750) a disconnect is followed a
-   // few seconds later by a connect. Wait a few seconds to avoid triggering events
-   // in this case.
-   if (some_displays_disconnected) {
-      if (initial_stabilization_millisec > 0) {
-         char * s = g_strdup_printf(
-               "Delaying %d milliseconds to avoid a false disconnect/connect sequence...", initial_stabilization_millisec);
-         DBGTRC(debug, TRACE_GROUP, "%s", s);
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "%s", s);
-         free(s);
-         usleep(initial_stabilization_millisec * 1000);
-      }
-   }
-
-   int stablect = 0;
-   bool stable = false;
-   while (!stable) {
-      // DBGMSG("SLEEPING");
-      usleep(1000*stabilization_poll_millisec);
-      GPtrArray* latest = i2c_detect_buses0();
-      Bit_Set_256 bs_latest =  buses_bitset_from_businfo_array(latest, /* only_connected */ true);
-      if (bs256_eq(bs_latest, bs_prior))
-            stable = true;
-      i2c_discard_buses0(prior);
-      prior = latest;
-      stablect++;
-   }
-   if (stablect > 1) {
-      DBGTRC(debug, TRACE_GROUP, "Required %d extra calls to i2c_get_buses0()", stablect+1);
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "%s required %d extra calls to i2c_get_buses0()", __func__, stablect-1);
-   }
-
-   DBGTRC_RET_STRING(debug, DDCA_TRC_NONE, BS256_REPR(bs_prior),"");
-   return prior;
-}
-#endif
-
 
 GMutex       active_callback_threads_mutex;
 GHashTable * active_callback_threads;

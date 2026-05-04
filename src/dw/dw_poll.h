@@ -11,7 +11,6 @@
 
 extern int  nonudev_poll_loop_millisec;
 extern int  retry_thread_sleep_factor_millisec;
-extern bool stabilize_added_buses_w_edid;
 extern uint64_t post_resume_delay_ms;
 extern bool recheck_thread_active;   // ?? needed?
 extern GMutex process_event_mutex;

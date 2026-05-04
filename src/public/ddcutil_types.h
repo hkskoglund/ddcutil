@@ -662,11 +662,6 @@ typedef struct {
    uint16_t   xevent_watch_interval_millisec;   /**< For watch mode XEVENT */
    uint16_t   poll_watch_interval_millisec;     /**< For watch mode POLL */
 
-   // Once an event is received that possibly indicates a display change, libddcutil
-   // repeatedly checks /sys/class/drm until the reported displays stabilize
-   uint16_t  initial_stabilization_millisec; /**< Delay before first_initialization check */
-   uint16_t  stabilization_poll_millisec;    /**< Polling interval between stabilization checks */
-
    // Interval at which to check that DDC has become enabled if it is not
    // immediately enabled when the EDID is detected.
    uint16_t   watch_retry_interval_millisec;
