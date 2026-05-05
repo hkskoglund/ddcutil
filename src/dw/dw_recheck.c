@@ -64,7 +64,6 @@ static void emit_recheck_debug_msg(
 typedef struct {
    Display_Ref*  dref;
    uint64_t      initial_ts_nanos;
-   int           sleepctr;
 } Recheck_Queue_Entry;
 
 
@@ -95,7 +94,6 @@ void dw_put_recheck_queue(Display_Ref* dref) {
    Recheck_Queue_Entry * entry = calloc(1, sizeof(Recheck_Queue_Entry));
    entry->dref = dref;
    entry->initial_ts_nanos = cur_realtime_nanosec();
-   entry->sleepctr = 0;
 
    // g_mutex_lock(recheck_queue_mutex);
    g_async_queue_push(recheck_queue, entry);
@@ -142,65 +140,31 @@ dw_recheck_dref(Display_Ref * dref) {
  *
  *  @param   data  pointer to a #Recheck_Displays_Data struct
  *
- *  At increasing time intervals, each display ref is checked to see if DDC
- *  communication is working.  If so, a #DDC_Display_Status event of type
- *  #DDCA_EVENT_DDC_ENABLED is emitted, and the display ref is removed from
- *  from the array.
- *
- *  The time intervals are calculated as follows. The intervals are numbered
- *  from 0. The base interval is global variable #retry_thread_sleep_factor_millis.
- *  An adjustment factor is calculated as 2**i, where i is the interval number,
- *  i.e. 1, 2, 4, 8 etc.
- *
- *  The thread terminates when either all display refs have been removed from
- *  the array because communication has succeeded, or because the maximum of
- *  sleep intervals have occurred, i.e. until a total of
- *  (1+2+4+8)*retry_thread_sleep_factor_millis milliseconds have been slept.
- *
- *  On termination the **displays to recheck** array is freed.  Note that the
- *  display references themselves are not; display references are persistent.
+ *  Items needing retry are put back on the queue. Checks are rate-limited by a 
+ *  fixed sleep interval. The thread terminates when the watch thread stops.
  */
 gpointer dw_recheck_displays_func(gpointer data) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "data=%p", data);
    Recheck_Displays_Data*  rdd = (Recheck_Displays_Data *) data;
    init_recheck_queue();
-   // recheck_thread_active = true;
 
-   // GPtrArray * displays_to_recheck = g_ptr_array_new();
-#ifdef DEBUG
-   for (int ndx = 0; ndx < displays_to_recheck->len; ndx++) {
-      Display_Ref * dref = g_ptr_array_index(displays_to_recheck, ndx);
-      DBGMSG("dref=%s", dref_reprx_t(dref));
-   }
-#endif
-
-   GQueue * to_check_again = g_queue_new();
-
-   int sleep_interval_millis = 200;    // temp
-   int max_sleep_time_millis = 5000;
-   int pop_interval_millis   = 100;
+   const int sleep_interval_millis = 200;
+   const int max_sleep_time_millis = 5000;
 
    while (!terminate_watch_thread) {
-      SLEEP_MILLIS_WITH_SYSLOG(sleep_interval_millis, "Recheck interval");   // move to end of loop
-      uint64_t cur_time_nanos = cur_realtime_nanosec();
+      // Use the recheck interval as a timeout when waiting for work. 
+      // This ensures responsiveness while allowing periodic termination checks.
+      Recheck_Queue_Entry* rqe = g_async_queue_timeout_pop(recheck_queue, MILLIS2MICROS(sleep_interval_millis));
 
-      Recheck_Queue_Entry* rqe = NULL;
-      while (!rqe && !terminate_watch_thread) {
-         while (g_queue_get_length(to_check_again) > 0) {
-            rqe = g_queue_pop_head(to_check_again);
-            g_async_queue_push_front(recheck_queue, rqe);
-         }
-         uint64_t pop_interval_micros = MILLIS2MICROS(pop_interval_millis);
-         rqe = g_async_queue_timeout_pop(recheck_queue, pop_interval_micros);
+      if (!rqe || terminate_watch_thread) {
          if (terminate_watch_thread) {
-            continue;
+            DBGTRC_NOPREFIX(debug, TRACE_GROUP, "terminating recheck thread execution");
          }
+         continue;
       }
-      if (terminate_watch_thread) {
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "terminating recheck thread execution");
-         break;
-      }
+
+      uint64_t cur_time_nanos = cur_realtime_nanosec();
 
       // check if max recheck time has elapsed
       if (cur_time_nanos > rqe->initial_ts_nanos + MILLIS2NANOS(max_sleep_time_millis)) {
@@ -224,6 +188,7 @@ gpointer dw_recheck_displays_func(gpointer data) {
       g_mutex_lock(&master_dw_mutex);
 
       Display_Ref * dref = rqe->dref;
+      bool free_rqe = true;
       // DBGMSG("   rechecking %s", dref_repr_t(dref));
       Error_Info * err = dw_recheck_dref(dref);    // <===
       DBGTRC_NOPREFIX(false, DDCA_TRC_NONE, "after dw_recheck_dref(), dref->flags=%s",
@@ -252,7 +217,6 @@ gpointer dw_recheck_displays_func(gpointer data) {
                NULL);
          g_mutex_unlock(&process_event_mutex);
          DBGTRC_NOPREFIX(false, DDCA_TRC_NONE, "unlocked process_event_mutex");
-         dw_free_recheck_queue_entry(rqe);
       }
       else if (!err) {
          // Initial checks completed, but DDC is not working (e.g. laptop display). 
@@ -269,7 +233,6 @@ gpointer dw_recheck_displays_func(gpointer data) {
                   dref->io_path,
                   NULL);
          g_mutex_unlock(&process_event_mutex);
-         dw_free_recheck_queue_entry(rqe);
       }
       else {
          if (err->status_code == DDCRC_DISCONNECTED) {
@@ -285,19 +248,25 @@ gpointer dw_recheck_displays_func(gpointer data) {
                    dref,
                    dref->io_path,
                    NULL);   //                    rdd->deferred_event_queue);
-             dw_free_recheck_queue_entry(rqe);
          }
          else {
             DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
                    "ddc still not enabled for %s after %d milliseconds, retrying ...",
                    dref_reprx_t(rqe->dref), sleep_interval_millis);
-            g_queue_push_head(to_check_again, rqe);
+            // Rate limit retries by sleeping before putting back on the queue.
+            SLEEP_MILLIS_WITH_SYSLOG(sleep_interval_millis, "Wait before retry");
+            g_async_queue_push(recheck_queue, rqe);
+            free_rqe = false;
          }
          ERRINFO_FREE_WITH_REPORT(err, IS_DBGTRC(debug, DDCA_TRC_NONE) ||  is_report_ddc_errors_enabled() );
       }
 
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Unlocking master_dw_mutex, thread_id = %d", TID());
       g_mutex_unlock(&master_dw_mutex);
+
+      if (free_rqe) {
+         dw_free_recheck_queue_entry(rqe);
+      }
    }
 
    if (terminate_watch_thread) {
@@ -306,17 +275,15 @@ gpointer dw_recheck_displays_func(gpointer data) {
       SYSLOG2(DDCA_SYSLOG_NOTICE, "%s", s);
 
       // free what's left on the queue
-      while (true) {
-         Recheck_Queue_Entry * rqe = g_async_queue_timeout_pop(recheck_queue, 0);
-         if (!rqe)
-            break;
+      Recheck_Queue_Entry * rqe_to_flush;
+      while ((rqe_to_flush = g_async_queue_try_pop(recheck_queue)) != NULL) {
          emit_recheck_debug_msg(debug, DDCA_SYSLOG_ERROR,
                "Flushing request queue entry for %s ",
-                  dref_reprx_t(rqe->dref));
+                  dref_reprx_t(rqe_to_flush->dref));
+         dw_free_recheck_queue_entry(rqe_to_flush);
       }
    }
 
-   g_queue_free(to_check_again);
    free(rdd);
    DBGTRC_DONE(debug, TRACE_GROUP, "terminating recheck thread");
    free_current_traced_function_stack();
