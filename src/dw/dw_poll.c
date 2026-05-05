@@ -183,7 +183,6 @@ gpointer dw_watch_display_connections(gpointer data) {
       skip_next_sleep = false;
       if (terminate_watch_thread)
          continue;
-      dw_terminate_if_invalid_thread_or_process(cur_pid, cur_tid);
 
       bool event_occurred = true;
       bool full_scan = true;

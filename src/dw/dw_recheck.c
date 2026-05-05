@@ -149,7 +149,7 @@ gpointer dw_recheck_displays_func(gpointer data) {
    Recheck_Displays_Data*  rdd = (Recheck_Displays_Data *) data;
    init_recheck_queue();
 
-   const int sleep_interval_millis = 200;
+   const int sleep_interval_millis = 1000;
    const int max_sleep_time_millis = 5000;
 
    while (!terminate_watch_thread) {
@@ -187,6 +187,7 @@ gpointer dw_recheck_displays_func(gpointer data) {
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Locking master_dw_mutex, thread_id = %d", TID());
       g_mutex_lock(&master_dw_mutex);
 
+      bool retry = false;
       Display_Ref * dref = rqe->dref;
       bool free_rqe = true;
       // DBGMSG("   rechecking %s", dref_repr_t(dref));
@@ -253,16 +254,21 @@ gpointer dw_recheck_displays_func(gpointer data) {
             DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
                    "ddc still not enabled for %s after %d milliseconds, retrying ...",
                    dref_reprx_t(rqe->dref), sleep_interval_millis);
-            // Rate limit retries by sleeping before putting back on the queue.
-            SLEEP_MILLIS_WITH_SYSLOG(sleep_interval_millis, "Wait before retry");
-            g_async_queue_push(recheck_queue, rqe);
-            free_rqe = false;
+            retry = true;
          }
          ERRINFO_FREE_WITH_REPORT(err, IS_DBGTRC(debug, DDCA_TRC_NONE) ||  is_report_ddc_errors_enabled() );
       }
 
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Unlocking master_dw_mutex, thread_id = %d", TID());
       g_mutex_unlock(&master_dw_mutex);
+
+      if (retry) {
+         // Rate limit retries by sleeping before putting back on the queue.
+         // Must be done outside master_dw_mutex to avoid blocking the watch thread.
+         SLEEP_MILLIS_WITH_SYSLOG(sleep_interval_millis, "Wait before retry");
+         g_async_queue_push(recheck_queue, rqe);
+         free_rqe = false;
+      }
 
       if (free_rqe) {
          dw_free_recheck_queue_entry(rqe);

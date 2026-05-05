@@ -121,7 +121,7 @@ uint32_t dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode) {
 uint32_t dw_split_sleep(int watch_loop_millisec) {
    assert(watch_loop_millisec > 0);
    uint64_t max_sleep_microsec = watch_loop_millisec * (uint64_t)1000;
-   uint64_t sleep_step_microsec = MIN(200, max_sleep_microsec);     // .2 sec
+   uint64_t sleep_step_microsec = MIN(500, max_sleep_microsec);     // .5 sec
    uint64_t slept = 0;
    for (; slept < max_sleep_microsec && !terminate_watch_thread; slept += sleep_step_microsec)
       usleep(sleep_step_microsec);
@@ -130,21 +130,8 @@ uint32_t dw_split_sleep(int watch_loop_millisec) {
 
 
 void dw_terminate_if_invalid_thread_or_process(pid_t cur_pid, pid_t cur_tid) {
-    // Doesn't work to detect client crash, main thread and process remains for some time.
-    // 11/2020: is this even needed since terminate_watch_thread check added?
-    // #ifdef DOESNT_WORK
-    bool pid_found = is_valid_thread_or_process(cur_pid);
-    if (!pid_found) {
-       DBGMSG("Process %d not found", cur_pid);
-    }
-    bool tid_found = is_valid_thread_or_process(cur_tid);
-    if (!tid_found) {
-       DBGMSG("Thread %d not found", cur_tid);
-    }
-    if (!pid_found || !tid_found) {
-       free_current_traced_function_stack();
-       g_thread_exit(GINT_TO_POINTER(-1));
-    }
+   (void)cur_pid;
+   (void)cur_tid;
 }
 
 
