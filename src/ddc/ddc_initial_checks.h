@@ -19,4 +19,6 @@ void         explore_monitor_state(Display_Handle* dh);
 
 void init_ddc_initial_checks();
 
+//#define TEST_SIMULATED_SLOW_DDC_BUS 9  // Simulate slow DDC response for testing recheck functionality.
+
 #endif /* DDC_INITIAL_CHECKS_H_ */

@@ -147,7 +147,6 @@ gpointer dw_recheck_displays_func(gpointer data) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "data=%p", data);
    Recheck_Displays_Data*  rdd = (Recheck_Displays_Data *) data;
-   init_recheck_queue();
 
    const int sleep_interval_millis = 1000;
    const int max_sleep_time_millis = 5000;
@@ -302,4 +301,5 @@ gpointer dw_recheck_displays_func(gpointer data) {
 void init_dw_recheck() {
    RTTI_ADD_FUNC(dw_recheck_dref);
    RTTI_ADD_FUNC(dw_recheck_displays_func);
+   init_recheck_queue();
 }

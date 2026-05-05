@@ -9,6 +9,7 @@
 /** \cond */
 #include <assert.h>
 #include <dbus-1.0/dbus/dbus.h>
+#include <stdatomic.h>
 #include <errno.h>
 #include <glib-2.0/glib.h>
 #include <inttypes.h>
@@ -84,17 +85,16 @@ void dbgrpt_DBusMessage(DBusMessage* msg, int depth) {
 }
 
 
-static volatile sig_atomic_t quit_sleep_watch_thread = 0;
 // static void sigint_handler(int sig) {
 //     quit_sleep_watch_thread = 1;
 // }
 static GThread * sleep_watch_thread = NULL;
+static _Atomic bool quit_sleep_watch_thread = false;
+static _Atomic uint64_t last_prepare_for_sleep_ns = 0;
+static _Atomic uint64_t last_resume_from_sleep_ns = 0;
 
-_Atomic uint64_t last_prepare_for_sleep_ns = 0;
-_Atomic uint64_t last_resume_from_sleep_ns = 0;
 
-
-void ldbus_elapsed_since_resume_fromm_sleep_mark_start() {
+static void ldbus_elapsed_since_resume_from_sleep_mark_start() {
    bool debug = false;
 
    last_resume_from_sleep_ns = last_prepare_for_sleep_ns = cur_realtime_nanosec();
@@ -114,7 +114,7 @@ uint64_t ldbus_elapsed_since_resume_from_sleep_ns() {
    bool debug = false;
 
    uint64_t elapsed_ns = UINT64_MAX;
-   if (last_resume_from_sleep_ns > 9)
+   if (last_resume_from_sleep_ns != 0)
       elapsed_ns = cur_realtime_nanosec() - last_resume_from_sleep_ns;
 
    // DBGF(debug, "Initial elapsed_ns = %"PRIu64" , last_resumed_from_sleep_ns=%"PRIu64,
@@ -183,7 +183,7 @@ gpointer ldbus_watch_sleep_events_thread(gpointer data) {
    Dbus_Connection_Data * dcd = (Dbus_Connection_Data*) data;
    DBGF(debug,"Listening for PrepareForSleep...");
 
-   ldbus_elapsed_since_resume_fromm_sleep_mark_start();
+   ldbus_elapsed_since_resume_from_sleep_mark_start();
    int timeout_ms = 500;    // - = never
    while (!quit_sleep_watch_thread) {
        dbus_connection_read_write_dispatch(dcd->conn, timeout_ms);
@@ -245,6 +245,12 @@ bool ldbus_start_sleep_watch_thread() {
    sleep_watch_thread = g_thread_new("sleep_watch_thread",   // optional thread name
                                  watch_thread_func,
                                  dcd);
+   if (!sleep_watch_thread) {
+      dbus_connection_remove_filter(conn, ldbus_handle_message, NULL);
+      dbus_connection_unref(conn);
+      free(dcd);
+      ok = false;
+   }
    DBGF(debug, "Started sleep watch thread at %p", sleep_watch_thread);
 
 bye:
@@ -268,4 +274,3 @@ void ldbus_stop_sleep_watch_thread() {
 
    DBGF(debug, "Done");
 }
-

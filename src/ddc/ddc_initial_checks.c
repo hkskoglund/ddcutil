@@ -52,7 +52,6 @@
 
 #include "ddc/ddc_initial_checks.h"
 
-//#define TEST_SIMULATED_SLOW_DDC_BUS 9  // Simulate slow DDC response for testing recheck functionality.
 
 // Default trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_DDC;
