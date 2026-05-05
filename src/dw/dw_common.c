@@ -81,8 +81,8 @@ GMutex    master_dw_mutex;
 bool      watch_laptops                  = false;
 
 Bus_Machine_Context bus_status_machines[256];
-#define STABILIZATION_THRESHOLD 5
-#define STABILIZATION_THRESHOLD_FAST 2
+#define STABILIZATION_THRESHOLD 12       // 6 seconds at 500ms poll
+#define STABILIZATION_THRESHOLD_FAST 6  // 3 seconds at 500ms poll
 
 const char * bus_status_state_name(Bus_Status_State state) {
    char * name = "UNKNOWN";
@@ -323,7 +323,7 @@ Bit_Set_256 ddc_i2c_check_bus_asleep(
          if (is_dpms_asleep != last_checked_dpms_asleep) {
             DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno = %d, last_checked_dpms_asleep=%s, is_dpms_asleep=%s",
                busno, sbool (last_checked_dpms_asleep), sbool(is_dpms_asleep));
-            Display_Ref * dref = DDC_GET_DREF_BY_BUSNO(busno, /* ignore_invalid */ true);
+            Display_Ref * dref = GET_DREF_BY_BUSNO(busno, /* ignore_invalid */ true);
             DDCA_IO_Path iopath;
             iopath.io_mode = DDCA_IO_I2C;
             iopath.path.i2c_busno = busno;
@@ -391,6 +391,12 @@ void dw_update_bus_state_machine(bool full_scan) {
       switch (ctx->state) {
       case BUS_ST_EMPTY:
          if (hardware_present) {
+            if (elapsed_since_resume_ms < post_resume_delay_ms) {
+               // Delay starting the state machine if we just resumed.
+               // Transient hardware states and I2C bus noise are common here.
+               DBGTRC(debug, TRACE_GROUP, "Bus %d: hardware detected shortly after resume. Delaying ATTACHING.", i);
+               break;
+            }
             I2C_Bus_Info *businfo = i2c_get_and_check_bus_info(i);
             if (!watch_laptops && businfo && (businfo->flags & I2C_BUS_LAPTOP)) {
                ctx->state = BUS_ST_READY;
@@ -477,7 +483,7 @@ void dw_update_bus_state_machine(bool full_scan) {
                // During the post-resume window, sysfs attributes and EDID availability can be transiently 
                // unreliable. Avoid transitioning from READY to DETACHING to prevent ghost disconnects.
                DBGTRC(debug, TRACE_GROUP, "Bus %d: hardware presence lost shortly after resume. Ignoring while in READY state.", i);
-               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: hardware presence lost shortly after resume. Ignoring.", i);
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: hardware presence lost shortly after resume or display toggle. Ignoring.", i);
             } else {
                I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(i);
                if (businfo && !watch_laptops && (businfo->flags & I2C_BUS_LAPTOP)) {
@@ -527,10 +533,24 @@ void dw_update_bus_state_machine(bool full_scan) {
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: DETACHING -> EMPTY", i);
             }
          } else {
-            ctx->state = BUS_ST_READY;
+            // Hardware reappeared during detachment stabilization. 
+            // If we still have a valid Display_Ref, we can just go back to READY.
+            // If the Display_Ref was marked disconnected (e.g. by a failed I2C 
+            // operation in the main thread), we must transition to EMPTY to 
+            // force creation of a new Display_Ref.
+            Display_Ref *dref = GET_DREF_BY_BUSNO(i, /* ignore_invalid */ true);
+            if (dref) {
+               ctx->state = BUS_ST_READY;
+               DBGTRC(debug, TRACE_GROUP, "Bus %d: DETACHING -> READY (hardware reappeared during stabilization)", i);
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: DETACHING -> READY (hardware reappeared during stabilization)", i);
+               // No need to re-emit CONNECTED/ENABLED here as they were never retracted 
+               // by the watch thread's state machine.
+            } else {
+               ctx->state = BUS_ST_EMPTY;
+               DBGTRC(debug, TRACE_GROUP, "Bus %d: DETACHING -> EMPTY (hardware reappeared but Display_Ref was lost)", i);
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: DETACHING -> EMPTY (hardware reappeared but Display_Ref was lost)", i);
+            }
             ctx->consistent_samples = 0;
-            DBGTRC(debug, TRACE_GROUP, "Bus %d: DETACHING -> READY (hardware reappeared during stabilization)", i);
-            SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: DETACHING -> READY (hardware reappeared during stabilization)", i);
          }
          break;
       }
