@@ -52,6 +52,7 @@
 
 #include "ddc/ddc_initial_checks.h"
 
+//#define TEST_SIMULATED_SLOW_DDC_BUS 9  // Simulate slow DDC response for testing recheck functionality.
 
 // Default trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_DDC;
@@ -297,6 +298,25 @@ check_supported_feature(Display_Handle *      dh,
    Per_Display_Data * pdd = dh->dref->pdd;
    Display_Ref * dref = dh->dref;
    I2C_Bus_Info * businfo = dh->dref->detail;
+
+   #ifdef TEST_SIMULATED_SLOW_DDC_BUS
+   // Simulation logic to verify recheck functionality.
+   // This targets a specific bus and makes it fail DDC checks initially.
+   static int ddc_fail_counters[256] = {0};
+   if (businfo && businfo->busno == TEST_SIMULATED_SLOW_DDC_BUS) {
+      if (newly_added) {
+         ddc_fail_counters[businfo->busno] = 0;
+      }
+      if (ddc_fail_counters[businfo->busno] < 5) {
+         ddc_fail_counters[businfo->busno]++;
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Simulating slow DDC for bus %d: failing check %d", 
+                 businfo->busno, ddc_fail_counters[businfo->busno]);
+         ddc_excp = ERRINFO_NEW(DDCRC_RETRIES, "Simulated slow DDC (recheck verification)");
+         DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
+         return ddc_excp;
+      }
+   }
+   #endif
 
    DDCA_Sleep_Multiplier initial_multiplier = pdd_get_adjusted_sleep_multiplier(pdd);
    Parsed_Nontable_Vcp_Response* parsed_response_loc = NULL;
@@ -769,4 +789,3 @@ void init_ddc_initial_checks() {
    RTTI_ADD_FUNC(read_unsupported_feature);
    RTTI_ADD_FUNC(check_supported_feature);
 }
-

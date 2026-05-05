@@ -1730,7 +1730,6 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "busno=%d, businfo=%p, primitive_sysfs=%s",
          businfo->busno, businfo, SBOOL(primitive_sysfs) );
-   SYSLOG2(DDCA_SYSLOG_NOTICE, "Inspecting bus /dev/i2c-%d", businfo->busno);
    assert(businfo && ( memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0) );
    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "businfo->flags = 0x%04x = %s", businfo->flags,
          i2c_interpret_bus_flags_t(businfo->flags));

@@ -81,8 +81,8 @@ GMutex    master_dw_mutex;
 bool      watch_laptops                  = false;
 
 Bus_Machine_Context bus_status_machines[256];
-#define STABILIZATION_THRESHOLD 6
-#define STABILIZATION_THRESHOLD_FAST 4
+#define STABILIZATION_THRESHOLD 5
+#define STABILIZATION_THRESHOLD_FAST 2
 
 const char * bus_status_state_name(Bus_Status_State state) {
    char * name = "UNKNOWN";
@@ -436,27 +436,29 @@ void dw_update_bus_state_machine(bool full_scan) {
                      DBGTRC(debug, TRACE_GROUP, "Bus %d: ATTACHING -> READY", i);
                      SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: ATTACHING -> READY", i);
 
-                     // Always emit DDCA_EVENT_DISPLAY_CONNECTED when a dref is added.
-                     // The event's DDCA_DISPLAY_EVENT_DDC_WORKING flag will indicate DDC status.
-                     dw_emit_or_queue_display_status_event(
-                        DDCA_EVENT_DISPLAY_CONNECTED,
-                        businfo->drm_connector_name,
-                        dref,
-                        dref->io_path,
-                        NULL);
-
                      // If DDC isn't working but is expected to, put it in the recheck queue.
-                     // Otherwise, emit DDCA_EVENT_DDC_ENABLED immediately.
+                     // Do not emit a connection event yet; this prevents the client (e.g. PowerDevil)
+                     // from triggering a full redetection which would terminate the recheck thread.
+                     // The recheck thread will emit both CONNECTED and ENABLED events on success.
                      if (!(dref->flags & DREF_DDC_COMMUNICATION_WORKING) &&
                          (businfo->flags & I2C_BUS_ADDR_X37) && !(businfo->flags & I2C_BUS_LAPTOP)) {
+                        SYSLOG2(DDCA_SYSLOG_NOTICE, "DDC not working for %s. Adding to recheck queue. ", dref_reprx_t(dref));
                         dw_put_recheck_queue(dref);
                      } else {
                            dw_emit_or_queue_display_status_event(
-                              DDCA_EVENT_DDC_ENABLED,
+                              DDCA_EVENT_DISPLAY_CONNECTED,
                               businfo->drm_connector_name,
                               dref,
                               dref->io_path,
                               NULL);
+                           if (dref->flags & DREF_DDC_COMMUNICATION_WORKING) {
+                              dw_emit_or_queue_display_status_event(
+                                 DDCA_EVENT_DDC_ENABLED,
+                                 businfo->drm_connector_name,
+                                 dref,
+                                 dref->io_path,
+                                 NULL);
+                           }
                      }
                   }
                }

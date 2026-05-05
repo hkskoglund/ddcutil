@@ -207,6 +207,15 @@ gpointer dw_recheck_displays_func(gpointer data) {
          emit_recheck_debug_msg(debug, DDCA_SYSLOG_NOTICE,
                "ddc did not become enabled for %s after %d milliseconds",
                 dref_reprx_t(rqe->dref), max_sleep_time_millis);
+         // Notify client of connection, now that rechecking is finished
+         g_mutex_lock(&process_event_mutex);
+         dw_emit_or_queue_display_status_event(
+                  DDCA_EVENT_DISPLAY_CONNECTED,
+                  rqe->dref->drm_connector,
+                  rqe->dref,
+                  rqe->dref->io_path,
+                  NULL);
+         g_mutex_unlock(&process_event_mutex);
          dw_free_recheck_queue_entry(rqe);
          continue;
       }
@@ -251,6 +260,15 @@ gpointer dw_recheck_displays_func(gpointer data) {
          emit_recheck_debug_msg(debug, DDCA_SYSLOG_NOTICE,
              "ddc check completed for %s, but communication not working (e.g. laptop). Stopping recheck.",
               dref_reprx_t(dref));
+         // Notify client of connection, now that rechecking is finished
+         g_mutex_lock(&process_event_mutex);
+         dw_emit_or_queue_display_status_event(
+                  DDCA_EVENT_DISPLAY_CONNECTED,
+                  dref->drm_connector,
+                  dref,
+                  dref->io_path,
+                  NULL);
+         g_mutex_unlock(&process_event_mutex);
          dw_free_recheck_queue_entry(rqe);
       }
       else {
