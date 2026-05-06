@@ -41,45 +41,12 @@ static uint64_t * timestamp_history = NULL;
  * If debugging timestamp generation, the timestamp is remembered.
  */
 uint64_t cur_realtime_nanosec() {
-   // on Pi, __time_t resolves to long int
    struct timespec tvNow;
    clock_gettime(CLOCK_REALTIME, &tvNow);
-   // long result = (tvNow.tv_sec * 1000) + (tvNow.tv_nsec / (1000 * 1000) );  // milliseconds
-   // long result = (tvNow.tv_sec * 1000 * 1000) + (tvNow.tv_nsec / 1000);     // microseconds
 
-   // wrong on 32
-   // uint64_t result0 = tvNow.tv_sec * (1000 * 1000 * 1000) + tvNow.tv_nsec;      // NANOSEC
-   // printf("(%s) result0=%"PRIu64"\n", __func__, result0);
-
-   // wrong on 32
-   // uint64_t result1 = tvNow.tv_sec * (1000 * 1000 * 1000);
-   // printf("(%s) result1=%"PRIu64"\n", __func__, result1);
-
-   // ok
-   uint64_t result = tvNow.tv_sec * (uint64_t)(1000*1000*1000);
-   // printf("(%s) result=%"PRIu64"\n", __func__, result);
-
-   // ok
-   // uint64_t result3 = tvNow.tv_sec * (uint64_t)1000000000;
-   // printf("(%s) result3=%"PRIu64"\n", __func__, result3);
-
-   // wrong value on 32 bit
-   // uint64_t result4 = tvNow.tv_sec * (uint64_t)1000000000 + tvNow.tv_sec;
-   // printf("(%s) result4=%"PRIu64"\n", __func__, result4);
-
-   // wrong value on 32 bit
-   // uint64_t result6 = (tvNow.tv_sec * (uint64_t)1000000000) + (uint64_t)tvNow.tv_sec;
-   // printf("(%s) result6=%"PRIu64"\n", __func__, result6);
-
-   // uint64_t result2 = tvNow.tv_sec;
-   // printf("(%s) result2=%"PRIu64"\n", __func__, result2);
-
-   // result2 *= (1000*1000*1000);
-   // printf("(%s) result2=%"PRIu64"\n", __func__, result2);
-
-   // must do addition separately on 32 bit, ow. get bad value
+   // Ensure uint64_t arithmetic is used to avoid overflow issues on 32-bit platforms.
+   uint64_t result = (uint64_t)tvNow.tv_sec * 1000000000ULL;
    result += tvNow.tv_nsec;
-   // printf("(%s) result=%"PRIu64"\n", __func__, result);
 
    if (tracking_timestamps && timestamp_ct < MAX_TIMESTAMPS) {
       if (!timestamp_history) {
@@ -88,8 +55,6 @@ uint64_t cur_realtime_nanosec() {
       }
       timestamp_history[timestamp_ct++] = result;
    }
-   // printf("(%s) tv_sec=%ld, tv_nsec=%10ld, Returning: %"PRIu64"\n",
-   //        __func__, tvNow.tv_sec, tvNow.tv_nsec, result);
    return result;
 }
 
@@ -216,5 +181,3 @@ char * formatted_epoch_time_t(time_t epoch_seconds) {
 
    return buf;
 }
-
-
