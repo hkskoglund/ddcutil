@@ -481,6 +481,15 @@ void dw_update_bus_state_machine(bool full_scan) {
             if (!dref) {
                // Display_Ref was marked disconnected by an external thread (e.g. I2C failure in main thread).
                // We must transition to EMPTY to allow a new Display_Ref to be created and recovery to occur.
+               if (elapsed_since_resume_ms < post_resume_delay_ms) {
+                  DBGTRC(debug, TRACE_GROUP, "Bus %d: Display_Ref lost shortly after resume (%"PRIu64" ms). Ignoring while in READY state (limit: %"PRIu64" ms).",
+                         i, elapsed_since_resume_ms, post_resume_delay_ms);
+                  SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: Display_Ref lost shortly after resume (%"PRIu64" ms). Ignoring (limit: %"PRIu64" ms).",
+                          i, elapsed_since_resume_ms, post_resume_delay_ms);
+                  // Do not transition to EMPTY or emit DISCONNECTED event yet.
+                  // Keep the state as READY, hoping it will recover.
+                  break; 
+               }
                dref = GET_DREF_BY_BUSNO(i, /* ignore_invalid */ false);
                DBGTRC(debug, TRACE_GROUP, "Bus %d: Display_Ref %p lost while in READY state. Transitioning to EMPTY.", i, dref);
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: Display_Ref lost while in READY state. Transitioning to EMPTY.", i);
