@@ -467,7 +467,6 @@ void dw_update_bus_state_machine(bool full_scan) {
          break;
 
       case BUS_ST_READY:
-         {
             I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(i);
             bool is_laptop = (businfo && (businfo->flags & I2C_BUS_LAPTOP));
 
@@ -492,7 +491,6 @@ void dw_update_bus_state_machine(bool full_scan) {
                ctx->consistent_samples = 0;
                break;
             }
-         }
          if (!hardware_present) {
             if (elapsed_since_resume_ms < post_resume_delay_ms) {
                // During the post-resume window, sysfs attributes and EDID availability can be transiently 
