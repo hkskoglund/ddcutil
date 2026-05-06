@@ -327,7 +327,9 @@ ddc_open_display(
       char * status;
       int tryct = 0;
 
-      uint64_t elapsed_ms = NANOS2MILLIS(ldbus_elapsed_since_resume_from_sleep_ns());
+      uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
+      // Use a large value if no resume has occurred to avoid overflow in NANOS2MILLIS macro
+      uint64_t elapsed_ms = (elapsed_ns == UINT64_MAX) ? UINT64_MAX : NANOS2MILLIS(elapsed_ns);
       int max_tries = (elapsed_ms < post_resume_delay_ms) ? 5 : 2;
 
    retry_status:

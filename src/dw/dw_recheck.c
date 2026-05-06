@@ -93,7 +93,7 @@ void dw_put_recheck_queue(Display_Ref* dref) {
 
    Recheck_Queue_Entry * entry = calloc(1, sizeof(Recheck_Queue_Entry));
    entry->dref = dref;
-   entry->initial_ts_nanos = cur_realtime_nanosec();
+   entry->initial_ts_nanos = cur_monotonic_nanosec();
 
    // g_mutex_lock(recheck_queue_mutex);
    g_async_queue_push(recheck_queue, entry);
@@ -163,7 +163,7 @@ gpointer dw_recheck_displays_func(gpointer data) {
          continue;
       }
 
-      uint64_t cur_time_nanos = cur_realtime_nanosec();
+      uint64_t cur_time_nanos = cur_monotonic_nanosec();
 
       // check if max recheck time has elapsed
       if (cur_time_nanos > rqe->initial_ts_nanos + MILLIS2NANOS(max_sleep_time_millis)) {
@@ -197,7 +197,7 @@ gpointer dw_recheck_displays_func(gpointer data) {
       if (!err && (dref->flags & DREF_DDC_COMMUNICATION_WORKING)) {
          emit_recheck_debug_msg(debug, DDCA_SYSLOG_NOTICE,
              "ddc became enabled for %s after %ld milliseconds",
-              dref_reprx_t(dref), NANOS2MILLIS(cur_realtime_nanosec() - rqe->initial_ts_nanos));
+              dref_reprx_t(dref), NANOS2MILLIS(cur_monotonic_nanosec() - rqe->initial_ts_nanos));
          dref->dispno = ++dispno_max;
          dref->flags |= DREF_DDC_COMMUNICATION_WORKING;
          

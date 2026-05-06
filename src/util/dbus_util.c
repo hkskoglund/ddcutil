@@ -97,10 +97,11 @@ static _Atomic uint64_t last_resume_from_sleep_ns = 0;
 static void ldbus_elapsed_since_resume_from_sleep_mark_start() {
    bool debug = false;
 
-   last_resume_from_sleep_ns = last_prepare_for_sleep_ns = cur_realtime_nanosec();
+   // Setting these to 0 ensures that ddcutil does not enforce an artificial post-resume delay 
+   // on program startup, while resetting any state from a previous thread execution.
+   last_resume_from_sleep_ns = last_prepare_for_sleep_ns = 0;
 
-   DBGF(debug, "Executed.  set last_resume_from_sleep_ns = last_prepare_for_sleep_ns =%"PRIu64,
-         last_resume_from_sleep_ns);
+   DBGF(debug, "Executed.  set last_resume_from_sleep_ns = last_prepare_for_sleep_ns = 0");
 }
 
 
@@ -115,7 +116,7 @@ uint64_t ldbus_elapsed_since_resume_from_sleep_ns() {
 
    uint64_t elapsed_ns = UINT64_MAX;
    if (last_resume_from_sleep_ns != 0)
-      elapsed_ns = cur_realtime_nanosec() - last_resume_from_sleep_ns;
+      elapsed_ns = cur_monotonic_nanosec() - last_resume_from_sleep_ns;
 
    // DBGF(debug, "Initial elapsed_ns = %"PRIu64" , last_resumed_from_sleep_ns=%"PRIu64,
    //       elapsed_ns, last_resume_from_sleep_ns);
@@ -144,11 +145,15 @@ ldbus_handle_message(DBusConnection *conn, DBusMessage *msg, void *user_data)
               DBUS_TYPE_BOOLEAN, &preparing,
               DBUS_TYPE_INVALID)) {
           DBGF(debug, "PrepareForSleep: %s", preparing ? "true (prepare)" : "false (resume)");
-          uint64_t mono_ns = cur_realtime_nanosec();
-          if (preparing)
+          uint64_t mono_ns = cur_monotonic_nanosec();
+          if (preparing) {
              last_prepare_for_sleep_ns = mono_ns;
-          else
+             last_resume_from_sleep_ns = 0;   // Invalidate stale resume timestamp
+          }
+          else {
              last_resume_from_sleep_ns = mono_ns;
+             last_prepare_for_sleep_ns = 0;   // Sleep cycle complete
+          }
           char * s = g_strdup_printf(
                   "Set %s = %"PRIu64" millisec", (preparing) ? "true (prepare)" : "false (resume)",
                   NANOS2MILLIS(mono_ns));

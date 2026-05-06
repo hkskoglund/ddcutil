@@ -33,6 +33,18 @@ static int   timestamp_ct = 0;
 static uint64_t * timestamp_history = NULL;
 
 
+
+static void
+maybe_track_timestamp(uint64_t result) {
+   if (tracking_timestamps && timestamp_ct < MAX_TIMESTAMPS) {
+      if (!timestamp_history) {
+         timestamp_ct = 0;
+         timestamp_history = calloc(MAX_TIMESTAMPS, sizeof(uint64_t));
+      }
+      timestamp_history[timestamp_ct++] = result;
+   }
+}
+
 /** Returns the current value of the realtime clock in nanoseconds.
  *
  * @return timestamp, in nanoseconds
@@ -48,16 +60,17 @@ uint64_t cur_realtime_nanosec() {
    uint64_t result = (uint64_t)tvNow.tv_sec * 1000000000ULL;
    result += tvNow.tv_nsec;
 
-   if (tracking_timestamps && timestamp_ct < MAX_TIMESTAMPS) {
-      if (!timestamp_history) {
-         timestamp_ct = 0;
-         timestamp_history = calloc(MAX_TIMESTAMPS, sizeof(uint64_t));
-      }
-      timestamp_history[timestamp_ct++] = result;
-   }
+   maybe_track_timestamp(result);
    return result;
 }
 
+uint64_t cur_monotonic_nanosec() {
+   struct timespec ts;
+   clock_gettime(CLOCK_MONOTONIC, &ts);
+   uint64_t result = (uint64_t)ts.tv_sec * 1000000000ULL + ts.tv_nsec;
+   maybe_track_timestamp(result);
+   return result;
+}
 
 /** Reports history of generated timestamps
  *
@@ -97,7 +110,7 @@ static uint64_t initial_timestamp_nanos = 0;
  */
 uint64_t elapsed_time_nanosec() {
    // printf("(%s) initial_timestamp_nanos=%"PRIu64"\n", __func__, initial_timestamp_nanos);
-   uint64_t cur_nanos = cur_realtime_nanosec();
+   uint64_t cur_nanos = cur_monotonic_nanosec();
    if (initial_timestamp_nanos == 0)
       initial_timestamp_nanos = cur_nanos;
    uint64_t result = cur_nanos - initial_timestamp_nanos;

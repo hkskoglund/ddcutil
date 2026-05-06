@@ -595,9 +595,9 @@ submaster_initializer(Parsed_Cmd * parsed_cmd) {
    uint64_t t0;
    uint64_t t1;
    // For each video adapter node in sysfs, check that subdirectories drm/cardN/cardN-xxx exist
-   t0 = cur_realtime_nanosec();
+   t0 = cur_monotonic_nanosec();
    all_video_adapters_implement_drm = check_all_video_adapters_implement_drm();  // in i2c_sysfs.c
-   t1 = cur_realtime_nanosec();
+   t1 = cur_monotonic_nanosec();
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
          "check_all_video_adapters_implement_drm() returned %s in %"PRIu64" microsec",
          sbool(all_video_adapters_implement_drm), NANOS2MICROS(t1-t0));

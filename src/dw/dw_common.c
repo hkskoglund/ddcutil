@@ -364,7 +364,10 @@ static bool is_slow_i2c_bus(int busno) {
  */
 void dw_update_bus_state_machine(bool full_scan) {
    bool debug = false;
-   uint64_t elapsed_since_resume_ms = NANOS2MILLIS(ldbus_elapsed_since_resume_from_sleep_ns());
+   uint64_t elapsed_since_resume_ns = ldbus_elapsed_since_resume_from_sleep_ns();
+   // Use a large value if no resume has occurred to avoid overflow in NANOS2MILLIS macro
+   uint64_t elapsed_since_resume_ms = (elapsed_since_resume_ns == UINT64_MAX) ? 
+                                       UINT64_MAX : NANOS2MILLIS(elapsed_since_resume_ns);
 
    for (int i = 0; i < 256; i++) {
       if (terminate_watch_thread)
