@@ -122,7 +122,7 @@ uint32_t dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode) {
 uint32_t dw_split_sleep(int watch_loop_millisec) {
    assert(watch_loop_millisec > 0);
    uint64_t max_sleep_microsec = watch_loop_millisec * (uint64_t)1000;
-   uint64_t sleep_step_microsec = MIN(500, max_sleep_microsec);     // .5 sec
+   uint64_t sleep_step_microsec = MIN(200000, max_sleep_microsec);     // 200 ms
    uint64_t slept = 0;
    for (; slept < max_sleep_microsec && !terminate_watch_thread; slept += sleep_step_microsec)
       usleep(sleep_step_microsec);

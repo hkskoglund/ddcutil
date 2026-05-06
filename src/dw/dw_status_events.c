@@ -100,7 +100,8 @@ Callback_Queue_Entry * next_callback_queue_entry() {
    Callback_Queue_Entry* cqe = NULL;
    while (!cqe && !terminate_watch_thread) {
       cqe = g_async_queue_timeout_pop(callback_queue, pop_interval_micros);
-      sleep_millis(sleep_interval_millis);
+      if (!cqe && !terminate_watch_thread)
+         sleep_millis(sleep_interval_millis);
    }
 
    DBGTRC_DONE(debug, TRACE_GROUP, "Returning %p", cqe);

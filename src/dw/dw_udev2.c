@@ -15,6 +15,8 @@
 #include <glib-2.0/glib.h>
 #include <libudev.h>
 #include <poll.h>
+#include <signal.h>
+#include <time.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
@@ -123,14 +125,24 @@ bool dw_udev_watch(int watch_loop_millisec) {
       // DBGF(true, "pollctr=%d, j=%d", pollctr, j);
       if (j == 1)
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling poll()...(%d)", pollctr);
-      int rc = poll(&fds, 1, poll_timeout_millisec);   // consider using ppol()
+
+      struct timespec timeout_ts = {
+         .tv_sec = poll_timeout_millisec / 1000,
+         .tv_nsec = (poll_timeout_millisec % 1000) * 1000000L
+      };
+      int rc = ppoll(&fds, 1, &timeout_ts, NULL);
+
       if (rc == 0) {
          // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "poll() timed out");
          break;
       }
       else if (rc < 0) {
-         DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "poll() failed, errno=%d", errno);
-         SYSLOG2(DDCA_SYSLOG_ERROR,  "poll() failed, errno=%d", errno);
+         if (errno != EINTR) {
+            DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "ppoll() failed, errno=%d", errno);
+            SYSLOG2(DDCA_SYSLOG_ERROR,  "ppoll() failed, errno=%d", errno);
+            break;
+         }
+         // If EINTR, loop continues and checks terminate_watch_thread
       }
       else {
          if (fds.revents&POLLIN) {
@@ -181,6 +193,12 @@ bool dw_udev_watch(int watch_loop_millisec) {
             }
          }
          else {
+            if (fds.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+               DBGTRC(true, DDCA_TRC_NONE, "Udev monitor FD error: 0x%04x. Terminating watch.", fds.revents);
+               SYSLOG2(DDCA_SYSLOG_ERROR, "Udev monitor FD error: 0x%04x. Terminating watch.", fds.revents);
+               terminate_watch_thread = true;
+               break;
+            }
             DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Not for us. fds.revents=0x%04x", fds.revents);
          }
       }
