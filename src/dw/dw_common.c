@@ -468,6 +468,13 @@ void dw_update_bus_state_machine(bool full_scan) {
 
       case BUS_ST_READY:
          {
+            I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(i);
+            bool is_laptop = (businfo && (businfo->flags & I2C_BUS_LAPTOP));
+
+            if (!watch_laptops && is_laptop && hardware_present) {
+               break;
+            }
+
             Display_Ref *dref = GET_DREF_BY_BUSNO(i, /* ignore_invalid */ true);
             if (!dref) {
                // Display_Ref was marked disconnected by an external thread (e.g. I2C failure in main thread).
@@ -476,8 +483,10 @@ void dw_update_bus_state_machine(bool full_scan) {
                DBGTRC(debug, TRACE_GROUP, "Bus %d: Display_Ref %p lost while in READY state. Transitioning to EMPTY.", i, dref);
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: Display_Ref lost while in READY state. Transitioning to EMPTY.", i);
                if (dref) {
-                  dw_emit_or_queue_display_status_event(DDCA_EVENT_DISPLAY_DISCONNECTED,
-                                                       dref->drm_connector, dref, dref->io_path, NULL);
+                  if (watch_laptops || !is_laptop) {
+                     dw_emit_or_queue_display_status_event(DDCA_EVENT_DISPLAY_DISCONNECTED,
+                                                          dref->drm_connector, dref, dref->io_path, NULL);
+                  }
                }
                ctx->state = BUS_ST_EMPTY;
                ctx->consistent_samples = 0;
@@ -493,13 +502,12 @@ void dw_update_bus_state_machine(bool full_scan) {
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: hardware presence lost shortly after resume (%"PRIu64" ms). Ignoring (limit: %"PRIu64" ms).",
                        i, elapsed_since_resume_ms, post_resume_delay_ms);
             } else {
-               I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(i);
-               if (businfo && !watch_laptops && (businfo->flags & I2C_BUS_LAPTOP)) {
+               if (is_laptop && !watch_laptops) {
                   ctx->state = BUS_ST_EMPTY;
                   ctx->consistent_samples = 0;
                   DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> EMPTY (ignoring laptop display disappearance)", i);
                   SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: ignoring laptop display disappearance", i);
-                  i2c_reset_bus_info(businfo);
+                  if (businfo) i2c_reset_bus_info(businfo);
                } else {
                   ctx->state = BUS_ST_DETACHING;
                   ctx->consistent_samples = 1;
