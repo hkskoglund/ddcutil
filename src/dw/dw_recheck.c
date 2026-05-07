@@ -292,7 +292,6 @@ gpointer dw_recheck_displays_func(gpointer data) {
    free(rdd);
    DBGTRC_DONE(debug, TRACE_GROUP, "terminating recheck thread");
    free_current_traced_function_stack();
-   // recheck_thread_active = false;
    g_thread_exit(NULL);
    return NULL;     // no effect, but avoids compiler error
 }
