@@ -20,12 +20,10 @@
 #include <unistd.h>
 
 #include "util/common_inlines.h"
-#include "util/dbus_util.h"
 #include "util/coredefs.h"
 #include "util/data_structures.h"
 #include "util/debug_util.h"
 #include "util/file_util.h"
-#include "util/timestamp.h"
 #include "util/glib_string_util.h"
 #include "util/glib_util.h"
 #include "util/i2c_util.h"
@@ -65,7 +63,6 @@
 #ifdef USE_X11
 #include "dw_xevent.h"
 #endif
-#include "dw_poll.h"
 
 #include "dw_common.h"
 
@@ -82,8 +79,8 @@ GMutex    master_dw_mutex;
 bool      watch_laptops                  = false;
 
 Bus_Machine_Context bus_status_machines[256];
-#define STABILIZATION_THRESHOLD 12       // 6 seconds at 500ms poll
-#define STABILIZATION_THRESHOLD_FAST 6  // 3 seconds at 500ms poll
+#define STABILIZATION_THRESHOLD 6       
+#define STABILIZATION_THRESHOLD_FAST 3  
 
 const char * bus_status_state_name(Bus_Status_State state) {
    char * name = "UNKNOWN";
@@ -364,11 +361,6 @@ static bool is_slow_i2c_bus(int busno) {
  */
 void dw_update_bus_state_machine(bool full_scan) {
    bool debug = false;
-   uint64_t elapsed_since_resume_ns = ldbus_elapsed_since_resume_from_sleep_ns();
-   // Use a large value if no resume has occurred to avoid overflow in NANOS2MILLIS macro
-   uint64_t elapsed_since_resume_ms = (elapsed_since_resume_ns == UINT64_MAX) ? 
-                                       UINT64_MAX : NANOS2MILLIS(elapsed_since_resume_ns);
-
    for (int i = 0; i < 256; i++) {
       if (terminate_watch_thread)
          break;
@@ -382,13 +374,6 @@ void dw_update_bus_state_machine(bool full_scan) {
       switch (ctx->state) {
       case BUS_ST_EMPTY:
          if (hardware_present) {
-            if (elapsed_since_resume_ms < post_resume_delay_ms) {
-               // Delay starting the state machine if we just resumed.
-               // Transient hardware states and I2C bus noise are common here.
-               DBGTRC(debug, TRACE_GROUP, "Bus %d: hardware detected shortly after resume (%"PRIu64" ms). Delaying ATTACHING (limit: %"PRIu64" ms).",
-                      i, elapsed_since_resume_ms, post_resume_delay_ms);
-               break;
-            }
             I2C_Bus_Info *businfo = i2c_get_and_check_bus_info(i);
             if (!watch_laptops && businfo && (businfo->flags & I2C_BUS_LAPTOP)) {
                ctx->state = BUS_ST_READY;
@@ -480,16 +465,6 @@ void dw_update_bus_state_machine(bool full_scan) {
             Display_Ref *dref = GET_DREF_BY_BUSNO(i, /* ignore_invalid */ true);
             if (!dref) {
                // Display_Ref was marked disconnected by an external thread (e.g. I2C failure in main thread).
-               // We must transition to EMPTY to allow a new Display_Ref to be created and recovery to occur.
-               if (elapsed_since_resume_ms < post_resume_delay_ms) {
-                  DBGTRC(debug, TRACE_GROUP, "Bus %d: Display_Ref lost shortly after resume (%"PRIu64" ms). Ignoring while in READY state (limit: %"PRIu64" ms).",
-                         i, elapsed_since_resume_ms, post_resume_delay_ms);
-                  SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: Display_Ref lost shortly after resume (%"PRIu64" ms). Ignoring (limit: %"PRIu64" ms).",
-                          i, elapsed_since_resume_ms, post_resume_delay_ms);
-                  // Do not transition to EMPTY or emit DISCONNECTED event yet.
-                  // Keep the state as READY, hoping it will recover.
-                  break; 
-               }
                dref = GET_DREF_BY_BUSNO(i, /* ignore_invalid */ false);
                DBGTRC(debug, TRACE_GROUP, "Bus %d: Display_Ref %p lost while in READY state. Transitioning to EMPTY.", i, dref);
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: Display_Ref lost while in READY state. Transitioning to EMPTY.", i);
@@ -504,31 +479,22 @@ void dw_update_bus_state_machine(bool full_scan) {
                break;
             }
          if (!hardware_present) {
-            if (elapsed_since_resume_ms < post_resume_delay_ms) {
-               // During the post-resume window, sysfs attributes and EDID availability can be transiently 
-               // unreliable. Avoid transitioning from READY to DETACHING to prevent ghost disconnects.
-               DBGTRC(debug, TRACE_GROUP, "Bus %d: hardware presence lost shortly after resume (%"PRIu64" ms). Ignoring while in READY state (limit: %"PRIu64" ms).",
-                      i, elapsed_since_resume_ms, post_resume_delay_ms);
-               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: hardware presence lost shortly after resume (%"PRIu64" ms). Ignoring (limit: %"PRIu64" ms).",
-                       i, elapsed_since_resume_ms, post_resume_delay_ms);
+            if (is_laptop && !watch_laptops) {
+               ctx->state = BUS_ST_EMPTY;
+               ctx->consistent_samples = 0;
+               DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> EMPTY (ignoring laptop display disappearance)", i);
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: ignoring laptop display disappearance", i);
+               if (businfo) i2c_reset_bus_info(businfo);
             } else {
-               if (is_laptop && !watch_laptops) {
-                  ctx->state = BUS_ST_EMPTY;
-                  ctx->consistent_samples = 0;
-                  DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> EMPTY (ignoring laptop display disappearance)", i);
-                  SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: ignoring laptop display disappearance", i);
-                  if (businfo) i2c_reset_bus_info(businfo);
-               } else {
-                  ctx->state = BUS_ST_DETACHING;
-                  ctx->consistent_samples = 1;
-                  ctx->stabilization_threshold = STABILIZATION_THRESHOLD;
-                  // Standard hardware buses can stabilize detachment faster than slow DP-Aux or MST buses.
-                  if (!ctx->is_slow_bus) {
-                     ctx->stabilization_threshold = STABILIZATION_THRESHOLD_FAST;
-                  }
-                  DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> DETACHING", i);
-                  SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: READY -> DETACHING", i);
+               ctx->state = BUS_ST_DETACHING;
+               ctx->consistent_samples = 1;
+               ctx->stabilization_threshold = STABILIZATION_THRESHOLD;
+               // Standard hardware buses can stabilize detachment faster than slow DP-Aux or MST buses.
+               if (!ctx->is_slow_bus) {
+                  ctx->stabilization_threshold = STABILIZATION_THRESHOLD_FAST;
                }
+               DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> DETACHING", i);
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: READY -> DETACHING", i);
             }
          }
          break;

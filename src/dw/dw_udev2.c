@@ -15,6 +15,7 @@
 #include <glib-2.0/glib.h>
 #include <libudev.h>
 #include <poll.h>
+#include <stdatomic.h>
 #include <signal.h>
 #include <time.h>
 #include <stdbool.h>
@@ -38,16 +39,28 @@
 
 #include "dw/dw_udev2.h"
 
-#include "dw_poll.h" // For post_resume_delay_ms
+#include "dw_poll.h" // For post_resume_delay_millisec
 // Trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 
 // globals
 bool    report_udev_events = false;
 
+_Atomic bool is_system_preparing_for_sleep = false;
+
 static struct udev* udev = NULL;
 static struct udev_monitor *mon = NULL;
 static int monitor_fd= 0;
+
+
+/** Callback function to update the is_system_preparing_for_sleep flag.
+ *  Registered with the DBus sleep watch thread.
+ */
+static void udev_prepare_for_sleep_callback(bool preparing) {
+    is_system_preparing_for_sleep = preparing;
+    SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: System is %s for sleep. is_system_preparing_for_sleep = %s",
+            preparing ? "preparing" : "resuming", sbool(is_system_preparing_for_sleep));
+}
 
 
 void dw_udev_setup() {
@@ -66,24 +79,63 @@ void dw_udev_setup() {
    udev_monitor_enable_receiving(mon);
    monitor_fd = udev_monitor_get_fd(mon);
 
+   ldbus_register_prepare_for_sleep_callback(udev_prepare_for_sleep_callback);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
 
 void dw_udev_teardown() {
    bool debug = false;
+   ldbus_unregister_prepare_for_sleep_callback(udev_prepare_for_sleep_callback);
    udev_monitor_unref(mon);
    udev_unref(udev);
    DBGTRC_EXECUTED(debug, TRACE_GROUP, "");
 }
 
 
-bool exclude_event( Udev_Event_Detail * detail) {
+static void log_excluded_udev_event_details(Udev_Event_Detail * detail, bool debug, const char* reason_msg) {
+    if (debug || report_udev_events) {
+        DBGTRC(debug, TRACE_GROUP, "Excluded udev event details (%s):", reason_msg);
+        dbgrpt_udev_event_basic_detail(detail, 1);
+    }
+    GPtrArray* collector = udev_event_detail_to_collector(detail, NULL);
+    g_ptr_array_to_syslog(LOG_DEBUG, collector, /*ornament*/ true, /*tag*/ "Excluded Udev Event");
+    g_ptr_array_free(collector, true);
+}
+
+bool exclude_event(Udev_Event_Detail * detail, bool debug) {
    bool exclude = false;
+   char* dynamic_exclusion_reason = NULL; // For dynamically allocated reason strings
+   const char* exclusion_reason = NULL;
+
+   // Ignore udev events if the system is preparing for sleep.
+   if (is_system_preparing_for_sleep) {
+      exclusion_reason = "System preparing for sleep";
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "Ignoring udev event: %s.", exclusion_reason);
+      log_excluded_udev_event_details(detail, debug, exclusion_reason);
+      return true;
+   }
+
+   // Exclude udev events during the post-resume window to avoid processing
+   // transient hardware states as the GPU and monitors wake up.
+   uint64_t elapsed_since_resume_ns = ldbus_elapsed_since_resume_from_sleep_ns();
+   if (elapsed_since_resume_ns != UINT64_MAX) { // Only calculate if a resume has occurred
+       uint64_t elapsed_since_resume_ms = NANOS2MILLIS(elapsed_since_resume_ns);
+       if (elapsed_since_resume_ms < post_resume_delay_millisec) {
+           dynamic_exclusion_reason = g_strdup_printf("During resume window (%"PRIu64" ms elapsed)", elapsed_since_resume_ms);
+           exclusion_reason = dynamic_exclusion_reason;
+           SYSLOG2(DDCA_SYSLOG_NOTICE, "Ignoring udev event: %s.", exclusion_reason);
+           log_excluded_udev_event_details(detail, debug, exclusion_reason);
+           g_free(dynamic_exclusion_reason); // Free the dynamically allocated string
+           return true;
+       }
+   }
 
    // Ignore events that do not specify a connector
-   if (detail->prop_connector == NULL)
-      exclude = true;
+   if (detail->prop_connector == NULL) {
+      exclusion_reason = "No connector property";
+      return true;
+   }
 
 #ifdef NO
    // excludes drm change events
@@ -94,6 +146,16 @@ bool exclude_event( Udev_Event_Detail * detail) {
 #endif
 
 
+   if (exclude) {
+       // If exclusion_reason is still NULL, it means one of the #ifdef NO blocks
+       // was hit and set `exclude = true` without setting a specific reason.
+       // Provide a generic reason in that case.
+       if (exclusion_reason == NULL) {
+           exclusion_reason = "Generic exclusion rule";
+       }
+       SYSLOG2(DDCA_SYSLOG_NOTICE, "Ignoring udev event: %s.", exclusion_reason);
+       log_excluded_udev_event_details(detail, debug, exclusion_reason);
+   }
    return exclude;
 }
 
@@ -148,11 +210,10 @@ bool dw_udev_watch(int watch_loop_millisec) {
          if (fds.revents&POLLIN) {
             struct udev_device *dev = udev_monitor_receive_device(mon);
             if (dev) {
-               DBGTRC(debug, DDCA_TRC_NONE, "Udev event detected");
-               SYSLOG2(DDCA_SYSLOG_NOTICE, "Udev event detected");
-
                Udev_Event_Detail * detail = collect_udev_event_detail(dev);
-               if (!exclude_event(detail)) {
+               if (!exclude_event(detail, debug)) {
+                  DBGTRC(debug, DDCA_TRC_NONE, "Udev event detected");
+                  SYSLOG2(DDCA_SYSLOG_NOTICE, "Udev event detected");
                   found = true;
                   if (debug || report_udev_events) {
                      dbgrpt_udev_event_basic_detail(detail,1);

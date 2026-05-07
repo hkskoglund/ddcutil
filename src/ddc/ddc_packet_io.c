@@ -330,14 +330,14 @@ ddc_open_display(
       uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
       // Use a large value if no resume has occurred to avoid overflow in NANOS2MILLIS macro
       uint64_t elapsed_ms = (elapsed_ns == UINT64_MAX) ? UINT64_MAX : NANOS2MILLIS(elapsed_ns);
-      int max_tries = (elapsed_ms < post_resume_delay_ms) ? 5 : 2;
+      int max_tries = (elapsed_ms < post_resume_delay_millisec) ? 5 : 2;
 
    retry_status:
       RPT_ATTR_TEXT(-1, &status, "/sys/class/drm", dref->drm_connector, "status");
       if (streq(status, "disconnected")) {
          if (tryct < max_tries - 1) {
             free(status);
-            char * patience_msg = g_strdup_printf("Delay before rechecking attribute status (%s patience)", (elapsed_ms < post_resume_delay_ms) ? "recent resume" : "standard");
+            char * patience_msg = g_strdup_printf("Delay before rechecking attribute status (%s patience)", (elapsed_ms < post_resume_delay_millisec) ? "recent resume" : "standard");
             SLEEP_MILLIS_WITH_SYSLOG(1000, "%s", patience_msg);
             free(patience_msg);
             tryct++;
