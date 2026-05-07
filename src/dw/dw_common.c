@@ -94,42 +94,28 @@ const char * bus_status_state_name(Bus_Status_State state) {
 }
 
 uint32_t dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode) {
-   assert(watch_mode != Watch_Mode_Dynamic);
-   int final_answer = 0;
-
    switch (watch_mode) {
-   case Watch_Mode_Udev:   final_answer = udev_watch_loop_millisec;   break;
-   case Watch_Mode_Xevent: final_answer = xevent_watch_loop_millisec; break;
-   case Watch_Mode_Poll:   final_answer = poll_watch_loop_millisec;   break;
-   case Watch_Mode_Dynamic:
-        PROGRAM_LOGIC_ERROR("watch_mode == Watch_Mode_Dynamic");
+   case Watch_Mode_Udev:   return udev_watch_loop_millisec;
+   case Watch_Mode_Xevent: return xevent_watch_loop_millisec;
+   case Watch_Mode_Poll:   return poll_watch_loop_millisec;
+   default:
+        PROGRAM_LOGIC_ERROR("Unexpected or unresolved watch_mode: %d", watch_mode);
+        return 0;
    }
-
-   return final_answer;
 }
 
-
-/** Performs a sleep in short segments so that it can be responsively terminated
- *  when dw_stop_watch_displays() is called. Each segment is no longer than
- *  200 milliseconds.
- *
- *  @param  watch_loop_millisec  intended total milliseconds to sleep
- *  @return actual total milliseconds
- */
 uint32_t dw_split_sleep(int watch_loop_millisec) {
    assert(watch_loop_millisec > 0);
    uint64_t max_sleep_microsec = watch_loop_millisec * (uint64_t)1000;
-   uint64_t sleep_step_microsec = MIN(200000, max_sleep_microsec);     // 200 ms
-   uint64_t slept = 0;
-   for (; slept < max_sleep_microsec && !terminate_watch_thread; slept += sleep_step_microsec)
-      usleep(sleep_step_microsec);
-   return slept/1000;
-}
-
-
-void dw_terminate_if_invalid_thread_or_process(pid_t cur_pid, pid_t cur_tid) {
-   (void)cur_pid;
-   (void)cur_tid;
+   uint64_t sleep_step_microsec = 200000;     // 200 ms
+   uint64_t slept_microsec = 0;
+   while (slept_microsec < max_sleep_microsec && !terminate_watch_thread) {
+      uint64_t remaining = max_sleep_microsec - slept_microsec;
+      uint64_t current_step = MIN(sleep_step_microsec, remaining);
+      usleep(current_step);
+      slept_microsec += current_step;
+   }
+   return slept_microsec / 1000;
 }
 
 
@@ -171,87 +157,9 @@ void dw_free_callback_displays_data(Callback_Displays_Data * cdd) {
 }
 
 
-#ifdef UNUSED
-void ddc_i2c_filter_sleep_events(GArray * events) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "Initial events queue length: %d", events->len);
-   if (IS_DBGTRC(debug, DDCA_TRC_NONE)) {
-      for (int ndx = 0; ndx < events->len; ndx++) {
-         DDCA_Display_Status_Event evt = g_array_index(events, DDCA_Display_Status_Event, ndx);
-         DBGMSG("%s", display_status_event_repr_t(evt));
-      }
-   }
-   assert(events);
-   int initial_ndx = 0;
-   while (initial_ndx < events->len) {
-      DDCA_Display_Status_Event evt = g_array_index(events, DDCA_Display_Status_Event, initial_ndx);
-      if (evt.event_type == DDCA_EVENT_DPMS_ASLEEP) {
-         int asleep_ndx = initial_ndx;
-         int awake_ndx = -1;
-         for (int successor_ndx = initial_ndx+1; successor_ndx < events->len; successor_ndx++) {
-             DDCA_Display_Status_Event evt2 = g_array_index(events, DDCA_Display_Status_Event, successor_ndx);
-             DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "evt:  %s", display_status_event_repr_t(evt));
-             DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "evt2: %s", display_status_event_repr_t(evt2));
-
-             if (evt2.event_type != DDCA_EVENT_DPMS_ASLEEP && evt2.event_type != DDCA_EVENT_DPMS_AWAKE) {
-                DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Intervening non-sleep event");
-                // connection events intervened, can't simplify
-                break;
-             }
-             if (!dpath_eq(evt2.io_path, evt.io_path)) {
-                DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Different bus number");
-                // for a different bus, ignore
-                continue;
-             }
-             if (evt.event_type == DDCA_EVENT_DPMS_ASLEEP) {
-                // multiple successive awake events, need to figure out logic
-                // ignore for now
-                DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Multiple DDCA_EVENT_DPMS_ASLEEP events");
-                break;
-             }
-             awake_ndx = successor_ndx;
-             break;
-         }
-
-         if (awake_ndx > 0) {   // impossible for it to be the first
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Removing events %d, %d", asleep_ndx, awake_ndx);
-            DDCA_Display_Status_Event evt_asleep = g_array_index(events, DDCA_Display_Status_Event, asleep_ndx);
-            DDCA_Display_Status_Event evt_awake  = g_array_index(events, DDCA_Display_Status_Event, awake_ndx);
-            SYSLOG2(DDCA_SYSLOG_NOTICE, "Filtered out sleep event: %s", display_status_event_repr_t(evt_asleep));
-            SYSLOG2(DDCA_SYSLOG_NOTICE, "Filtered out sleep event: %s", display_status_event_repr_t(evt_awake));
-            g_array_remove_index(events, awake_ndx);
-            g_array_remove_index(events, asleep_ndx);
-            initial_ndx = asleep_ndx - 1;
-         }
-      }
-      initial_ndx++;
-   }
-   DBGTRC_DONE(debug, DDCA_TRC_NONE, "Final events queue length: %d", events->len);
-   if (IS_DBGTRC(debug, DDCA_TRC_NONE)) {
-      for (int ndx = 0; ndx < events->len; ndx++) {
-         DDCA_Display_Status_Event evt = g_array_index(events, DDCA_Display_Status_Event, ndx);
-         DBGMSG("%s", display_status_event_repr_t(evt));
-      }
-   }
-}
-#endif
-
-
 void dw_emit_deferred_events(GArray * deferred_events) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
-
-
-#ifdef TEMPORARY_SIMPLIFICATION
-   if (deferred_events->len > 1) {  // FUTURE ENHANCMENT, filter out meaningless events
-      // check for cancellation events
-      for (int ndx = 0; ndx < deferred_events->len; ndx++) {
-         DDCA_Display_Status_Event evt = g_array_index(deferred_events, DDCA_Display_Status_Event, ndx);
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Event %d in queue: %s", ndx, display_status_event_repr_t(evt));
-      }
-      ddc_i2c_filter_sleep_events(deferred_events);
-   }
-#endif
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Emitting %d deferred events", deferred_events->len);
    for (int ndx = 0; ndx < deferred_events->len; ndx++) {
       DDCA_Display_Status_Event evt = g_array_index(deferred_events, DDCA_Display_Status_Event, ndx);
@@ -262,83 +170,6 @@ void dw_emit_deferred_events(GArray * deferred_events) {
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
-
-#ifdef WATCH_ASLEEP
-/** Compares the set of buses currently asleep with the previous list.
- *  If differences exist, either emit events directly or place them on
- *  the deferred events queue.
- *
- *  @param bs_active_buses   bit set of all buses having edid
- *  @param bs_sleepy_buses   bit set of buses currently asleep
- *  @param events_queue      if null, emit events directly
- *                           if non-null, put events on the queue
- *  @return updated set of buses currently asleep
- */
-Bit_Set_256 ddc_i2c_check_bus_asleep(
-      Bit_Set_256  bs_active_buses,
-      Bit_Set_256  bs_sleepy_buses,
-      GArray*      events_queue) // array of DDCA_Display_Status_Event
-{
-   bool debug = false;
-   // two lines so bs256_to_decimal_t() calls don't clobber private thread specific buffer
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "bs_active_buses: %s", BS256_REPR(bs_active_buses));
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "bs_sleepy_buses: %s", BS256_REPR(bs_sleepy_buses));
-
-// #ifdef TEMP
-   // remove from the sleepy_connectors array any connector that is not currently active
-   // so that it will not be marked asleep when it becomes active
-   // i.e. turn off is asleep if connector no longer has a monitor
-   bs_sleepy_buses = bs256_and(bs_sleepy_buses, bs_active_buses);
-
-   if (bs256_count(bs_sleepy_buses) > 0)
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-         "bs_sleepy_buses after removing inactive buses: %s", BS256_REPR(bs_sleepy_buses));
-
-   Bit_Set_256_Iterator iter = bs256_iter_new(bs_active_buses);
-   int busno = bs256_iter_next(iter);
-   while (busno >= 0) {
-      I2C_Bus_Info * businfo = i2c_find_bus_info_in_gptrarray_by_busno(all_i2c_buses, busno);
-      if (!businfo || !businfo->drm_connector_name) {
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Unable to find connector for bus /dev/i2c-%d", busno);
-         SEVEREMSG("Unable to find connector for bus /dev/i2c-%d", busno);
-      }
-      else {
-         bool is_dpms_asleep = dpms_check_drm_asleep_by_businfo(businfo);
-         bool last_checked_dpms_asleep = bs256_contains(bs_sleepy_buses, busno);
-         if (is_dpms_asleep != last_checked_dpms_asleep) {
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno = %d, last_checked_dpms_asleep=%s, is_dpms_asleep=%s",
-               busno, sbool (last_checked_dpms_asleep), sbool(is_dpms_asleep));
-            Display_Ref * dref = GET_DREF_BY_BUSNO(busno, /* ignore_invalid */ true);
-            DDCA_IO_Path iopath;
-            iopath.io_mode = DDCA_IO_I2C;
-            iopath.path.i2c_busno = busno;
-            DDCA_Display_Status_Event evt =
-                  ddc_create_display_status_event(
-                           (is_dpms_asleep) ? DDCA_EVENT_DPMS_ASLEEP : DDCA_EVENT_DPMS_AWAKE,
-                           businfo->drm_connector_name,
-                           dref,
-                           iopath);
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Queueing %s", display_status_event_repr_t(evt));
-            g_array_append_val(events_queue,evt);
-
-            if (is_dpms_asleep) {
-               DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Adding bus %d to sleepy_connectors", busno);
-               bs_sleepy_buses = bs256_insert(bs_sleepy_buses, busno);
-            }
-            else {
-               DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Removing bus %d from sleepy_connectors", busno);
-               bs_sleepy_buses = bs256_remove(bs_sleepy_buses, busno);
-            }
-         }
-      }
-      // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "bottom of loop 2, active_connectors->len = %d, sleepy_connectors->len=%d",
-      //      bs256_count(bs_active_buses), bs256_count(*p_bs_sleepy_buses));
-      busno = bs256_iter_next(iter);
-   }
-   DBGTRC_DONE(debug, DDCA_TRC_NONE, "Returning: bs_sleepy_buses: %s",  BS256_REPR(bs_sleepy_buses));
-   return bs_sleepy_buses;
-}
-#endif
 
 static bool is_slow_i2c_bus(int busno) {
    char * bus_name = get_i2c_device_sysfs_name(busno);
@@ -376,32 +207,18 @@ void dw_update_bus_state_machine(bool full_scan) {
          if (hardware_present) {
             I2C_Bus_Info *businfo = i2c_get_and_check_bus_info(i);
             bool is_laptop = (businfo && (businfo->flags & I2C_BUS_LAPTOP));
+            
+            ctx->is_slow_bus = !is_laptop && is_slow_i2c_bus(i);
+            ctx->stabilization_threshold = ctx->is_slow_bus ? STABILIZATION_THRESHOLD : STABILIZATION_THRESHOLD_FAST;
+
             if (!watch_laptops && is_laptop) {
                ctx->state = BUS_ST_READY;
                ctx->consistent_samples = 0;
-               ctx->is_slow_bus = false; // Laptop displays are fast
-               ctx->stabilization_threshold = STABILIZATION_THRESHOLD_FAST;
                DBGTRC(debug, TRACE_GROUP, "Bus %d: EMPTY -> READY (ignoring laptop display)", i);
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: ignoring laptop display (I2C_BUS_LAPTOP set)", i);
-               break;
             } else {
                ctx->state = BUS_ST_ATTACHING;
                ctx->consistent_samples = 1;
-
-               // Default to the long threshold (e.g. 10 samples / 5 seconds)
-               ctx->stabilization_threshold = STABILIZATION_THRESHOLD;
-
-               // Heuristic: standard hardware buses can stabilize faster than DP-Aux or MST buses.
-               // Laptop displays are also fast, and we don't need to check is_slow_i2c_bus for them.
-               if (is_laptop) {
-                  ctx->is_slow_bus = false;
-               } else {
-                  ctx->is_slow_bus = is_slow_i2c_bus(i);
-               }
-               if (!ctx->is_slow_bus) {
-                  ctx->stabilization_threshold = STABILIZATION_THRESHOLD_FAST;
-               }
-
                DBGTRC(debug, TRACE_GROUP, "Bus %d: EMPTY -> ATTACHING (threshold=%d)", i, ctx->stabilization_threshold);
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: EMPTY -> ATTACHING (threshold=%d)", i, ctx->stabilization_threshold);
             }
@@ -462,6 +279,7 @@ void dw_update_bus_state_machine(bool full_scan) {
          break;
 
       case BUS_ST_READY:
+         {
             I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(i);
             bool is_laptop = (businfo && (businfo->flags & I2C_BUS_LAPTOP));
 
@@ -473,7 +291,7 @@ void dw_update_bus_state_machine(bool full_scan) {
             if (!dref) {
                // Display_Ref was marked disconnected by an external thread (e.g. I2C failure in main thread).
                dref = GET_DREF_BY_BUSNO(i, /* ignore_invalid */ false);
-               DBGTRC(debug, TRACE_GROUP, "Bus %d: Display_Ref %p lost while in READY state. Transitioning to EMPTY.", i, dref);
+               DBGTRC(debug, TRACE_GROUP, "Bus %d: Display_Ref %p lost while in READY state. Transitioning to EMPTY.", i, (void*)dref);
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: Display_Ref lost while in READY state. Transitioning to EMPTY.", i);
                if (dref) {
                   if (watch_laptops || !is_laptop) {
@@ -485,18 +303,19 @@ void dw_update_bus_state_machine(bool full_scan) {
                ctx->consistent_samples = 0;
                break;
             }
-         if (!hardware_present) {
-            if (is_laptop && !watch_laptops) {
-               ctx->state = BUS_ST_EMPTY;
-               ctx->consistent_samples = 0;
-               DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> EMPTY (ignoring laptop display disappearance)", i);
-               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: ignoring laptop display disappearance", i);
-               if (businfo) i2c_reset_bus_info(businfo);
-            } else {
-               ctx->state = BUS_ST_DETACHING;
-               ctx->consistent_samples = 1;
-               DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> DETACHING", i);
-               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: READY -> DETACHING", i);
+            if (!hardware_present) {
+               if (is_laptop && !watch_laptops) {
+                  ctx->state = BUS_ST_EMPTY;
+                  ctx->consistent_samples = 0;
+                  DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> EMPTY (ignoring laptop display disappearance)", i);
+                  SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: ignoring laptop display disappearance", i);
+                  if (businfo) i2c_reset_bus_info(businfo);
+               } else {
+                  ctx->state = BUS_ST_DETACHING;
+                  ctx->consistent_samples = 1;
+                  DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> DETACHING", i);
+                  SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: READY -> DETACHING", i);
+               }
             }
          }
          break;
@@ -659,9 +478,6 @@ int  active_callback_thread_ct() {
 
 
 void init_dw_common() {
-#ifdef WATCH_ASLEEP
-   RTTI_ADD_FUNC(ddc_i2c_check_bus_asleep);
-#endif
    RTTI_ADD_FUNC(bus_status_state_name);
    RTTI_ADD_FUNC(dw_emit_deferred_events);
    RTTI_ADD_FUNC(dw_update_bus_state_machine);
