@@ -495,11 +495,6 @@ void dw_update_bus_state_machine(bool full_scan) {
             } else {
                ctx->state = BUS_ST_DETACHING;
                ctx->consistent_samples = 1;
-               ctx->stabilization_threshold = STABILIZATION_THRESHOLD;
-               // Standard hardware buses can stabilize detachment faster than slow DP-Aux or MST buses.
-               if (!ctx->is_slow_bus) {
-                  ctx->stabilization_threshold = STABILIZATION_THRESHOLD_FAST;
-               }
                DBGTRC(debug, TRACE_GROUP, "Bus %d: READY -> DETACHING", i);
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: READY -> DETACHING", i);
             }
