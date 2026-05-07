@@ -375,10 +375,12 @@ void dw_update_bus_state_machine(bool full_scan) {
       case BUS_ST_EMPTY:
          if (hardware_present) {
             I2C_Bus_Info *businfo = i2c_get_and_check_bus_info(i);
-            if (!watch_laptops && businfo && (businfo->flags & I2C_BUS_LAPTOP)) {
+            bool is_laptop = (businfo && (businfo->flags & I2C_BUS_LAPTOP));
+            if (!watch_laptops && is_laptop) {
                ctx->state = BUS_ST_READY;
                ctx->consistent_samples = 0;
-               ctx->is_slow_bus = is_slow_i2c_bus(i);
+               ctx->is_slow_bus = false; // Laptop displays are fast
+               ctx->stabilization_threshold = STABILIZATION_THRESHOLD_FAST;
                DBGTRC(debug, TRACE_GROUP, "Bus %d: EMPTY -> READY (ignoring laptop display)", i);
                SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: ignoring laptop display (I2C_BUS_LAPTOP set)", i);
                break;
@@ -390,7 +392,12 @@ void dw_update_bus_state_machine(bool full_scan) {
                ctx->stabilization_threshold = STABILIZATION_THRESHOLD;
 
                // Heuristic: standard hardware buses can stabilize faster than DP-Aux or MST buses.
-               ctx->is_slow_bus = is_slow_i2c_bus(i);
+               // Laptop displays are also fast, and we don't need to check is_slow_i2c_bus for them.
+               if (is_laptop) {
+                  ctx->is_slow_bus = false;
+               } else {
+                  ctx->is_slow_bus = is_slow_i2c_bus(i);
+               }
                if (!ctx->is_slow_bus) {
                   ctx->stabilization_threshold = STABILIZATION_THRESHOLD_FAST;
                }
@@ -584,7 +591,16 @@ void dw_sync_bus_state_machine_with_current_displays() {
             int busno = dref->io_path.path.i2c_busno;
             if (busno >= 0 && busno < 256) {
                bus_status_machines[busno].state = BUS_ST_READY;
-               bus_status_machines[busno].is_slow_bus = is_slow_i2c_bus(busno);
+               bool is_laptop = false;
+               I2C_Bus_Info * businfo = i2c_find_bus_info_by_busno(busno);
+               if (businfo && (businfo->flags & I2C_BUS_LAPTOP)) {
+                  is_laptop = true;
+               }
+               if (is_laptop) {
+                  bus_status_machines[busno].is_slow_bus = false;
+               } else {
+                  bus_status_machines[busno].is_slow_bus = is_slow_i2c_bus(busno);
+               }
                DBGTRC(debug, TRACE_GROUP, "Synced Bus %d to READY", busno);
             }
          }
@@ -600,7 +616,7 @@ void dw_sync_bus_state_machine_with_current_displays() {
             int busno = businfo->busno;
             if (busno >= 0 && busno < 256) {
                bus_status_machines[busno].state = BUS_ST_READY;
-               bus_status_machines[busno].is_slow_bus = is_slow_i2c_bus(busno);
+               bus_status_machines[busno].is_slow_bus = false; // Laptop bus is fast
                DBGTRC(debug, TRACE_GROUP, "Synced laptop bus %d to READY", busno);
             }
          }
