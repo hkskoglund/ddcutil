@@ -260,10 +260,7 @@ static Bus_Transition step_machine(
    transition.next_state = state;
 
    if (policy->ignore_bus) {
-      if (!snapshot->hardware_present)
-         transition.next_state = BUS_ST_EMPTY;
-      else
-         transition.next_state = BUS_ST_READY;
+      transition.next_state = BUS_ST_EMPTY;
       return transition;
    }
 
@@ -453,12 +450,16 @@ void dw_sync_bus_state_machine_with_current_displays() {
          if (dref && !dref->disconnected && dref->io_path.io_mode == DDCA_IO_I2C) {
             int busno = dref->io_path.path.i2c_busno;
             if (busno >= 0 && busno < 256) {
-               bus_status_machines[busno].state = BUS_ST_READY;
                bool is_laptop = false;
                I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(busno);
                if (businfo && (businfo->flags & I2C_BUS_LAPTOP)) {
                   is_laptop = true;
                }
+               if (is_laptop && !watch_laptops) {
+                  continue;
+               }
+
+               bus_status_machines[busno].state = BUS_ST_READY;
                bus_status_machines[busno].is_slow_bus = !is_laptop && is_slow_i2c_bus(busno);
                DBGTRC(debug, TRACE_GROUP, "Synced Bus %d to READY", busno);
             }
@@ -471,7 +472,7 @@ void dw_sync_bus_state_machine_with_current_displays() {
    if (all_i2c_buses) {
       for (int i = 0; i < all_i2c_buses->len; i++) {
          I2C_Bus_Info *businfo = g_ptr_array_index(all_i2c_buses, i);
-         if (businfo && (businfo->flags & I2C_BUS_LAPTOP)) {
+         if (businfo && (businfo->flags & I2C_BUS_LAPTOP) && watch_laptops) {
             int busno = businfo->busno;
             if (busno >= 0 && busno < 256) {
                bus_status_machines[busno].state = BUS_ST_READY;
