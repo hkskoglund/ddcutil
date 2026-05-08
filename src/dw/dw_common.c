@@ -47,6 +47,7 @@
 #include "sysfs/sysfs_base.h"
 #include "sysfs/sysfs_dpms.h"
 #include "sysfs/sysfs_sys_drm_connector.h"
+#include "sysfs/sysfs_i2c_info.h"
 
 #include "i2c/i2c_bus_core.h"
 
@@ -400,6 +401,13 @@ static void apply_transition(int busno,
 
 void dw_update_bus_state_machine(bool full_scan)
 {
+   Bit_Set_256 possible_buses = EMPTY_BIT_SET_256;
+   if (full_scan) {
+      // Efficiently identify which buses are candidates for DDC/CI
+      // and not known to be ignorable (e.g. SMBus, DesignWare).
+      possible_buses = get_possible_ddc_ci_bus_numbers_using_sysfs_i2c_info();
+   }
+
    for (int i = 0; i < 256; i++) {
 
       if (terminate_watch_thread)
@@ -407,8 +415,12 @@ void dw_update_bus_state_machine(bool full_scan)
 
       Bus_Machine_Context *ctx = &bus_status_machines[i];
 
-      if (!full_scan && ctx->state == BUS_ST_EMPTY)
-         continue;
+      // Only process EMPTY buses if we are performing a full scan AND 
+      // sysfs indicates the bus is a potential DDC/CI candidate.
+      if (ctx->state == BUS_ST_EMPTY) {
+         if (!full_scan || !bs256_contains(possible_buses, i))
+            continue;
+      }
 
       Bus_Snapshot snapshot;
       snapshot_hardware(i, &snapshot, ctx->state);
