@@ -116,14 +116,13 @@ bool exclude_event(Udev_Event_Detail * detail, bool debug) {
       return true;
    }
 
-   /*
    // Exclude udev events during the post-resume window to avoid processing
    // transient hardware states as the GPU and monitors wake up.
    uint64_t elapsed_since_resume_ns = ldbus_elapsed_since_resume_from_sleep_ns();
    if (elapsed_since_resume_ns != UINT64_MAX) { // Only calculate if a resume has occurred
        uint64_t elapsed_since_resume_ms = NANOS2MILLIS(elapsed_since_resume_ns);
        if (elapsed_since_resume_ms < post_resume_delay_millisec) {
-           dynamic_exclusion_reason = g_strdup_printf("During resume window (%"PRIu64" ms elapsed)", elapsed_since_resume_ms);
+           dynamic_exclusion_reason = g_strdup_printf("During resume window (%" PRIu64 " ms elapsed)", elapsed_since_resume_ms);
            exclusion_reason = dynamic_exclusion_reason;
            SYSLOG2(DDCA_SYSLOG_NOTICE, "Ignoring udev event: %s.", exclusion_reason);
            log_excluded_udev_event_details(detail, debug, exclusion_reason);
@@ -137,7 +136,6 @@ bool exclude_event(Udev_Event_Detail * detail, bool debug) {
       exclusion_reason = "No connector property";
       return true;
    }
-   */
 
 #ifdef NO
    // excludes drm change events

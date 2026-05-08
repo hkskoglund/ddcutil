@@ -294,10 +294,11 @@ static Bus_Transition step_machine(
       if (!snapshot->hardware_present) {
          transition.next_state = BUS_ST_DETACHING;
          transition.delta_samples = 1;
-      } else if (!snapshot->dref_exists) {
-         // Display_Ref lost externally (e.g. I2C failure in main thread)
-         transition.next_state = BUS_ST_EMPTY;
-         transition.emit_disconnected = true;
+      } else if (!snapshot->dref_exists) { // Display_Ref lost externally (e.g. I2C failure in main thread)
+         // Hardware is still present, but DDC communication failed.
+         // Re-enter attaching state to re-attempt DDC detection and stabilization.
+         transition.next_state = BUS_ST_ATTACHING;
+         transition.delta_samples = 1; // Start re-stabilization
       }
       break;
 
