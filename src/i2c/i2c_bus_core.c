@@ -1648,10 +1648,13 @@ bool is_laptop_for_businfo(I2C_Bus_Info * businfo) {
    }
 
    if (is_laptop) {
-      businfo->flags |= I2C_BUS_LAPTOP;
-      businfo->flags |= I2C_BUS_DDC_DISABLED;
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "/dev/i2c-%d identified as laptop display. DDC checks will be disabled.", businfo->busno);
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "/dev/i2c-%d identified as laptop display. DDC checks will be disabled.", businfo->busno);}
+      if (!(businfo->flags & I2C_BUS_LAPTOP)) {
+         businfo->flags |= I2C_BUS_LAPTOP;
+         businfo->flags |= I2C_BUS_DDC_DISABLED;
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "/dev/i2c-%d identified as laptop display. DDC checks will be disabled.", businfo->busno);
+         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "/dev/i2c-%d identified as laptop display. DDC checks will be disabled.", businfo->busno);
+      }
+   }
 
    ASSERT_IFF(is_laptop, businfo->flags & (I2C_BUS_LVDS_OR_EDP | I2C_BUS_APPARENT_LAPTOP | I2C_BUS_LAPTOP));
    DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, is_laptop, "");

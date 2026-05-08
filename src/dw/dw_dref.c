@@ -169,7 +169,7 @@ Display_Ref * dw_remove_display_by_businfo(I2C_Bus_Info * businfo) {
    i2c_reset_bus_info(businfo);
    int busno = businfo->busno;
 
-   Display_Ref * dref = GET_DREF_BY_BUSNO(businfo->busno, /*ignore_invalid*/ true);
+   Display_Ref * dref = GET_DREF_BY_BUSNO(businfo->busno, /*ignore_invalid*/ false);
    char buf[100];
    g_snprintf(buf, 100, "Removing connected display on bus %d", businfo->busno);
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,"%s", buf);
