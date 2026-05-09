@@ -115,7 +115,7 @@ bool exclude_event(Udev_Event_Detail * detail, bool debug) {
       log_excluded_udev_event_details(detail, debug, exclusion_reason);
       return true;
    }
-
+/*
    // Exclude udev events during the post-resume window to avoid processing
    // transient hardware states as the GPU and monitors wake up.
    uint64_t elapsed_since_resume_ns = ldbus_elapsed_since_resume_from_sleep_ns();
@@ -136,6 +136,7 @@ bool exclude_event(Udev_Event_Detail * detail, bool debug) {
       exclusion_reason = "No connector property";
       return true;
    }
+      */
 
 #ifdef NO
    // excludes drm change events

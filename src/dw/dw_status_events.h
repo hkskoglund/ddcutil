@@ -12,13 +12,16 @@
 
 #include "base/displays.h"
 
+#define CALLBACK_QUEUE_ENTRY_MARKER "CQEM"
 typedef struct {
+   char                              marker[4];
    DDCA_Display_Status_Callback_Func func;
    DDCA_Display_Status_Event         event;
 } Callback_Queue_Entry;
 
 gpointer dw_execute_callback_func(gpointer data);
 
+void dw_free_callback_queue_entry(Callback_Queue_Entry * entry);
 
 // Display Status Events
 DDCA_Status  dw_register_display_status_callback(DDCA_Display_Status_Callback_Func func);

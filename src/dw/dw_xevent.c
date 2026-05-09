@@ -9,6 +9,8 @@
 #include <X11/extensions/Xrandr.h>
 
 #include "util/report_util.h"
+#include <string.h>
+#include <assert.h>
 
 #include "base/core.h"
 #include "base/displays.h"       // for terminate_watch_thread
@@ -27,6 +29,7 @@ static Atom     termination_atom;
 
 
 void  dw_dbgrpt_xevent_data(XEvent_Data* evdata, int depth) {
+   assert(evdata && memcmp(evdata->marker, XEVENT_DATA_MARKER, 4) == 0);
    rpt_structure_loc("XEvent_Data", evdata, depth);
    int d1 = depth+1;
    rpt_vstring(d1, "dpy:                   %p",  evdata->dpy);
@@ -40,9 +43,13 @@ void  dw_dbgrpt_xevent_data(XEvent_Data* evdata, int depth) {
 
 void dw_deinit_xevent_screen_change_notification(XEvent_Data * evdata) {
    // evdata should never be null, but just in case we test it per PR#563
-   if (evdata && evdata->dpy)
-      XCloseDisplay(evdata->dpy);
-   free(evdata);
+   if (evdata) {
+      assert(memcmp(evdata->marker, XEVENT_DATA_MARKER, 4) == 0);
+      evdata->marker[3] = 'x';
+      if (evdata->dpy)
+         XCloseDisplay(evdata->dpy);
+      free(evdata);
+   }
 }
 
 
@@ -58,6 +65,7 @@ XEvent_Data * dw_init_xevent_screen_change_notification() {
    bool ok = false;
    // check for extension
    XEvent_Data * evdata = calloc(1, sizeof(XEvent_Data));
+   memcpy(evdata->marker, XEVENT_DATA_MARKER, 4);
    evdata->dpy = XOpenDisplay(NULL);
    if (!evdata->dpy)
       goto bye;
@@ -120,6 +128,7 @@ bye:
 bool dw_detect_xevent_screen_change(XEvent_Data *evdata, int poll_interval) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "evdata=%p, poll_interval=%d millisec", evdata, poll_interval);
+   assert(evdata && memcmp(evdata->marker, XEVENT_DATA_MARKER, 4) == 0);
 
    bool found = false;
    int flushct = 0;
@@ -168,6 +177,7 @@ bool dw_detect_xevent_screen_change(XEvent_Data *evdata, int poll_interval) {
 void dw_send_x11_termination_message(XEvent_Data * evdata) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "evdata->dpy=%p", evdata->dpy);
+   assert(evdata && memcmp(evdata->marker, XEVENT_DATA_MARKER, 4) == 0);
 
    Display * dpy = evdata->dpy;
    // Display * dpy = XOpenDisplay(NULL);
@@ -249,6 +259,7 @@ Bool dw_is_ddc_event(Display * dsp, XEvent * evt, XPointer arg) {
 bool dw_next_X11_event_of_interest(XEvent_Data * evdata) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP,"evdata=%p", evdata);
+   assert(evdata && memcmp(evdata->marker, XEVENT_DATA_MARKER, 4) == 0);
 
    bool result = false;
 

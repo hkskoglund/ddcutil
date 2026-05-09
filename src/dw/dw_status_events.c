@@ -58,15 +58,18 @@ void assert_ddca_display_status_event_size_unchanged() {
 // Thread that performs callbacks
 //
 
+void dw_free_callback_queue_entry(Callback_Queue_Entry * entry) {
+   if (entry) {
+      assert(memcmp(entry->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4) == 0);
+      entry->marker[3] = 'x';
+      free(entry);
+   }
+}
+
+
 #ifdef USE_CALLBACK_QUEUE
 GAsyncQueue *  callback_queue = NULL;
 GMutex *  callback_queue_mutex = NULL;
-
-void dw_free_callback_queue_entry(Callback_Queue_Entry * entry) {
-   // free_display_status_event(entry->event);  // ???
-   free(entry);
-}
-
 
 GAsyncQueue * init_callback_queue() {
    callback_queue = g_async_queue_new();
@@ -81,6 +84,7 @@ void dw_put_callback_queue(DDCA_Display_Status_Callback_Func func,
    DBGTRC_STARTING(debug, DDCA_TRC_CONN, "event=%s, func=%p", display_status_event_repr_t(event), func);
 
    Callback_Queue_Entry * entry = calloc(1, sizeof(Callback_Queue_Entry));
+   memcpy(entry->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4);
    entry->func = func;
    entry->event = event;   // or make copy?
    g_async_queue_push(callback_queue, entry);
@@ -143,12 +147,6 @@ gpointer dw_callback_displays_func(gpointer data) {
 #endif
 
 
-STATIC void
-free_callback_queue_entry(Callback_Queue_Entry* q) {
-   free(q);
-}
-
-
 /** Function that runs in a thread to invoke a single user callback function
  *
  *  @param  data  Callback_Displays_Data struct
@@ -160,6 +158,7 @@ gpointer dw_execute_callback_func(gpointer data) {
 
    // set_debug_thread_tfs(true);  // turn on traced function stack debug msgs for current thread
    Callback_Queue_Entry *  cqe = (Callback_Queue_Entry *) data;
+   assert(cqe && memcmp(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4) == 0);
 
    char * buf = g_strdup_printf("Invoking callback function %p for event %s in this thread "PRItid,
          cqe->func, display_status_event_repr_t(cqe->event), TID());
@@ -186,7 +185,7 @@ gpointer dw_execute_callback_func(gpointer data) {
 
    buf = g_strdup_printf("Callback function %p for event %s complete",
          cqe->func, display_status_event_repr_t(cqe->event));
-   free_callback_queue_entry(cqe);
+   dw_free_callback_queue_entry(cqe);
 
    ddc_close_all_displays_for_current_thread(/*error_if_open=*/ true);   // in case client left some open
    unlock_all_displays_for_current_thread();      // should never be needed
@@ -347,6 +346,7 @@ void dw_emit_display_status_record(
       for (int ndx = 0; ndx < callback_ct; ndx++)  {
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling g_thread_new()...");
          Callback_Queue_Entry * cqe = calloc(1, sizeof (Callback_Queue_Entry));
+         memcpy(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4);
          cqe->event = evt;
          cqe->func =  g_ptr_array_index(display_detection_callbacks, ndx);
          // traced_function_stack_suspended = true;

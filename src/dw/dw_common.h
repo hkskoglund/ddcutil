@@ -6,6 +6,8 @@
 #ifndef DW_COMMON_H_
 #define DW_COMMON_H_
 
+#include <stdbool.h>
+#include <stdint.h>
 #include <glib-2.0/glib.h>
 #include <sys/types.h>
 
@@ -64,7 +66,7 @@ typedef struct {
   } Callback_Displays_Data;
 
 Callback_Displays_Data * dw_new_callback_displays_data();
-void dw_free_callback_displays_data(Callback_Displays_Data * rdd);
+void dw_free_callback_displays_data(Callback_Displays_Data * cdd);
 
 
 #ifdef UNUSED

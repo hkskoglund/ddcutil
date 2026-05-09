@@ -9,6 +9,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <glib-2.0/glib.h>
+#include <assert.h>
 
 #include "public/ddcutil_types.h"
 
@@ -60,15 +61,21 @@ static void emit_recheck_debug_msg(
    SYSLOG2(syslog_level, "%s", buffer);
 }
 
+#define RECHECK_QUEUE_ENTRY_MARKER "RQEM"
 
 typedef struct {
+   char     marker[4];
    Display_Ref*  dref;
    uint64_t      initial_ts_nanos;
 } Recheck_Queue_Entry;
 
 
 static void dw_free_recheck_queue_entry(Recheck_Queue_Entry * entry) {
-   free(entry);
+    if (entry) {
+      assert(memcmp(entry->marker, RECHECK_QUEUE_ENTRY_MARKER, 4) == 0);
+      entry->marker[3] = 'x';
+      free(entry);
+   }
 }
 
 
@@ -92,6 +99,7 @@ void dw_put_recheck_queue(Display_Ref* dref) {
    DBGTRC_STARTING(debug, DDCA_TRC_CONN, "dref=%s", dref_reprx_t(dref));
 
    Recheck_Queue_Entry * entry = calloc(1, sizeof(Recheck_Queue_Entry));
+   memcpy(entry->marker, RECHECK_QUEUE_ENTRY_MARKER, 4);
    entry->dref = dref;
    entry->initial_ts_nanos = cur_monotonic_nanosec();
 
@@ -155,6 +163,7 @@ gpointer dw_recheck_displays_func(gpointer data) {
       // Use the recheck interval as a timeout when waiting for work. 
       // This ensures responsiveness while allowing periodic termination checks.
       Recheck_Queue_Entry* rqe = g_async_queue_timeout_pop(recheck_queue, MILLIS2MICROS(sleep_interval_millis));
+      if (rqe) assert(memcmp(rqe->marker, RECHECK_QUEUE_ENTRY_MARKER, 4) == 0);
 
       if (!rqe || terminate_watch_thread) {
          if (terminate_watch_thread) {
@@ -289,7 +298,7 @@ gpointer dw_recheck_displays_func(gpointer data) {
       }
    }
 
-   free(rdd);
+   dw_free_recheck_displays_data(rdd);
    DBGTRC_DONE(debug, TRACE_GROUP, "terminating recheck thread");
    free_current_traced_function_stack();
    g_thread_exit(NULL);

@@ -1,5 +1,8 @@
 /** @file dw_common.c - refactored state machine version */
 
+// Copyright (C) 2018-2026 Sanford Rockowitz <rockowitz@minsoft.com>
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "config.h"
 #include "public/ddcutil_types.h"
 
@@ -154,6 +157,7 @@ void dw_free_recheck_displays_data(Recheck_Displays_Data *rdd) {
 
 Callback_Displays_Data *dw_new_callback_displays_data() {
    Callback_Displays_Data *cdd = calloc(1, sizeof(Callback_Displays_Data));
+   memcpy(cdd->marker, CALLBACK_DISPLAYS_DATA_MARKER, 4);
    cdd->main_process_id = PID();
    return cdd;
 }
@@ -205,7 +209,7 @@ static bool is_slow_i2c_bus(int busno)
    return slow;
 }
 
-static bool snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_State current_state)
+static bool snapshot_hardware(int busno, Bus_Snapshot *snapshot)
 {
    snapshot->hardware_present = i2c_device_exists(busno) && i2c_edid_exists(busno);
    snapshot->businfo = snapshot->hardware_present ? i2c_get_and_check_bus_info(busno) : i2c_find_bus_info_by_busno(busno);
@@ -420,7 +424,7 @@ void dw_update_bus_state_machine(bool full_scan)
       }
 
       Bus_Snapshot snapshot;
-      snapshot_hardware(i, &snapshot, ctx->state);
+      snapshot_hardware(i, &snapshot);
 
       Bus_Policy policy = policy_eval(i, &snapshot);
 

@@ -9,7 +9,9 @@
 #include <stdbool.h>
 #include <X11/Xlib.h>
 
+#define XEVENT_DATA_MARKER "XEDM"
 typedef struct {
+   char     marker[4];
    Display* dpy;
    int      screen;
    Window   w;
