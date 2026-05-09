@@ -81,13 +81,15 @@ int  retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLIS
 GMutex process_event_mutex;
 
 
-STATIC void process_screen_change_event(bool full_scan)
+void process_screen_change_event(bool full_scan)
 {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    dw_update_bus_state_machine(full_scan);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
+
+void dw_process_screen_change_event_locked(bool full_scan);
 
 void invoke_process_screen_change_event(bool full_scan)
 {
@@ -102,7 +104,7 @@ void invoke_process_screen_change_event(bool full_scan)
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Processing screen change event");
 
    // The per-bus state machine handles stabilization and hotplug logic
-   process_screen_change_event(full_scan);
+   dw_process_screen_change_event_locked(full_scan);
 
    g_mutex_unlock(&process_event_mutex);
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "unlocked process_event_mutex");

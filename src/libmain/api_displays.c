@@ -457,6 +457,8 @@ ddca_create_display_ref(
 
 // GMutex ddca_redetect_active_mutex;
 
+bool ddca_redetect_active = false;
+
 DDCA_Status
 ddca_redetect_displays() {
    bool debug = false;
@@ -464,7 +466,6 @@ ddca_redetect_displays() {
 
    DDCA_Status ddcrc = 0;
 #ifdef WATCH_DISPLAYS
-   static bool ddca_redetect_active = false;
    bool perform_detect = true;
 
    Error_Info * erec = NULL;
@@ -487,10 +488,21 @@ ddca_redetect_displays() {
 
    if (perform_detect) {
       ddca_redetect_active = true;
-      quiesce_api();
+      bool bypass_quiesce = false;
+#ifdef __linux__
+      if (program_invocation_short_name &&
+          (strcmp(program_invocation_short_name, "powerdevil") == 0 ||
+           strcmp(program_invocation_short_name, "org_kde_powerdevil") == 0)) {
+         bypass_quiesce = true;
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "ddca_redetect_displays() called from %s - bypassing quiesce", program_invocation_short_name);
+      } else if (program_invocation_short_name) {
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "ddca_redetect_displays() called from %s", program_invocation_short_name);
+      }
+#endif
+      if (!bypass_quiesce) quiesce_api();
       erec = dw_redetect_displays();
       ddcrc = ERRINFO_STATUS(erec);
-      unquiesce_api();
+      if (!bypass_quiesce) unquiesce_api();
       ddca_redetect_active = false;
    }
 #else
@@ -1750,4 +1762,3 @@ void init_api_displays() {
    RTTI_ADD_FUNC(ddci_validate_ddca_display_ref2);
    RTTI_ADD_FUNC(ddca_validate_display_ref);
 }
-

@@ -8,6 +8,7 @@
 /** \cond */
 #include <assert.h>
 #include <glib-2.0/glib.h>
+#include <errno.h>
 #include <libudev.h>
 #include <stdbool.h>
 #include <stdlib.h>
@@ -315,6 +316,13 @@ bye:
    return err;
 }
 
+void process_screen_change_event(bool full_scan);
+
+void dw_process_screen_change_event_locked(bool full_scan) {
+    g_mutex_lock(&watch_thread_mutex); // Acquire lock for watch thread processing
+    process_screen_change_event(full_scan);
+    g_mutex_unlock(&watch_thread_mutex); // Release lock
+}
 
 /** Halts threads that watch for changes in display connection status.
  *
@@ -436,7 +444,22 @@ dw_redetect_displays() {
    DDCA_Display_Event_Class enabled_classes = DDCA_EVENT_CLASS_NONE;
    DDCA_Status active_rc = dw_get_active_watch_classes(&enabled_classes);
    DDCA_Status stop_watch_rc = DDCRC_OK;
-   if (active_rc == DDCRC_OK) {
+
+   bool bypass_quiesce = false;
+#ifdef __linux__
+   if (program_invocation_short_name &&
+       (strcmp(program_invocation_short_name, "powerdevil") == 0 ||
+        strcmp(program_invocation_short_name, "org_kde_powerdevil") == 0)) {
+      bypass_quiesce = true;
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "dw_redetect_displays() called from %s - bypassing watch thread restart", program_invocation_short_name);
+   }
+#endif
+
+   if (bypass_quiesce) {
+      g_mutex_lock(&watch_thread_mutex);
+   }
+
+   if (active_rc == DDCRC_OK && !bypass_quiesce) {
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling ddc_stop_watch_displays()");
       stop_watch_rc = dw_stop_watch_displays(/*wait*/ true, &enabled_classes);
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "ddc_stop_watch_displays() returned %s",
@@ -472,11 +495,15 @@ dw_redetect_displays() {
    if (debug) {
       ddc_dbgrpt_drefs("all_displays:", all_display_refs, 1);
    }
-   if (active_rc == DDCRC_OK && stop_watch_rc==DDCRC_OK) {
+   if (active_rc == DDCRC_OK && stop_watch_rc==DDCRC_OK && !bypass_quiesce) {
       err = dw_start_watch_displays(enabled_classes);
       if (err)
          MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "dw_start_watch_displays() returned %s",
                                            errinfo_summary(err));
+   }
+
+   if (bypass_quiesce) {
+      g_mutex_unlock(&watch_thread_mutex);
    }
    else {
       if (active_rc != DDCRC_OK)
