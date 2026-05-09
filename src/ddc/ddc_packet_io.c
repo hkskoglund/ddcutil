@@ -334,10 +334,12 @@ ddc_open_display(
 
    retry_status:
       RPT_ATTR_TEXT(-1, &status, "/sys/class/drm", dref->drm_connector, "status");
-      if (streq(status, "disconnected")) {
+      if (status && streq(status, "disconnected")) {
          if (tryct < max_tries - 1) {
             free(status);
-            char * patience_msg = g_strdup_printf("Delay before rechecking attribute status (%s patience)", (elapsed_ms < post_resume_delay_millisec) ? "recent resume" : "standard");
+            char * patience_msg = g_strdup_printf("DRM connector %s status disconnected (%s)",
+                                                  dref->drm_connector,
+                                                  (elapsed_ms < post_resume_delay_millisec) ? "system recently resumed" : "standard check");
             SLEEP_MILLIS_WITH_SYSLOG(1000, "%s", patience_msg);
             free(patience_msg);
             tryct++;

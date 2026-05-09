@@ -867,9 +867,10 @@ main(int argc, char *argv[]) {
    bool traced_function_stack_initialized = false;
 
    time_t program_start_time = time(NULL);
-   char * program_start_time_s = asctime(localtime(&program_start_time));
-   if (program_start_time_s[strlen(program_start_time_s)-1] == 0x0a)
-        program_start_time_s[strlen(program_start_time_s)-1] = 0;
+   char * program_start_time_s = g_strdup(asctime(localtime(&program_start_time)));
+   size_t start_time_len = strlen(program_start_time_s);
+   if (start_time_len > 0 && program_start_time_s[start_time_len - 1] == '\n')
+        program_start_time_s[start_time_len - 1] = '\0';
 
    add_local_rtti_functions();      // add entries for this file
    init_base_services();            // so tracing related modules are initialized
@@ -886,7 +887,7 @@ main(int argc, char *argv[]) {
    // dbgrpt_rtti_func_name_table(3);
 
    char ** new_argv = NULL;
-   int     new_argc = 9;
+   int     new_argc = 0;
    char *  untokenized_cmd_prefix = NULL;
    char *  configure_fn = NULL;
 
@@ -1395,6 +1396,7 @@ bye:
    }
    if (parsed_cmd)
       free_parsed_cmd(parsed_cmd);
+   free(program_start_time_s);
 
    if (traced_function_stack_initialized)
       DBGTRC_DONE(main_debug, TRACE_GROUP, "main_rc=%d", main_rc);
