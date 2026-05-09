@@ -732,11 +732,11 @@ DDCA_Status ddc_i2c_write_read_raw(
 
       // try adding sleep to see if improves capabilities read for P2411H
       // tuned_sleep_i2c_with_trace(SE_POST_READ, __func__, NULL);
-      TUNED_SLEEP_WITH_TRACE(dh, SE_POST_READ, "Called from ddc_i2c_write_read_raw");
-
-      if (rc == 0)
+      if (rc == 0) {
+         TUNED_SLEEP_WITH_TRACE(dh, SE_POST_READ, "Called from ddc_i2c_write_read_raw");
          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Response bytes: %s",
                                 hexstring3_t(readbuf, max_read_bytes, " ", 1, false) );
+      }
 
       if (rc == 0 && all_bytes_zero(readbuf, max_read_bytes)) {
          DDCMSG(debug, "All zero response detected in %s", __func__);
@@ -1154,13 +1154,15 @@ ddc_i2c_write_only(
                            slave_address,
                            get_packet_len(request_packet_ptr)-1,
                            get_packet_start(request_packet_ptr)+1 );
-   if (rc < 0)
+   if (rc < 0) {
       log_status_code(rc, __func__);
-   Sleep_Event_Type sleep_type =
-         (request_packet_ptr->type == DDC_PACKET_TYPE_SAVE_CURRENT_SETTINGS )
-            ? SE_POST_SAVE_SETTINGS
-            : SE_POST_WRITE;
-   TUNED_SLEEP_WITH_TRACE(dh, sleep_type, "Called from ddc_i2c_write_only");
+   } else {
+      Sleep_Event_Type sleep_type =
+            (request_packet_ptr->type == DDC_PACKET_TYPE_SAVE_CURRENT_SETTINGS )
+               ? SE_POST_SAVE_SETTINGS
+               : SE_POST_WRITE;
+      TUNED_SLEEP_WITH_TRACE(dh, sleep_type, "Called from ddc_i2c_write_only");
+   }
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "");
    return rc;
 }
