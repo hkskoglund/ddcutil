@@ -9,6 +9,7 @@
 #include <assert.h>
 #include <glib-2.0/glib.h>
 #include <errno.h>
+#include <syslog.h>
 #include <libudev.h>
 #include <stdbool.h>
 #include <stdlib.h>
@@ -70,6 +71,7 @@ static GThread * recheck_thread = NULL;
 // static GThread * callback_thread;
 static GMutex    watch_thread_mutex;
 static DDCA_Display_Event_Class active_watch_displays_classes = DDCA_EVENT_CLASS_NONE;
+static bool is_running_under_powerdevil = false;
 static Watch_Displays_Data * global_wdd;     // needed to pass to dw_stop_watch_displays()
 
 
@@ -444,18 +446,10 @@ dw_redetect_displays() {
    DDCA_Display_Event_Class enabled_classes = DDCA_EVENT_CLASS_NONE;
    DDCA_Status active_rc = dw_get_active_watch_classes(&enabled_classes);
    DDCA_Status stop_watch_rc = DDCRC_OK;
-
-   bool bypass_quiesce = false;
-#ifdef __linux__
-   if (program_invocation_short_name &&
-       (strcmp(program_invocation_short_name, "powerdevil") == 0 ||
-        strcmp(program_invocation_short_name, "org_kde_powerdevil") == 0)) {
-      bypass_quiesce = true;
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "dw_redetect_displays() called from %s - bypassing watch thread restart", program_invocation_short_name);
-   }
-#endif
+   bool bypass_quiesce = is_running_under_powerdevil;
 
    if (bypass_quiesce) {
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "dw_redetect_displays() bypassing watch thread restart for PowerDevil");
       g_mutex_lock(&watch_thread_mutex);
    }
 
@@ -520,6 +514,14 @@ dw_redetect_displays() {
    return err;
 }
 
+/** Returns true if the library is running within a PowerDevil process.
+ *
+ *  @return true if PowerDevil detected
+ */
+bool dw_is_running_under_powerdevil() {
+   return is_running_under_powerdevil;
+}
+
 
 /** Returns the current Display Watch parameter settings in a
  *  buffer provided by the caller.
@@ -555,6 +557,17 @@ DDCA_Status dw_set_display_watch_settings(DDCA_DW_Settings * settings) {
 
 
 void init_dw_main() {
+#ifdef __linux__
+   if (program_invocation_short_name &&
+       (strcmp(program_invocation_short_name, "powerdevil") == 0 ||
+        strcmp(program_invocation_short_name, "org_kde_powerdevil") == 0)) {
+      is_running_under_powerdevil = true;
+      // Use raw syslog() because ddcutil's SYSLOG2 macro depends on variables 
+      // (syslog_level, enable_syslog) that are not yet initialized during 
+      // the shared library constructor phase.
+      syslog(LOG_NOTICE, "libddcutil detected execution under %s", program_invocation_short_name);
+   }
+#endif
    RTTI_ADD_FUNC(dw_get_active_watch_classes);
    RTTI_ADD_FUNC(dw_redetect_displays);
    RTTI_ADD_FUNC(dw_start_watch_displays);

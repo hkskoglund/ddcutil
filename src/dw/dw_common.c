@@ -556,7 +556,6 @@ void init_dw_common() {
    g_mutex_init(&master_dw_mutex);
    g_mutex_init(&active_callback_threads_mutex);
 
-   dw_sync_bus_state_machine_with_current_displays();
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 

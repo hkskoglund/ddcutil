@@ -537,9 +537,6 @@ _libddcutil_constructor(void) {
    init_api_base();         // registers functions in RTTI table
    init_base_services();    // initializes tracing related modules
    init_ddc_services();     // initializes i2c, usb, ddc, vcp, dynvcp
-#ifdef WATCH_DISPLAYS
-   init_dw_services();      // initializes dw
-#endif
    init_api_services();     // other files in directory libmain
 
 #ifdef TESTING_CLEANUP
@@ -650,7 +647,6 @@ _ddca_terminate(void) {
          dsa2_save_persistent_stats();
       if (display_caching_enabled)
          ddc_store_displays_cache();
-      ddc_discard_detected_displays();
       if (requested_stats)
          ddc_report_stats_main(requested_stats, per_display_stats, dsa_detail_stats, false, 0);
 #ifdef WATCH_DISPLAYS

@@ -488,17 +488,13 @@ ddca_redetect_displays() {
 
    if (perform_detect) {
       ddca_redetect_active = true;
-      bool bypass_quiesce = false;
-#ifdef __linux__
-      if (program_invocation_short_name &&
-          (strcmp(program_invocation_short_name, "powerdevil") == 0 ||
-           strcmp(program_invocation_short_name, "org_kde_powerdevil") == 0)) {
-         bypass_quiesce = true;
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "ddca_redetect_displays() called from %s - bypassing quiesce", program_invocation_short_name);
-      } else if (program_invocation_short_name) {
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "ddca_redetect_displays() called from %s", program_invocation_short_name);
+      // powerdevil (pr 10 may 2026) does a total redetect when a new display is connected, which tears down watch and recheck threads
+      bool bypass_quiesce = dw_is_running_under_powerdevil();
+
+      if (bypass_quiesce) {
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "ddca_redetect_displays() bypassing quiesce for PowerDevil");
       }
-#endif
+
       if (!bypass_quiesce) quiesce_api();
       erec = dw_redetect_displays();
       ddcrc = ERRINFO_STATUS(erec);

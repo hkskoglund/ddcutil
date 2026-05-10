@@ -105,7 +105,6 @@ static void log_excluded_udev_event_details(Udev_Event_Detail * detail, bool deb
 
 bool exclude_event(Udev_Event_Detail * detail, bool debug) {
    bool exclude = false;
-   char* dynamic_exclusion_reason = NULL; // For dynamically allocated reason strings
    const char* exclusion_reason = NULL;
 
    // Ignore udev events if the system is preparing for sleep.
@@ -118,6 +117,7 @@ bool exclude_event(Udev_Event_Detail * detail, bool debug) {
 /*
    // Exclude udev events during the post-resume window to avoid processing
    // transient hardware states as the GPU and monitors wake up.
+   char* dynamic_exclusion_reason = NULL; // For dynamically allocated reason strings
    uint64_t elapsed_since_resume_ns = ldbus_elapsed_since_resume_from_sleep_ns();
    if (elapsed_since_resume_ns != UINT64_MAX) { // Only calculate if a resume has occurred
        uint64_t elapsed_since_resume_ms = NANOS2MILLIS(elapsed_since_resume_ns);
