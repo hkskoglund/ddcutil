@@ -33,6 +33,25 @@ bool stdout_stderr_redirected = false;
 
 bool __thread msg_decoration_suspended = false;
 
+#define APPEND_FMT(...)                                                \
+   do {                                                                \
+      if (limit <= 1)                                                  \
+         break;                                                        \
+                                                                       \
+      int len = g_snprintf(p, limit, __VA_ARGS__);                     \
+                                                                       \
+      if (len < 0)                                                     \
+         return buf;                                                   \
+                                                                       \
+      size_t written = (size_t) len;                                   \
+                                                                       \
+      if (written >= limit)                                            \
+         written = limit - 1;                                          \
+                                                                       \
+      p     += written;                                                \
+      limit -= written;                                                \
+   } while (0)
+
 
 /** Creates a message prefix.  Depending on settings and destination this
  *  prefix may include:
@@ -46,42 +65,58 @@ bool __thread msg_decoration_suspended = false;
  *  @param bufsz        buffer size
  *  @param dest_syslog  message destination is the system log
  */
-char * get_msg_decoration(char * buf, uint bufsz, bool dest_syslog) {
-   bool debug = false;
-   assert(bufsz >= 100);
+char * get_msg_decoration(char * buf, uint bufsz, bool dest_syslog)
+{
+   if (!buf || bufsz == 0)
+      return buf;
 
-   if (msg_decoration_suspended) {
-      buf[0] = '\0';
+   buf[0] = '\0';
+
+   if (msg_decoration_suspended)
+      return buf;
+
+   char   *p     = buf;
+   size_t  limit = (size_t) bufsz;
+
+   /*
+    * Process id
+    */
+   if (!dest_syslog && dbgtrc_show_process_id)
+      APPEND_FMT(PRItid " ", (intmax_t) pid());
+
+   /*
+    * Thread id
+    */
+   if (dest_syslog || dbgtrc_show_thread_id)
+      APPEND_FMT(PRItid " ", (intmax_t) tid());
+
+   /*
+    * Wall clock time
+    */
+   if (!dest_syslog && dbgtrc_show_wall_time)
+      APPEND_FMT("[%s] ", formatted_wall_time());
+
+   /*
+    * Elapsed time
+    */
+   if (dbgtrc_show_time)
+      APPEND_FMT("[%s] ", formatted_elapsed_time_t(6));
+
+   /*
+    * Current traced function
+    */
+   if (traced_function_stack_enabled) {
+      char *func = peek_traced_function();
+
+      if (func)
+         APPEND_FMT("(%-30.30s) ", func);
    }
-   else {
-      char elapsed_prefix[20]  = "";
-      char walltime_prefix[20] = "";
-      char thread_prefix[15]   = "";
-      char process_prefix[15]  = "";
-      char funcname_prefix[80] = "";
 
-      if (dbgtrc_show_time)
-         g_snprintf(elapsed_prefix, 20, "[%s]", formatted_elapsed_time_t(6));
-      if (dbgtrc_show_wall_time && !dest_syslog)
-         g_snprintf(walltime_prefix, 20, "[%s]", formatted_wall_time());
-      if (dbgtrc_show_thread_id || dest_syslog)
-         g_snprintf(thread_prefix, 15, PRItid, (intmax_t) tid());
-      if (dbgtrc_show_process_id && !dest_syslog)
-         g_snprintf(process_prefix, 15, PRItid, (intmax_t) pid());
-      if (traced_function_stack_enabled) {
-         char * s = peek_traced_function();
-         if (s)
-            g_snprintf(funcname_prefix, 80, "(%-30s)", s);
-      }
-
-      g_snprintf(buf, bufsz, "%s%s%s%s%s",
-            process_prefix, thread_prefix, walltime_prefix, elapsed_prefix, funcname_prefix);
-      if (strlen(buf) > 0)
-         strcat(buf, " ");
-   }
-
-   if (debug)    // can't use DBGF(), causes call to get_msg_decoration()
-      printf("tid=%d, buf=%p->|%s|\n", tid(), buf, buf);
+   /*
+    * Remove trailing space
+    */
+   if (p > buf && *(p - 1) == ' ')
+      *(p - 1) = '\0';
 
    return buf;
 }
@@ -102,9 +137,9 @@ char * formatted_wall_time() {
    struct tm broken_down_time;
    localtime_r(&epoch_seconds, &broken_down_time);
 
-   strftime(time_buf, 40, "%b %d %T", &broken_down_time);
+   if (strftime(time_buf, 40, "%b %d %T", &broken_down_time) == 0)
+      time_buf[0] = '\0';
 
    // printf("(%s) |%s|\n", __func__, time_buf);
    return time_buf;
 }
-
