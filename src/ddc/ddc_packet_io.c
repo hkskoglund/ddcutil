@@ -324,31 +324,33 @@ ddc_open_display(
        dref->drm_connector && strlen(dref->drm_connector) > 0)
    {
       possibly_write_detect_to_status_by_dref(dref);
-      char * status;
+      char * status = NULL;
       int tryct = 0;
 
       uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
       // Use a large value if no resume has occurred to avoid overflow in NANOS2MILLIS macro
       uint64_t elapsed_ms = (elapsed_ns == UINT64_MAX) ? UINT64_MAX : NANOS2MILLIS(elapsed_ns);
-      int max_tries = (elapsed_ms < post_resume_delay_millisec) ? 5 : 2;
+      int max_tries = (elapsed_ms < post_resume_delay_millisec) ? 10 : 2;
 
    retry_status:
       RPT_ATTR_TEXT(-1, &status, "/sys/class/drm", dref->drm_connector, "status");
       if (status && streq(status, "disconnected")) {
          if (tryct < max_tries - 1) {
             free(status);
-            char * patience_msg = g_strdup_printf("DRM connector %s status disconnected (%s)",
+            char * patience_msg = g_strdup_printf("DRM connector %s status disconnected (%s), try %d of %d",
                                                   dref->drm_connector,
-                                                  (elapsed_ms < post_resume_delay_millisec) ? "system recently resumed" : "standard check");
+                                                  (elapsed_ms < post_resume_delay_millisec) ? "system recently resumed" : "standard check",
+                                                  tryct + 1,
+                                                  max_tries);
             SLEEP_MILLIS_WITH_SYSLOG(1000, "%s", patience_msg);
             free(patience_msg);
             tryct++;
             goto retry_status;
          }
          DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-               "%s still disconnected after 1 second delay and retry", dref_reprx_t(dref));
+               "%s still disconnected", dref_reprx_t(dref));
          SYSLOG2(DDCA_SYSLOG_WARNING,
-               "%s still disconnected after 1 second delay and retry", dref_reprx_t(dref));
+               "%s still disconnected", dref_reprx_t(dref));
          err = ERRINFO_NEW(DDCRC_DISCONNECTED, "Display disconnected");
       }
       free(status);
