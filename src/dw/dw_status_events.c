@@ -97,15 +97,12 @@ Callback_Queue_Entry * next_callback_queue_entry() {
    bool debug =  true;
    DBGTRC_STARTING(debug, DDCA_TRC_CONN, "");
 
-   int sleep_interval_millis = 200;    // temp
    int pop_interval_millis   = 100;
    uint64_t pop_interval_micros = MILLIS2MICROS(pop_interval_millis);
 
    Callback_Queue_Entry* cqe = NULL;
    while (!cqe && !terminate_watch_thread) {
       cqe = g_async_queue_timeout_pop(callback_queue, pop_interval_micros);
-      if (!cqe && !terminate_watch_thread)
-         sleep_millis(sleep_interval_millis);
    }
 
    DBGTRC_DONE(debug, TRACE_GROUP, "Returning %p", cqe);
