@@ -13,6 +13,7 @@
 #include <assert.h>
 #include <errno.h>
 #include <glib-2.0/glib.h>
+#include <fcntl.h>
 #include <libudev.h>
 #include <poll.h>
 #include <stdatomic.h>
@@ -51,13 +52,54 @@ _Atomic bool is_system_preparing_for_sleep = false;
 static struct udev* udev = NULL;
 static struct udev_monitor *mon = NULL;
 static int monitor_fd= 0;
+static GMutex udev_monitor_mutex;
 
+/** Internal function to create and start the udev monitor. */
+static void dw_udev_monitor_setup_internal() {
+   g_mutex_lock(&udev_monitor_mutex);
+   if (!mon) {
+      mon = udev_monitor_new_from_netlink(udev, "udev");
+      if (mon) {
+         udev_monitor_filter_add_match_subsystem_devtype(mon, "drm", NULL);
+         udev_monitor_filter_add_match_subsystem_devtype(mon, "i2c-dev", NULL);
+         udev_monitor_enable_receiving(mon);
+         monitor_fd = udev_monitor_get_fd(mon);
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Monitor started (fd=%d)", monitor_fd);
+      }
+      else {
+         SYSLOG2(DDCA_SYSLOG_ERROR, "udev: Failed to create udev monitor");
+      }
+   }
+   g_mutex_unlock(&udev_monitor_mutex);
+}
+
+/** Internal function to stop and destroy the udev monitor. */
+static void dw_udev_monitor_teardown_internal() {
+   g_mutex_lock(&udev_monitor_mutex);
+   if (mon) {
+      udev_monitor_unref(mon);
+      mon = NULL;
+      monitor_fd = 0;
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Monitor stopped");
+   }
+   g_mutex_unlock(&udev_monitor_mutex);
+}
 
 /** Callback function to update the is_system_preparing_for_sleep flag.
  *  Registered with the DBus sleep watch thread.
  */
 static void udev_prepare_for_sleep_callback(bool preparing) {
-    is_system_preparing_for_sleep = preparing;
+    if (preparing) {
+        is_system_preparing_for_sleep = true;
+        // Stop the udev monitor. This ensures that no events generated 
+        // during the hardware power-down phase are buffered.
+        dw_udev_monitor_teardown_internal();
+    } else {
+        // PC is resuming. Re-establish the udev monitor. 
+        // This provides a clean socket with no stale events.
+        dw_udev_monitor_setup_internal();
+        is_system_preparing_for_sleep = false;
+    }
     SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: System is %s for sleep. is_system_preparing_for_sleep = %s",
             preparing ? "preparing" : "resuming", sbool(is_system_preparing_for_sleep));
 }
@@ -68,17 +110,8 @@ void dw_udev_setup() {
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
    udev = udev_new();
-   mon = udev_monitor_new_from_netlink(udev, "udev");
-   // Alternative subsystem devtype values that did not detect changes:
-   // drm_dp_aux_dev, kernel, i2c, hidraw
-   udev_monitor_filter_add_match_subsystem_devtype(mon, "drm", NULL);
-   udev_monitor_filter_add_match_subsystem_devtype(mon, "i2c-dev", NULL);
-   // udev_monitor_filter_add_match_subsystem_devtype(mon, "i2c", NULL);  // redundant with i2c-dev
-   // udev_monitor_filter_add_match_subsystem_devtype(mon, "drm_dp_aux_dev", NULL);
-   // udev_monitor_filter_add_match_subsystem_devtype(mon, "wakeup", NULL);
-   udev_monitor_enable_receiving(mon);
-   monitor_fd = udev_monitor_get_fd(mon);
-
+   g_mutex_init(&udev_monitor_mutex);
+   dw_udev_monitor_setup_internal();
    ldbus_register_prepare_for_sleep_callback(udev_prepare_for_sleep_callback);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
@@ -87,7 +120,8 @@ void dw_udev_setup() {
 void dw_udev_teardown() {
    bool debug = false;
    ldbus_unregister_prepare_for_sleep_callback(udev_prepare_for_sleep_callback);
-   udev_monitor_unref(mon);
+   dw_udev_monitor_teardown_internal();
+   g_mutex_clear(&udev_monitor_mutex);
    udev_unref(udev);
    DBGTRC_EXECUTED(debug, TRACE_GROUP, "");
 }
@@ -177,13 +211,22 @@ bool dw_udev_watch(int watch_loop_millisec) {
       DBGTRC(true, DDCA_TRC_NONE, "resetting poll_timeout_millisec to %d for testing", poll_timeout_millisec);
    }
 
-   struct pollfd fds;
-   fds.fd = monitor_fd;
-   fds.events = POLLIN;
-
    bool found = false;
    int pollctr = 0;
    while(!found && !terminate_watch_thread) {
+      g_mutex_lock(&udev_monitor_mutex);
+      if (!mon) {
+         g_mutex_unlock(&udev_monitor_mutex);
+         // PC is likely suspended. Just wait for the loop interval.
+         SLEEP_MILLIS_SIMPLE(watch_loop_millisec);
+         return false;
+      }
+
+      struct pollfd fds;
+      fds.fd = monitor_fd;
+      fds.events = POLLIN;
+      g_mutex_unlock(&udev_monitor_mutex);
+
       int j = ++pollctr%10;
       // DBGF(true, "pollctr=%d, j=%d", pollctr, j);
       if (j == 1)
@@ -201,6 +244,10 @@ bool dw_udev_watch(int watch_loop_millisec) {
       }
       else if (rc < 0) {
          if (errno != EINTR) {
+            if (errno == EBADF) {
+               // Socket was likely closed by teardown during sleep preparation.
+               break;
+            }
             DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "ppoll() failed, errno=%d", errno);
             SYSLOG2(DDCA_SYSLOG_ERROR,  "ppoll() failed, errno=%d", errno);
             break;
@@ -209,7 +256,11 @@ bool dw_udev_watch(int watch_loop_millisec) {
       }
       else {
          if (fds.revents&POLLIN) {
-            struct udev_device *dev = udev_monitor_receive_device(mon);
+            struct udev_device *dev = NULL;
+            g_mutex_lock(&udev_monitor_mutex);
+            dev = udev_monitor_receive_device(mon);
+            g_mutex_unlock(&udev_monitor_mutex);
+
             if (dev) {
                Udev_Event_Detail * detail = collect_udev_event_detail(dev);
                if (!exclude_event(detail, debug)) {
@@ -256,6 +307,10 @@ bool dw_udev_watch(int watch_loop_millisec) {
          }
          else {
             if (fds.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+               if (is_system_preparing_for_sleep) {
+                  DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Udev monitor FD error (0x%04x) during sleep preparation. Ignoring.", fds.revents);
+                  return false;
+               }
                DBGTRC(true, DDCA_TRC_NONE, "Udev monitor FD error: 0x%04x. Terminating watch.", fds.revents);
                SYSLOG2(DDCA_SYSLOG_ERROR, "Udev monitor FD error: 0x%04x. Terminating watch.", fds.revents);
                terminate_watch_thread = true;
