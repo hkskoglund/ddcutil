@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <glib-2.0/glib.h>
+#include <stdatomic.h>
 #include <sys/types.h>
 
 #include "util/data_structures.h"
@@ -23,8 +24,10 @@
 extern uint16_t   udev_watch_loop_millisec;
 extern uint16_t   poll_watch_loop_millisec;
 extern uint16_t   xevent_watch_loop_millisec;
-extern bool       terminate_watch_thread;
-extern bool       terminate_using_x11_event;
+extern _Atomic bool is_system_preparing_for_sleep;
+extern _Atomic uint64_t last_bus_scan_nanos;
+extern _Atomic bool     terminate_watch_thread;
+extern _Atomic bool     terminate_using_x11_event;
 extern GMutex     master_dw_mutex;
 extern bool       watch_laptops;
 

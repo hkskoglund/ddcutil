@@ -11,11 +11,24 @@
 #ifndef DW_RECHECK_H_
 #define DW_RECHECK_H_
 
+#include <stdint.h>
 #include <glib-2.0/glib.h>
 
 #include "base/displays.h"
 
-void     dw_put_recheck_queue(Display_Ref* dref);
+#define RECHECK_QUEUE_ENTRY_MARKER "RQEM"
+
+typedef struct {
+   char     marker[4];
+   uint64_t initial_ts_nanos;
+   int      busno;
+   char     drm_connector_name[32];
+} Recheck_Queue_Entry;
+
+extern GAsyncQueue * recheck_queue;
+
+void     dw_put_recheck_queue(Display_Ref * dref);
+void     dw_free_recheck_queue_entry(Recheck_Queue_Entry * entry);
 gpointer dw_recheck_displays_func(gpointer data);
 
 void     init_dw_recheck();

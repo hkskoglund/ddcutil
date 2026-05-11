@@ -12,8 +12,6 @@
 #include <glib-2.0/glib.h>
 #include <stdbool.h>
 
-#include <stdatomic.h>
-
 #include "public/ddcutil_types.h"
 /** \endcond */
 
@@ -22,7 +20,6 @@ extern bool report_udev_events;
 void dw_udev_setup();
 void dw_udev_teardown();
 
-extern _Atomic bool is_system_preparing_for_sleep;
 bool dw_udev_watch(int watch_loop_millisec);
 
 void init_dw_udev2();

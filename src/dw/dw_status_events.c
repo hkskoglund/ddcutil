@@ -34,115 +34,36 @@
 // Trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 
-
-/** Use a static_assert() to ensure that the allocated size of
- *  DDCA_Display_Status_Event is unchanged from that in a prior
- *  release.
+/** ABI compatibility check.
+ *  Ensures DDCA_Display_Status_Event size remains unchanged from version 2.1.4.
  */
-void assert_ddca_display_status_event_size_unchanged() {
-   typedef struct {
-      uint64_t                timestamp_nanos;
-      DDCA_Display_Event_Type event_type;
-      DDCA_IO_Path            io_path;
-      char                    connector_name[32];
-      DDCA_Display_Ref        dref;
-      void *                  unused[2];
-   } DDCA_Display_Status_Event_2_1_4;
+typedef struct {
+   uint64_t                timestamp_nanos;
+   DDCA_Display_Event_Type event_type;
+   DDCA_IO_Path            io_path;
+   char                    connector_name[32];
+   DDCA_Display_Ref        dref;
+   void *                  unused[2];
+} DDCA_Display_Status_Event_2_1_4;
 
-   static_assert(sizeof(DDCA_Display_Status_Event) ==
-                 sizeof(DDCA_Display_Status_Event_2_1_4), "ABI compatibility");
-}
-
+static_assert(sizeof(DDCA_Display_Status_Event) ==
+              sizeof(DDCA_Display_Status_Event_2_1_4), "ABI compatibility");
 
 //
 // Thread that performs callbacks
 //
 
+static GAsyncQueue * callback_queue = NULL;
+static GThread *     callback_worker_thread = NULL;
+
 void dw_free_callback_queue_entry(Callback_Queue_Entry * entry) {
    if (entry) {
       assert(memcmp(entry->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4) == 0);
       entry->marker[3] = 'x';
+      // Note: event and func are shallow copied into the entry; evt struct is by-value.
       free(entry);
    }
 }
-
-
-#ifdef USE_CALLBACK_QUEUE
-GAsyncQueue *  callback_queue = NULL;
-GMutex *  callback_queue_mutex = NULL;
-
-GAsyncQueue * init_callback_queue() {
-   callback_queue = g_async_queue_new();
-   return callback_queue;
-}
-
-
-void dw_put_callback_queue(DDCA_Display_Status_Callback_Func func,
-                           DDCA_Display_Status_Event         event)
-{
-   bool debug =  true;
-   DBGTRC_STARTING(debug, DDCA_TRC_CONN, "event=%s, func=%p", display_status_event_repr_t(event), func);
-
-   Callback_Queue_Entry * entry = calloc(1, sizeof(Callback_Queue_Entry));
-   memcpy(entry->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4);
-   entry->func = func;
-   entry->event = event;   // or make copy?
-   g_async_queue_push(callback_queue, entry);
-
-   DBGTRC_DONE(debug, DDCA_TRC_CONN, "");
-}
-
-
-Callback_Queue_Entry * next_callback_queue_entry() {
-   bool debug =  true;
-   DBGTRC_STARTING(debug, DDCA_TRC_CONN, "");
-
-   int pop_interval_millis   = 100;
-   uint64_t pop_interval_micros = MILLIS2MICROS(pop_interval_millis);
-
-   Callback_Queue_Entry* cqe = NULL;
-   while (!cqe && !terminate_watch_thread) {
-      cqe = g_async_queue_timeout_pop(callback_queue, pop_interval_micros);
-   }
-
-   DBGTRC_DONE(debug, TRACE_GROUP, "Returning %p", cqe);
-   return cqe;
-}
-
-
-/** Function that runs in a thread to invoke user callback functions
- *
- *  @param  data  Callback_Displays_Data struct
- *  @return ??
- */
-gpointer dw_callback_displays_func(gpointer data) {
-   bool debug =  true;
-   traced_function_stack_enabled = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "data=%p", data);
-   Callback_Displays_Data*  cdd = (Callback_Displays_Data *) data;
-   init_callback_queue();
-
-   while (true) {
-      Callback_Queue_Entry * entry = next_callback_queue_entry();
-      if (!entry)
-         break;
-      DBGTRC_DONE(debug, TRACE_GROUP, "Invoking callback for event %s",
-            display_status_event_repr_t(entry->event));
-      entry->func(entry->event);
-      DBGTRC_DONE(debug, TRACE_GROUP, "Callback function for event %s complete",
-            display_status_event_repr_t(entry->event));
-   }
-
-   //clean up queue
-   dw_free_callback_displays_data(cdd);
-
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "terminating callback thread execution");
-   // g_thread_exit(NULL);   // not needed
-   return NULL;   // avoid compiler warning
-}
-
-#endif
-
 
 /** Function that runs in a thread to invoke a single user callback function
  *
@@ -151,48 +72,56 @@ gpointer dw_callback_displays_func(gpointer data) {
  */
 gpointer dw_execute_callback_func(gpointer data) {
    bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "data=%p", data);
+   DBGTRC_STARTING(debug, TRACE_GROUP, "Callback worker thread started");
 
-   // set_debug_thread_tfs(true);  // turn on traced function stack debug msgs for current thread
-   Callback_Queue_Entry *  cqe = (Callback_Queue_Entry *) data;
-   assert(cqe && memcmp(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4) == 0);
-
-   char * buf = g_strdup_printf("Invoking callback function %p for event %s in this thread "PRItid,
-         cqe->func, display_status_event_repr_t(cqe->event), TID());
-   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "%s", buf);
-   SYSLOG2(DDCA_SYSLOG_NOTICE, "%s", buf);
-   free(buf);
-
-   record_active_callback_thread(g_thread_self());
-
-   // in case the callback function calls an API function that resets the traced function stack:
-   GPtrArray* stashed = NULL;
    if (traced_function_stack_enabled)
-      stashed = stash_current_traced_function_stack();
+      push_traced_function(__func__);
 
-   cqe->func(cqe->event);
+   while (!terminate_watch_thread) {
+      Callback_Queue_Entry * cqe = g_async_queue_timeout_pop(callback_queue, 200000); // 200ms
+      if (!cqe)
+         continue;
 
-   // in case the callback function calls an API function that resets the traced function stack:
-   // if (traced_function_stack_enabled && current_traced_function_stack_size() == 0)
-   //    push_traced_function(__func__);
-   if (stashed)
-      restore_current_traced_function_stack(stashed);
+      assert(memcmp(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4) == 0);
 
-   remove_active_callback_thread(g_thread_self());
+      DBGTRC_STARTING(debug, TRACE_GROUP, "Executing callback for event %s", display_status_event_repr_t(cqe->event));
+      record_active_callback_thread(g_thread_self());
 
-   buf = g_strdup_printf("Callback function %p for event %s complete",
-         cqe->func, display_status_event_repr_t(cqe->event));
-   dw_free_callback_queue_entry(cqe);
+      char * buf = g_strdup_printf("Invoking callback function %p for event %s in this thread "PRItid,
+            cqe->func, display_status_event_repr_t(cqe->event), TID());
+      SYSLOG2(DDCA_SYSLOG_INFO, "%s", buf);
+      free(buf);
 
-   ddc_close_all_displays_for_current_thread(/*error_if_open=*/ true);   // in case client left some open
-   unlock_all_displays_for_current_thread();      // should never be needed
+      // in case the callback function calls an API function that resets the traced function stack:
+      GPtrArray* stashed = NULL;
+      if (traced_function_stack_enabled)
+         stashed = stash_current_traced_function_stack();
 
-   DBGTRC_DONE(debug, TRACE_GROUP, "%s", buf);
-   SYSLOG2(DDCA_SYSLOG_NOTICE, "%s", buf);
-   if (traced_function_stack_enabled)
+      cqe->func(cqe->event);
+
+      if (stashed)
+         restore_current_traced_function_stack(stashed);
+
+      buf = g_strdup_printf("Callback function %p for event %s complete",
+            cqe->func, display_status_event_repr_t(cqe->event));
+      SYSLOG2(DDCA_SYSLOG_INFO, "%s", buf);
+      free(buf);
+      DBGTRC_DONE(debug, TRACE_GROUP, "Event %s callback execution complete", display_status_event_repr_t(cqe->event));
+
+      remove_active_callback_thread(g_thread_self());
+
+      dw_free_callback_queue_entry(cqe);
+
+      ddc_close_all_displays_for_current_thread(/*error_if_open=*/ true);
+      unlock_all_displays_for_current_thread();
+   }
+
+   if (traced_function_stack_enabled) {
+      pop_traced_function(__func__);
       free_current_traced_function_stack();
+   }
 
-   free(buf);
+   DBGTRC_DONE(debug, TRACE_GROUP, "Callback worker thread terminating");
    return NULL;   // terminates thread
 }
 
@@ -202,6 +131,7 @@ gpointer dw_execute_callback_func(gpointer data) {
 //
 
 GPtrArray* display_detection_callbacks = NULL;
+GMutex     display_detection_callbacks_mutex;
 
 /** Registers a display status change event callback
  *
@@ -216,14 +146,11 @@ DDCA_Status dw_register_display_status_callback(DDCA_Display_Status_Callback_Fun
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "func=%p", func);
 
+   g_mutex_lock(&display_detection_callbacks_mutex);
    DDCA_Status result = DDCRC_INVALID_OPERATION;
-   // if (check_all_video_adapters_implement_drm()) {   // unnecessary, performed in caller
-      // uint64_t t0 = cur_realtime_nanosec();
-      generic_register_callback(&display_detection_callbacks, func);
-      // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "generic_register_callback() took %"PRIu64" micoseconds",
-      //      NANOS2MICROS(cur_realtime_nanosec()-t0) );
-      result = DDCRC_OK;
-   // }
+   generic_register_callback(&display_detection_callbacks, func);
+   result = DDCRC_OK;
+   g_mutex_unlock(&display_detection_callbacks_mutex);
 
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "");
    return result;
@@ -242,10 +169,12 @@ DDCA_Status dw_unregister_display_status_callback(DDCA_Display_Status_Callback_F
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "func=%p", func);
 
+   g_mutex_lock(&display_detection_callbacks_mutex);
    DDCA_Status result = DDCRC_INVALID_OPERATION;
    if (check_all_video_adapters_implement_drm()) {
       result = generic_unregister_callback(display_detection_callbacks, func);
    }
+   g_mutex_unlock(&display_detection_callbacks_mutex);
 
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "");
    return result;
@@ -302,64 +231,24 @@ void dw_emit_display_status_record(
       DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "event->dref -> %s", dref_reprx_t(dref0));
    }
 
-   // debug_current_traced_function_stack(false);
-   // show_backtrace(0);
-   // dbgrpt_display_ref(dref0, true, 2);
-#ifdef OLD
-   if (display_detection_callbacks) {
-      traced_function_stack_suspended = true;
-      for (int ndx = 0; ndx < display_detection_callbacks->len; ndx++)  {
-         DDCA_Display_Status_Callback_Func func = g_ptr_array_index(display_detection_callbacks, ndx);
-         func(evt);
-      }
-      traced_function_stack_suspended = false;
-   }
-#endif
-
-#ifdef NEWER
-   int callback_ct = (display_detection_callbacks) ? display_detection_callbacks->len : 0;
-   if (display_detection_callbacks) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-            "Putting %d event notifications on display_detection_callbacks queue",
-            callback_ct);
-      for (int ndx = 0; ndx < callback_ct; ndx++)  {
-         DDCA_Display_Status_Callback_Func func = g_ptr_array_index(display_detection_callbacks, ndx);
-         dw_put_callback_queue(func, evt);
-      }
-   }
-   SYSLOG2(DDCA_SYSLOG_NOTICE,
-         "Put %d event notification callbacks on display detection callbacks queue.",
-         callback_ct);
-   DBGTRC_DONE(debug, TRACE_GROUP,
-         "Put %d event notification callbacks on display detection callbacks queue",
-         callback_ct);
-   }
-#endif
-
+   g_mutex_lock(&display_detection_callbacks_mutex);
    int callback_ct = (display_detection_callbacks) ? display_detection_callbacks->len : 0;
    if (callback_ct > 0) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Starting %d callback threads", display_detection_callbacks->len);
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "Starting %d callback threads", display_detection_callbacks->len);
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Queuing %d callback invocations", callback_ct);
+      SYSLOG2(DDCA_SYSLOG_INFO, "Queuing %d callback invocations", callback_ct);
       for (int ndx = 0; ndx < callback_ct; ndx++)  {
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling g_thread_new()...");
          Callback_Queue_Entry * cqe = calloc(1, sizeof (Callback_Queue_Entry));
          memcpy(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4);
          cqe->event = evt;
          cqe->func =  g_ptr_array_index(display_detection_callbacks, ndx);
-         // traced_function_stack_suspended = true;
-         GThread * callback_thread = g_thread_new(
-                                       "single_callback_worker",  // optional thread name
-                                       dw_execute_callback_func,
-                                       cqe);
-         // traced_function_stack_suspended = false;
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "libddcutil callback thread %p started", callback_thread);
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "libddcutil callback thread %p started", callback_thread);
-         g_thread_unref(callback_thread);
+
+         g_async_queue_push(callback_queue, cqe);
       }
    }
+   g_mutex_unlock(&display_detection_callbacks_mutex);
 
-   SYSLOG2(DDCA_SYSLOG_NOTICE, "Started %d event callback thread(s)", callback_ct);
-   DBGTRC_DONE(debug, TRACE_GROUP, "Started %d event callback thread(s)", callback_ct);
+   SYSLOG2(DDCA_SYSLOG_INFO, "Queued %d event callback(s)", callback_ct);
+   DBGTRC_DONE(debug, TRACE_GROUP, "Queued %d event callback(s)", callback_ct);
 }
 
 
@@ -429,4 +318,12 @@ void init_dw_status_events() {
    RTTI_ADD_FUNC(dw_register_display_status_callback);
    RTTI_ADD_FUNC(dw_unregister_display_status_callback);
    RTTI_ADD_FUNC(dw_execute_callback_func);
+   g_mutex_init(&display_detection_callbacks_mutex);
+
+   callback_queue = g_async_queue_new();
+   callback_worker_thread = g_thread_new(
+                               "callback_worker",
+                               dw_execute_callback_func,
+                               NULL);
+   g_thread_unref(callback_worker_thread);
 }

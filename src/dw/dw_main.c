@@ -25,6 +25,7 @@
 #include "util/error_info.h"
 #include "util/report_util.h"
 #include "util/string_util.h"
+#include "util/timestamp.h"
 #include "util/sysfs_util.h"
 
 #include "base/core.h"
@@ -448,9 +449,22 @@ dw_redetect_displays() {
    DDCA_Status stop_watch_rc = DDCRC_OK;
    bool bypass_quiesce = is_running_under_powerdevil;
 
+   // Protect against concurrent recheck thread operations and 
+   // ensure state machine consistency during the rescan.
+   // Acquire master lock before watch_thread_mutex to maintain consistent lock order.
+   g_mutex_lock(&master_dw_mutex);
+
    if (bypass_quiesce) {
       SYSLOG2(DDCA_SYSLOG_NOTICE, "dw_redetect_displays() bypassing watch thread restart for PowerDevil");
       g_mutex_lock(&watch_thread_mutex);
+   }
+
+   // Coordination with state machine: If the watch thread recently completed a full scan
+   // (which is usually the case when PowerDevil reacts to a connection event), 
+   // we can skip the redundant hardware rescan as the internal state is already updated.
+   if (bypass_quiesce && (cur_monotonic_nanosec() - last_bus_scan_nanos < MILLIS2NANOS(2000))) {
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "dw_redetect_displays(): Redetection redundant due to recent watch scan. Skipping hardware rescan.");
+      goto skip_rescan;
    }
 
    if (active_rc == DDCRC_OK && !bypass_quiesce) {
@@ -462,6 +476,19 @@ dw_redetect_displays() {
          MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "ddc_stop_watch_displays() returned %s",
                                       psc_name(stop_watch_rc));
    }
+
+   // Clear the recheck queue before discarding Display_Refs.
+   // This prevents Recheck_Queue_Entrys from holding dangling pointers
+   // to Display_Refs that are about to be freed.
+   if (recheck_queue) {
+      Recheck_Queue_Entry * rqe_to_flush;
+      while ((rqe_to_flush = g_async_queue_try_pop(recheck_queue)) != NULL) {
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Flushing recheck queue entry for bus %d (%s) during redetection",
+                 rqe_to_flush->busno, rqe_to_flush->drm_connector_name);
+         dw_free_recheck_queue_entry(rqe_to_flush);
+      }
+   }
+
    ddc_discard_detected_displays();
    if (dsa2_is_enabled())
       dsa2_save_persistent_stats();
@@ -496,6 +523,7 @@ dw_redetect_displays() {
                                            errinfo_summary(err));
    }
 
+skip_rescan:
    if (bypass_quiesce) {
       g_mutex_unlock(&watch_thread_mutex);
    }
@@ -507,6 +535,7 @@ dw_redetect_displays() {
          MSG_W_SYSLOG(DDCA_SYSLOG_WARNING,
                "watch displays not started because not running at start of redetection");
    }
+   g_mutex_unlock(&master_dw_mutex);
 
    SYSLOG2(DDCA_SYSLOG_NOTICE, "Display redetection finished.");
    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "all_displays=%p, all_displays->len = %d",

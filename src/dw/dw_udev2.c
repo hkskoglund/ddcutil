@@ -47,8 +47,6 @@ static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 // globals
 bool    report_udev_events = false;
 
-_Atomic bool is_system_preparing_for_sleep = false;
-
 static struct udev* udev = NULL;
 static struct udev_monitor *mon = NULL;
 static int monitor_fd= 0;
@@ -95,10 +93,10 @@ static void udev_prepare_for_sleep_callback(bool preparing) {
         // during the hardware power-down phase are buffered.
         dw_udev_monitor_teardown_internal();
     } else {
-        // PC is resuming. Re-establish the udev monitor. 
-        // This provides a clean socket with no stale events.
-        dw_udev_monitor_setup_internal();
         is_system_preparing_for_sleep = false;
+        // PC is resuming. Delay re-establishing the udev monitor to avoid
+        // processing false events during hardware stabilization.
+        // Handled in dw_udev_watch().
     }
     SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: System is %s for sleep. is_system_preparing_for_sleep = %s",
             preparing ? "preparing" : "resuming", sbool(is_system_preparing_for_sleep));
@@ -138,60 +136,17 @@ static void log_excluded_udev_event_details(Udev_Event_Detail * detail, bool deb
 }
 
 bool exclude_event(Udev_Event_Detail * detail, bool debug) {
-   bool exclude = false;
    const char* exclusion_reason = NULL;
 
    // Ignore udev events if the system is preparing for sleep.
    if (is_system_preparing_for_sleep) {
       exclusion_reason = "System preparing for sleep";
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "Ignoring udev event: %s.", exclusion_reason);
-      log_excluded_udev_event_details(detail, debug, exclusion_reason);
-      return true;
-   }
-/*
-   // Exclude udev events during the post-resume window to avoid processing
-   // transient hardware states as the GPU and monitors wake up.
-   char* dynamic_exclusion_reason = NULL; // For dynamically allocated reason strings
-   uint64_t elapsed_since_resume_ns = ldbus_elapsed_since_resume_from_sleep_ns();
-   if (elapsed_since_resume_ns != UINT64_MAX) { // Only calculate if a resume has occurred
-       uint64_t elapsed_since_resume_ms = NANOS2MILLIS(elapsed_since_resume_ns);
-       if (elapsed_since_resume_ms < post_resume_delay_millisec) {
-           dynamic_exclusion_reason = g_strdup_printf("During resume window (%" PRIu64 " ms elapsed)", elapsed_since_resume_ms);
-           exclusion_reason = dynamic_exclusion_reason;
-           SYSLOG2(DDCA_SYSLOG_NOTICE, "Ignoring udev event: %s.", exclusion_reason);
-           log_excluded_udev_event_details(detail, debug, exclusion_reason);
-           g_free(dynamic_exclusion_reason); // Free the dynamically allocated string
-           return true;
-       }
-   }
-
-   // Ignore events that do not specify a connector
-   if (detail->prop_connector == NULL) {
-      exclusion_reason = "No connector property";
-      return true;
-   }
-      */
-
-#ifdef NO
-   // excludes drm change events
-   if (str_starts_with(detail->prop_devname, "/dev/dri"))
-      exclude = true;
-   if (streq(detail->prop_major, "226"))   // same as above
-      exclude = true;
-#endif
-
-
-   if (exclude) {
-       // If exclusion_reason is still NULL, it means one of the #ifdef NO blocks
-       // was hit and set `exclude = true` without setting a specific reason.
-       // Provide a generic reason in that case.
-       if (exclusion_reason == NULL) {
-           exclusion_reason = "Generic exclusion rule";
-       }
        SYSLOG2(DDCA_SYSLOG_NOTICE, "Ignoring udev event: %s.", exclusion_reason);
        log_excluded_udev_event_details(detail, debug, exclusion_reason);
+       return true;
    }
-   return exclude;
+   
+   return false;
 }
 
 
@@ -216,10 +171,22 @@ bool dw_udev_watch(int watch_loop_millisec) {
    while(!found && !terminate_watch_thread) {
       g_mutex_lock(&udev_monitor_mutex);
       if (!mon) {
+         bool preparing = is_system_preparing_for_sleep;
          g_mutex_unlock(&udev_monitor_mutex);
-         // PC is likely suspended. Just wait for the loop interval.
-         SLEEP_MILLIS_SIMPLE(watch_loop_millisec);
-         return false;
+         if (!preparing) {
+            uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
+            if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Stabilization delay passed. Re-establishing monitor.");
+               dw_udev_monitor_setup_internal();
+            }
+         }
+
+         g_mutex_lock(&udev_monitor_mutex);
+         if (!mon) {
+            g_mutex_unlock(&udev_monitor_mutex);
+            SLEEP_MILLIS_SIMPLE(watch_loop_millisec);
+            goto bye;
+         }
       }
 
       struct pollfd fds;
@@ -309,7 +276,7 @@ bool dw_udev_watch(int watch_loop_millisec) {
             if (fds.revents & (POLLERR | POLLHUP | POLLNVAL)) {
                if (is_system_preparing_for_sleep) {
                   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Udev monitor FD error (0x%04x) during sleep preparation. Ignoring.", fds.revents);
-                  return false;
+                  goto bye;
                }
                DBGTRC(true, DDCA_TRC_NONE, "Udev monitor FD error: 0x%04x. Terminating watch.", fds.revents);
                SYSLOG2(DDCA_SYSLOG_ERROR, "Udev monitor FD error: 0x%04x. Terminating watch.", fds.revents);
@@ -321,6 +288,7 @@ bool dw_udev_watch(int watch_loop_millisec) {
       }
    }
 
+bye:
    DBGTRC_RET_BOOL(debug, TRACE_GROUP, found, "");
    return found;
 }

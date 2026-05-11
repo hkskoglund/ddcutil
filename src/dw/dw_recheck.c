@@ -61,16 +61,7 @@ static void emit_recheck_debug_msg(
    SYSLOG2(syslog_level, "%s", buffer);
 }
 
-#define RECHECK_QUEUE_ENTRY_MARKER "RQEM"
-
-typedef struct {
-   char     marker[4];
-   Display_Ref*  dref;
-   uint64_t      initial_ts_nanos;
-} Recheck_Queue_Entry;
-
-
-static void dw_free_recheck_queue_entry(Recheck_Queue_Entry * entry) {
+void dw_free_recheck_queue_entry(Recheck_Queue_Entry * entry) {
     if (entry) {
       assert(memcmp(entry->marker, RECHECK_QUEUE_ENTRY_MARKER, 4) == 0);
       entry->marker[3] = 'x';
@@ -100,7 +91,8 @@ void dw_put_recheck_queue(Display_Ref* dref) {
 
    Recheck_Queue_Entry * entry = calloc(1, sizeof(Recheck_Queue_Entry));
    memcpy(entry->marker, RECHECK_QUEUE_ENTRY_MARKER, 4);
-   entry->dref = dref;
+   entry->busno = dref->io_path.path.i2c_busno;
+   g_snprintf(entry->drm_connector_name, sizeof(entry->drm_connector_name), "%s", dref->drm_connector);
    entry->initial_ts_nanos = cur_monotonic_nanosec();
 
    // g_mutex_lock(recheck_queue_mutex);
@@ -175,20 +167,32 @@ gpointer dw_recheck_displays_func(gpointer data) {
       uint64_t cur_time_nanos = cur_monotonic_nanosec();
 
       // check if max recheck time has elapsed
+      // This check is done before acquiring master_dw_mutex to avoid holding the lock unnecessarily.
+      // The dref lookup will happen after the lock is acquired.
       if (cur_time_nanos > rqe->initial_ts_nanos + MILLIS2NANOS(max_sleep_time_millis)) {
          emit_recheck_debug_msg(debug, DDCA_SYSLOG_NOTICE,
-               "ddc did not become enabled for %s after %d milliseconds",
-                dref_reprx_t(rqe->dref), max_sleep_time_millis);
-         // Notify client of connection, now that rechecking is finished
+               "ddc did not become enabled for bus %d (%s) after %d milliseconds",
+                rqe->busno, rqe->drm_connector_name, max_sleep_time_millis);
+
+         // Acquire master_dw_mutex to safely access global display state
+         g_mutex_lock(&master_dw_mutex);
+         Display_Ref * dref = GET_DREF_BY_BUSNO(rqe->busno, /*ignore_invalid=*/false);
+         if (dref && !dref->disconnected) {
+            // Notify client of connection, now that rechecking is finished
+            // Only emit if the display is still connected and valid
+            g_mutex_lock(&process_event_mutex);
+            dw_emit_or_queue_display_status_event(
+                     DDCA_EVENT_DISPLAY_CONNECTED,
+                     dref->drm_connector,
+                     dref,
+                     dref->io_path,
+                     NULL);
+            g_mutex_unlock(&process_event_mutex);
+         }
          g_mutex_lock(&process_event_mutex);
-         dw_emit_or_queue_display_status_event(
-                  DDCA_EVENT_DISPLAY_CONNECTED,
-                  rqe->dref->drm_connector,
-                  rqe->dref,
-                  rqe->dref->io_path,
-                  NULL);
          g_mutex_unlock(&process_event_mutex);
          dw_free_recheck_queue_entry(rqe);
+         g_mutex_unlock(&master_dw_mutex);
          continue;
       }
 
@@ -196,7 +200,20 @@ gpointer dw_recheck_displays_func(gpointer data) {
       g_mutex_lock(&master_dw_mutex);
 
       bool retry = false;
-      Display_Ref * dref = rqe->dref;
+      Display_Ref * dref = GET_DREF_BY_BUSNO(rqe->busno, /*ignore_invalid=*/false);
+
+      // If the Display_Ref is no longer found or is disconnected, it means
+      // dw_redetect_displays() has run and removed it, or it was explicitly disconnected.
+      // In this case, we discard the recheck entry.
+      if (!dref || dref->disconnected) {
+         emit_recheck_debug_msg(debug, DDCA_SYSLOG_NOTICE,
+               "Discarding recheck for bus %d (%s): Display_Ref no longer valid or disconnected.",
+               rqe->busno, rqe->drm_connector_name);
+         dw_free_recheck_queue_entry(rqe);
+         g_mutex_unlock(&master_dw_mutex);
+         continue;
+      }
+
       bool free_rqe = true;
       // DBGMSG("   rechecking %s", dref_repr_t(dref));
       Error_Info * err = dw_recheck_dref(dref);    // <===
@@ -205,8 +222,8 @@ gpointer dw_recheck_displays_func(gpointer data) {
       // dbgrpt_display_ref(dref,false,2);
       if (!err && (dref->flags & DREF_DDC_COMMUNICATION_WORKING)) {
          emit_recheck_debug_msg(debug, DDCA_SYSLOG_NOTICE,
-             "ddc became enabled for %s after %ld milliseconds",
-              dref_reprx_t(dref), NANOS2MILLIS(cur_monotonic_nanosec() - rqe->initial_ts_nanos));
+             "ddc became enabled for bus %d (%s) after %ld milliseconds",
+              rqe->busno, rqe->drm_connector_name, NANOS2MILLIS(cur_monotonic_nanosec() - rqe->initial_ts_nanos));
          dref->dispno = ++dispno_max;
          dref->flags |= DREF_DDC_COMMUNICATION_WORKING;
          
@@ -231,8 +248,8 @@ gpointer dw_recheck_displays_func(gpointer data) {
          // Initial checks completed, but DDC is not working (e.g. laptop display). 
          // Stop rechecking.
          emit_recheck_debug_msg(debug, DDCA_SYSLOG_NOTICE,
-             "ddc check completed for %s, but communication not working (e.g. laptop). Stopping recheck.",
-              dref_reprx_t(dref));
+             "ddc check completed for bus %d (%s), but communication not working (e.g. laptop). Stopping recheck.",
+              rqe->busno, rqe->drm_connector_name);
          // Notify client of connection, now that rechecking is finished
          g_mutex_lock(&process_event_mutex);
          dw_emit_or_queue_display_status_event(
@@ -246,8 +263,8 @@ gpointer dw_recheck_displays_func(gpointer data) {
       else {
          if (err->status_code == DDCRC_DISCONNECTED) {
             emit_recheck_debug_msg(debug, DDCA_SYSLOG_NOTICE,
-                "Display %s no longer detected after %"PRIu64" milliseconds",
-                dref_reprx_t(dref),
+                "Display bus %d (%s) no longer detected after %"PRIu64" milliseconds",
+                rqe->busno, rqe->drm_connector_name,
                 NANOS2MILLIS(cur_time_nanos - rqe->initial_ts_nanos));
 
             mark_display_ref_removed(dref);
@@ -260,8 +277,8 @@ gpointer dw_recheck_displays_func(gpointer data) {
          }
          else {
             DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-                   "ddc still not enabled for %s after %d milliseconds, retrying ...",
-                   dref_reprx_t(rqe->dref), sleep_interval_millis);
+                   "ddc still not enabled for bus %d (%s) after %d milliseconds, retrying ...",
+                   rqe->busno, rqe->drm_connector_name, sleep_interval_millis);
             retry = true;
          }
          ERRINFO_FREE_WITH_REPORT(err, IS_DBGTRC(debug, DDCA_TRC_NONE) ||  is_report_ddc_errors_enabled() );
@@ -291,9 +308,9 @@ gpointer dw_recheck_displays_func(gpointer data) {
       // free what's left on the queue
       Recheck_Queue_Entry * rqe_to_flush;
       while ((rqe_to_flush = g_async_queue_try_pop(recheck_queue)) != NULL) {
-         emit_recheck_debug_msg(debug, DDCA_SYSLOG_ERROR,
-               "Flushing request queue entry for %s ",
-                  dref_reprx_t(rqe_to_flush->dref));
+         emit_recheck_debug_msg(debug, DDCA_SYSLOG_NOTICE,
+               "Flushing recheck queue entry for bus %d (%s) during termination",
+                  rqe_to_flush->busno, rqe_to_flush->drm_connector_name);
          dw_free_recheck_queue_entry(rqe_to_flush);
       }
    }

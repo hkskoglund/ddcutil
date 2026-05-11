@@ -96,6 +96,12 @@ void invoke_process_screen_change_event(bool full_scan)
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "");
 
+   if (is_system_preparing_for_sleep) {
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "System preparing for sleep. Skipping event processing.");
+      DBGTRC_DONE(debug, DDCA_TRC_NONE, "");
+      return;
+   }
+
    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Locking master_dw_mutex, thread_id = %d", TID());
    g_mutex_lock(&master_dw_mutex);
 
@@ -231,7 +237,10 @@ gpointer dw_watch_display_connections(gpointer data) {
    // n. slept == 0 if no sleep was performed
    DBGTRC_DONE(debug, TRACE_GROUP,
          "Terminating thread.  Final polling sleep was %d millisec.", slept_millisec);
-   dw_free_watch_displays_data(wdd);
+   
+   // Note: wdd is managed by dw_main.c to avoid dangling pointers in global_wdd.
+   // The watch loop cleanup here should focus on thread-local resources.
+   
    if (deferred_events)
       g_array_free(deferred_events, true);
 #ifdef WATCH_DPMS

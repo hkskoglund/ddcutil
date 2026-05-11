@@ -13,6 +13,7 @@
 #include <inttypes.h>
 #include <glib-2.0/glib.h>
 #include <libudev.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
@@ -83,8 +84,11 @@ uint16_t udev_watch_loop_millisec = DEFAULT_UDEV_WATCH_LOOP_MILLISEC;
 uint16_t poll_watch_loop_millisec = DEFAULT_POLL_WATCH_LOOP_MILLISEC;
 uint16_t xevent_watch_loop_millisec = DEFAULT_XEVENT_WATCH_LOOP_MILLISEC;
 
-bool terminate_watch_thread = false;
-bool terminate_using_x11_event = false;
+_Atomic bool is_system_preparing_for_sleep = false;
+
+_Atomic bool terminate_watch_thread = false;
+_Atomic bool terminate_using_x11_event = false;
+_Atomic uint64_t last_bus_scan_nanos = 0;
 GMutex master_dw_mutex;
 bool watch_laptops = false;
 
@@ -339,7 +343,7 @@ static void apply_transition(int busno,
             busno,
             bus_status_state_name(ctx->state),
             bus_status_state_name(transition->next_state));
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: %s -> %s",
+      SYSLOG2(DDCA_SYSLOG_INFO, "Bus %d: %s -> %s",
               busno,
               bus_status_state_name(ctx->state),
               bus_status_state_name(transition->next_state));
@@ -403,10 +407,12 @@ static void apply_transition(int busno,
 void dw_update_bus_state_machine(bool full_scan)
 {
    Bit_Set_256 possible_buses = EMPTY_BIT_SET_256;
+   // Always fetch potential candidates to ensure no bus is skipped 
+   // if it transitions from ignorable to candidate.
+   possible_buses = get_possible_ddc_ci_bus_numbers_using_sysfs_i2c_info();
+
    if (full_scan) {
-      // Efficiently identify which buses are candidates for DDC/CI
-      // and not known to be ignorable (e.g. SMBus, DesignWare).
-      possible_buses = get_possible_ddc_ci_bus_numbers_using_sysfs_i2c_info();
+      last_bus_scan_nanos = cur_monotonic_nanosec();
    }
 
    for (int i = 0; i < 256; i++) {
