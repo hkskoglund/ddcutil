@@ -189,8 +189,6 @@ gpointer dw_recheck_displays_func(gpointer data) {
                      NULL);
             g_mutex_unlock(&process_event_mutex);
          }
-         g_mutex_lock(&process_event_mutex);
-         g_mutex_unlock(&process_event_mutex);
          dw_free_recheck_queue_entry(rqe);
          g_mutex_unlock(&master_dw_mutex);
          continue;
@@ -225,8 +223,10 @@ gpointer dw_recheck_displays_func(gpointer data) {
          emit_recheck_debug_msg(debug, DDCA_SYSLOG_NOTICE,
              "ddc became enabled for bus %d (%s) after %ld milliseconds",
               rqe->busno, rqe->drm_connector_name, NANOS2MILLIS(cur_monotonic_nanosec() - rqe->initial_ts_nanos));
+         
+         // Note: dref->flags DREF_DDC_COMMUNICATION_WORKING is already set by ddc_initial_checks_by_dref
+         // called inside dw_recheck_dref(). 
          dref->dispno = ++dispno_max;
-         dref->flags |= DREF_DDC_COMMUNICATION_WORKING;
          
          DBGTRC_NOPREFIX(false, DDCA_TRC_NONE, "locking process_event_mutex");
          g_mutex_lock(&process_event_mutex);
