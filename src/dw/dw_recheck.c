@@ -205,7 +205,8 @@ gpointer dw_recheck_displays_func(gpointer data) {
       // If the Display_Ref is no longer found or is disconnected, it means
       // dw_redetect_displays() has run and removed it, or it was explicitly disconnected.
       // In this case, we discard the recheck entry.
-      if (!dref || dref->disconnected) {
+      // Validate that the DREF still matches the connector name we started with
+      if (!dref || dref->disconnected ||  (dref->drm_connector && strcmp(dref->drm_connector, rqe->drm_connector_name) != 0)) {
          emit_recheck_debug_msg(debug, DDCA_SYSLOG_NOTICE,
                "Discarding recheck for bus %d (%s): Display_Ref no longer valid or disconnected.",
                rqe->busno, rqe->drm_connector_name);
