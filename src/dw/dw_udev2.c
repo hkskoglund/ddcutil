@@ -49,13 +49,18 @@ bool    report_udev_events = false;
 
 static struct udev* udev = NULL;
 static struct udev_monitor *mon = NULL;
-static int monitor_fd= 0;
+static int monitor_fd = -1;
 static GMutex udev_monitor_mutex;
 
 /** Internal function to create and start the udev monitor. */
 static void dw_udev_monitor_setup_internal() {
    g_mutex_lock(&udev_monitor_mutex);
    if (!mon) {
+      if (!udev) {
+         SYSLOG2(DDCA_SYSLOG_ERROR, "udev: Context is NULL, cannot setup monitor");
+         g_mutex_unlock(&udev_monitor_mutex);
+         return;
+      }
       mon = udev_monitor_new_from_netlink(udev, "udev");
       if (mon) {
          udev_monitor_filter_add_match_subsystem_devtype(mon, "drm", NULL);
@@ -77,7 +82,7 @@ static void dw_udev_monitor_teardown_internal() {
    if (mon) {
       udev_monitor_unref(mon);
       mon = NULL;
-      monitor_fd = 0;
+      monitor_fd = -1;
       SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Monitor stopped");
    }
    g_mutex_unlock(&udev_monitor_mutex);
@@ -108,6 +113,10 @@ void dw_udev_setup() {
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
    udev = udev_new();
+   if (!udev) {
+      SYSLOG2(DDCA_SYSLOG_ERROR, "udev: Failed to initialize udev library");
+      return;
+   }
    g_mutex_init(&udev_monitor_mutex);
    dw_udev_monitor_setup_internal();
    ldbus_register_prepare_for_sleep_callback(udev_prepare_for_sleep_callback);
@@ -120,7 +129,10 @@ void dw_udev_teardown() {
    ldbus_unregister_prepare_for_sleep_callback(udev_prepare_for_sleep_callback);
    dw_udev_monitor_teardown_internal();
    g_mutex_clear(&udev_monitor_mutex);
-   udev_unref(udev);
+   if (udev) {
+      udev_unref(udev);
+      udev = NULL;
+   }
    DBGTRC_EXECUTED(debug, TRACE_GROUP, "");
 }
 
@@ -167,7 +179,6 @@ bool dw_udev_watch(int watch_loop_millisec) {
    }
 
    bool found = false;
-   int pollctr = 0;
    while(!found && !terminate_watch_thread) {
       g_mutex_lock(&udev_monitor_mutex);
       if (!mon) {
@@ -193,11 +204,6 @@ bool dw_udev_watch(int watch_loop_millisec) {
       fds.fd = monitor_fd;
       fds.events = POLLIN;
       g_mutex_unlock(&udev_monitor_mutex);
-
-      int j = ++pollctr%10;
-      // DBGF(true, "pollctr=%d, j=%d", pollctr, j);
-      if (j == 1)
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling poll()...(%d)", pollctr);
 
       struct timespec timeout_ts = {
          .tv_sec = poll_timeout_millisec / 1000,
