@@ -675,36 +675,32 @@ dsa2_too_few_errors(int highest_tryct, int total_tryct, int interval) {
  *  @param  remaining_tries  number of tries remaining
  *  @return step number to be used for next try loop iteration
  */
-int
-dsa2_next_retry_step(int prev_step, int remaining_tries)  {
-   bool debug = false;
-   int next_step = prev_step;
-   if (remaining_tries > 0) {   // handle maxtries failure
-      int remaining_steps = step_last - prev_step;
+int dsa2_next_retry_step(int prev_step, int remaining_tries)
+{
+    // If no tries left or already at the limit, stay where we are
+    if (remaining_tries <= 0 || prev_step >= step_last) {
+        return prev_step;
+    }
 
-      DDCA_Sleep_Multiplier fadj = (1.0*remaining_steps)/remaining_tries;
-      // don't wait until last try to hit max step
-      if (remaining_tries > 2)
-         fadj = (1.0*remaining_steps) / (remaining_tries-2);
-      if (remaining_tries > 1)
-         fadj = (1.0*remaining_steps) / (remaining_tries-1);
+    int remaining_steps = step_last - prev_step;
 
-      DDCA_Sleep_Multiplier fadj2 = fadj;
-      if (fadj > .75 && fadj < 1.0)
-         fadj2 = 1.0;
-      int adjustment = fadj2;
-      next_step = prev_step + adjustment;
-      if (next_step > step_last)
-         next_step = step_last;
-      DBGTRC_EXECUTED(debug, TRACE_GROUP,
-            "Executing prev_step=%d, remaining_tries=%d, remaining_steps=%d, fadj=%2.3f, fadj2=%2.3f, adjustment=%d, returning %d",
-            prev_step, remaining_tries, remaining_steps, fadj, fadj2, adjustment, next_step);
-   }
-   else {
-      DBGTRC_EXECUTED(debug, TRACE_GROUP,
-            "remaining_tries == 0, returning next_step = prev_step = %d", next_step);
-   }
-   return next_step;
+    // Safety check: if steps are somehow exhausted, return the max
+    if (remaining_steps <= 0) {
+        return step_last;
+    }
+
+    // Use tries-1 to reach step_last more aggressively, 
+    // ensuring we hit the max step before the very last attempt.
+    int divisor = (remaining_tries > 1) ? (remaining_tries - 1) : 1;
+
+    // Integer ceiling division: (a + b - 1) / b
+    // This ensures adjustment is at least 1, preventing infinite loops.
+    int adjustment = (remaining_steps + divisor - 1) / divisor;
+
+    int next_step = prev_step + adjustment;
+
+    // Clamp the result to step_last
+    return (next_step > step_last) ? step_last : next_step;
 }
 
 
