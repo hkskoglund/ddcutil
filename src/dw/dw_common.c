@@ -99,6 +99,11 @@ bool watch_laptops = false;
  * Utilities
  * ========================= */
 
+/** Returns a string representation of a Bus_Status_State.
+ * 
+ *  @param  state  The state to convert.
+ *  @return A constant string representing the state name.
+ */
 const char *bus_status_state_name(Bus_Status_State state) {
    char *name = "UNKNOWN";
    switch (state) {
@@ -110,6 +115,11 @@ const char *bus_status_state_name(Bus_Status_State state) {
    return name;
 }
 
+/** Calculates the polling interval based on the active watch mode.
+ * 
+ *  @param  watch_mode  The current watch mode (Udev, Xevent, or Poll).
+ *  @return The loop interval in milliseconds.
+ */
 uint32_t dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode) {
    switch (watch_mode) {
    case Watch_Mode_Udev:   return udev_watch_loop_millisec;
@@ -121,6 +131,11 @@ uint32_t dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode) {
    }
 }
 
+/** Performs a sleep that can be interrupted by the termination signal.
+ * 
+ *  @param  watch_loop_millisec  Total desired sleep time.
+ *  @return The actual number of milliseconds slept.
+ */
 uint32_t dw_split_sleep(int watch_loop_millisec) {
    assert(watch_loop_millisec > 0);
    uint64_t max_sleep_microsec = watch_loop_millisec * (uint64_t)1000;
@@ -139,6 +154,9 @@ uint32_t dw_split_sleep(int watch_loop_millisec) {
  * Data Management
  * ========================= */
 
+/** Frees a Watch_Displays_Data structure and associated X11 resources.
+ *  @param wdd Pointer to the structure to free.
+ */
 void dw_free_watch_displays_data(Watch_Displays_Data *wdd) {
    if (wdd) {
       assert(memcmp(wdd->marker, WATCH_DISPLAYS_DATA_MARKER, 4) == 0);
@@ -151,6 +169,9 @@ void dw_free_watch_displays_data(Watch_Displays_Data *wdd) {
    }
 }
 
+/** Frees a Recheck_Displays_Data structure.
+ *  @param rdd Pointer to the structure to free.
+ */
 void dw_free_recheck_displays_data(Recheck_Displays_Data *rdd) {
    if (rdd) {
       assert(memcmp(rdd->marker, RECHECK_DISPLAYS_DATA_MARKER, 4) == 0);
@@ -159,6 +180,9 @@ void dw_free_recheck_displays_data(Recheck_Displays_Data *rdd) {
    }
 }
 
+/** Allocates and initializes a new Callback_Displays_Data structure.
+ *  @return Pointer to the new structure.
+ */
 Callback_Displays_Data *dw_new_callback_displays_data() {
    Callback_Displays_Data *cdd = calloc(1, sizeof(Callback_Displays_Data));
    memcpy(cdd->marker, CALLBACK_DISPLAYS_DATA_MARKER, 4);
@@ -166,6 +190,9 @@ Callback_Displays_Data *dw_new_callback_displays_data() {
    return cdd;
 }
 
+/** Frees a Callback_Displays_Data structure.
+ *  @param cdd Pointer to the structure to free.
+ */
 void dw_free_callback_displays_data(Callback_Displays_Data *cdd) {
    if (cdd) {
       assert(memcmp(cdd->marker, CALLBACK_DISPLAYS_DATA_MARKER, 4) == 0);
@@ -174,6 +201,10 @@ void dw_free_callback_displays_data(Callback_Displays_Data *cdd) {
    }
 }
 
+/** Emits all status events currently stored in a deferred queue.
+ * 
+ *  @param  deferred_events  GArray containing DDCA_Display_Status_Event items.
+ */
 void dw_emit_deferred_events(GArray *deferred_events) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
@@ -199,6 +230,11 @@ typedef struct {
    bool dref_exists;
 } Bus_Snapshot;
 
+/** Determines if an I2C bus is likely slow (e.g. DP-Aux or MST).
+ * 
+ *  @param  busno  I2C bus number.
+ *  @return true if the bus is considered slow.
+ */
 static bool is_slow_i2c_bus(int busno)
 {
    char *bus_name = get_i2c_device_sysfs_name(busno);
@@ -213,6 +249,12 @@ static bool is_slow_i2c_bus(int busno)
    return slow;
 }
 
+/** Captures the current hardware state for a specific I2C bus.
+ * 
+ *  @param  busno     The bus to check.
+ *  @param  snapshot  Output structure to fill with hardware details.
+ *  @return true if the snapshot was successful.
+ */
 static bool snapshot_hardware(int busno, Bus_Snapshot *snapshot)
 {
    snapshot->hardware_present = i2c_device_exists(busno) && i2c_edid_exists(busno);
@@ -232,6 +274,12 @@ typedef struct {
    int stabilization_threshold;
 } Bus_Policy;
 
+/** Evaluates filtering and stabilization policy for a bus.
+ * 
+ *  @param  busno     The bus number.
+ *  @param  snapshot  Current hardware state.
+ *  @return The policy to apply to this bus.
+ */
 static Bus_Policy policy_eval(int busno, const Bus_Snapshot *snapshot)
 {
    Bus_Policy policy = {0};
@@ -258,6 +306,14 @@ typedef struct {
    bool emit_disconnected;
 } Bus_Transition;
 
+/** Implements the pure state transition logic for the bus state machine.
+ * 
+ *  @param  state     Current machine state.
+ *  @param  samples   Number of consistent hardware samples captured.
+ *  @param  snapshot  Current hardware status.
+ *  @param  policy    Applied policy (thresholds/ignore rules).
+ *  @return A transition object describing the next state and side effects.
+ */
 static Bus_Transition step_machine(
       Bus_Status_State state,
       int samples,
@@ -328,6 +384,13 @@ static Bus_Transition step_machine(
  * LAYER 4 — Side Effects Layer (ALL LOGGING + IO)
  * ============================================================ */
 
+/** Applies the results of a state machine transition, performing I/O and logging.
+ * 
+ *  @param  busno       The bus number.
+ *  @param  ctx         The persistent context for this bus's machine.
+ *  @param  transition  The transition to apply.
+ *  @param  snapshot    The hardware status used for the transition.
+ */
 static void apply_transition(int busno,
                              Bus_Machine_Context *ctx,
                              const Bus_Transition *transition,
@@ -404,6 +467,11 @@ static void apply_transition(int busno,
  * MAIN ENTRY (now deterministic orchestration)
  * ============================================================ */
 
+/** Iterates through all potential DDC/CI buses and updates their state machines.
+ * 
+ *  @param  full_scan  If true, forces a rescan of buses currently in BUS_ST_EMPTY.
+ *                     Otherwise, only transitional or ready buses are sampled.
+ */
 void dw_update_bus_state_machine(bool full_scan)
 {
    Bit_Set_256 possible_buses = EMPTY_BIT_SET_256;
@@ -448,6 +516,11 @@ void dw_update_bus_state_machine(bool full_scan)
  * Synchronization and Thread Tracking
  * ============================================================ */
 
+/** Synchronizes the internal state machine with the current global Display_Ref list.
+ * 
+ *  Used after a full library rescan to ensure the state machine starts in the 
+ *  READY state for displays already known to the library.
+ */
 void dw_sync_bus_state_machine_with_current_displays() {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
@@ -498,6 +571,9 @@ void dw_sync_bus_state_machine_with_current_displays() {
 static GMutex active_callback_threads_mutex;
 static GHashTable *active_callback_threads = NULL;
 
+/** Records a thread as actively executing a user callback.
+ *  @param pthread The thread handle.
+ */
 void record_active_callback_thread(GThread *pthread) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "pthread=%p", pthread);
@@ -511,6 +587,9 @@ void record_active_callback_thread(GThread *pthread) {
    DBGTRC_DONE(debug, TRACE_GROUP, "pthread=%p", pthread);
 }
 
+/** Removes a thread from the active callback registry.
+ *  @param pthread The thread handle.
+ */
 void remove_active_callback_thread(GThread *pthread) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "pthread=%p", pthread);
@@ -524,6 +603,9 @@ void remove_active_callback_thread(GThread *pthread) {
    DBGTRC_DONE(debug, TRACE_GROUP, "pthread=%p", pthread);
 }
 
+/** Returns the count of threads currently executing user callbacks.
+ *  @return The number of active callback threads.
+ */
 int active_callback_thread_ct() {
    int ct = 0;
    g_mutex_lock(&active_callback_threads_mutex);
@@ -537,6 +619,8 @@ int active_callback_thread_ct() {
  * Initialization
  * ========================= */
 
+/** Initializes RTTI, mutexes, and global state for the common display watch logic.
+ */
 void init_dw_common() {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
@@ -569,6 +653,9 @@ void init_dw_common() {
  * Remaining functions unchanged (logically safe)
  * ============================================================ */
 
+/** Checks if any bus is currently in a transitional state (Attaching or Detaching).
+ *  @return true if at least one bus machine is not in a stable state.
+ */
 bool dw_has_any_transitional_bus_machines()
 {
    for (int i = 0; i < 256; i++) {
@@ -579,6 +666,8 @@ bool dw_has_any_transitional_bus_machines()
    return false;
 }
 
+/** Resets all bus state machines to the EMPTY state.
+ */
 void dw_clear_bus_state_machine()
 {
    for (int i = 0; i < 256; i++) {

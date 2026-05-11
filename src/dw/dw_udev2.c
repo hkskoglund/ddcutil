@@ -147,6 +147,13 @@ static void log_excluded_udev_event_details(Udev_Event_Detail * detail, bool deb
     g_ptr_array_free(collector, true);
 }
 
+/** Determines if a udev event should be ignored.
+ * 
+ *  @param  detail  Detailed udev event information
+ *  @param  debug   Whether debug tracing is enabled
+ *  @retval true    The event should be excluded (ignored)
+ *  @retval false   The event should be processed
+ */
 bool exclude_event(Udev_Event_Detail * detail, bool debug) {
    const char* exclusion_reason = NULL;
 
@@ -166,8 +173,8 @@ bool exclude_event(Udev_Event_Detail * detail, bool debug) {
 /** Poll udev to watch for display connection/disconnection
  *
  *  @param  watch_loop_millisec
- *  @retval true   returning because watching terminated
- *  @retval false  display change detected
+ *  @retval true   display change detected
+ *  @retval false  returning because watching terminated or timeout
  */
 bool dw_udev_watch(int watch_loop_millisec) {
    bool debug = false;
@@ -229,12 +236,16 @@ bool dw_udev_watch(int watch_loop_millisec) {
       }
       else {
          if (fds.revents&POLLIN) {
-            struct udev_device *dev = NULL;
-            g_mutex_lock(&udev_monitor_mutex);
-            dev = udev_monitor_receive_device(mon);
-            g_mutex_unlock(&udev_monitor_mutex);
+            struct udev_device *dev;
+            int received_ct = 0;
+            while (true) {
+               g_mutex_lock(&udev_monitor_mutex);
+               dev = udev_monitor_receive_device(mon);
+               g_mutex_unlock(&udev_monitor_mutex);
+               if (!dev)
+                  break;
+               received_ct++;
 
-            if (dev) {
                Udev_Event_Detail * detail = collect_udev_event_detail(dev);
                if (!exclude_event(detail, debug)) {
                   DBGTRC(debug, DDCA_TRC_NONE, "Udev event detected");
@@ -273,9 +284,9 @@ bool dw_udev_watch(int watch_loop_millisec) {
                free_udev_event_detail(detail);
                udev_device_unref(dev);
             }
-            else {
-               DBGTRC(true, DDCA_TRC_NONE, "udev_monitor_receive_device() failed");
-               SYSLOG2(DDCA_SYSLOG_ERROR,  "udev_monitor_receive_device() failed");
+            if (received_ct == 0) {
+               DBGTRC(true, DDCA_TRC_NONE, "udev_monitor_receive_device() returned NULL despite POLLIN");
+               SYSLOG2(DDCA_SYSLOG_ERROR,  "udev_monitor_receive_device() returned NULL despite POLLIN");
             }
          }
          else {

@@ -80,7 +80,10 @@ int  nonudev_poll_loop_millisec = DEFAULT_UDEV_WATCH_LOOP_MILLISEC;
 int  retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLISEC;
 GMutex process_event_mutex;
 
-
+/** Updates the bus state machine in response to a screen change event.
+ * 
+ *  @param  full_scan  If true, forces a complete rescan of all possible I2C buses.
+ */
 void process_screen_change_event(bool full_scan)
 {
    bool debug = false;
@@ -91,6 +94,12 @@ void process_screen_change_event(bool full_scan)
 
 void dw_process_screen_change_event_locked(bool full_scan);
 
+/** Orchestrates the processing of a screen change event with proper locking.
+ * 
+ *  Ensures the system isn't preparing for sleep before acquiring the master 
+ *  display watch mutex and invoking the state machine update.
+ *  @param  full_scan  Passed to the underlying state machine update.
+ */
 void invoke_process_screen_change_event(bool full_scan)
 {
    bool debug = false;
@@ -125,7 +134,7 @@ void invoke_process_screen_change_event(bool full_scan)
 
 /** Function that executes in the display watch thread.
  *
- *  @param   data  pointer to a #Watch_Display_Data struct
+ *  @param   data  pointer to a #Watch_Displays_Data struct
  */
 gpointer dw_watch_display_connections(gpointer data) {
    bool debug = false;
@@ -253,7 +262,8 @@ gpointer dw_watch_display_connections(gpointer data) {
    return NULL;    // satisfy compiler check that value returned
 }
 
-
+/** Initializes RTTI for the polling-related functions.
+ */
 void init_dw_poll() {
    RTTI_ADD_FUNC(dw_watch_display_connections);
    RTTI_ADD_FUNC(invoke_process_screen_change_event);
