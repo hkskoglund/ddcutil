@@ -239,8 +239,8 @@ static bool is_unstable_i2c_bus(int busno, const char *bus_name)
 
    // Definitive check: does the associated DRM connector have a DP AUX directory?
    I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(busno);
-   if (businfo && businfo->drm_connector_name) {
-      return drm_connector_has_dp_aux(businfo->drm_connector_name);
+   if (businfo && (businfo->flags & I2C_BUS_DPAUX)) {
+      return true;
    }
    return false;
 }

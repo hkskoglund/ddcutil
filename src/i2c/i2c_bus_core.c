@@ -58,6 +58,7 @@
 #include "base/parms.h"
 #include "base/per_display_data.h"
 #include "base/rtti.h"
+#include "base/drm_connector_state.h" // Include for drm_connector_has_dp_aux
 #include "base/sleep.h"
 #include "base/status_code_mgt.h"
 #include "base/tuned_sleep.h"
@@ -1828,6 +1829,13 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
                   "DRM connector not found by busno %d", businfo->busno);
          }
          free_found_sys_drm_connector_result_contents(res);
+      }
+
+      // Check for drm_dp_aux* directory and set I2C_BUS_DPAUX flag
+      if (businfo->drm_connector_name && drm_connector_has_dp_aux(businfo->drm_connector_name)) {
+         businfo->flags |= I2C_BUS_DPAUX;
+         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Bus %d: DRM connector %s has DP AUX",
+                         businfo->busno, businfo->drm_connector_name);
       }
    }
 
