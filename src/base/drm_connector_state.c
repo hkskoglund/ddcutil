@@ -729,6 +729,33 @@ Drm_Connector_State * find_drm_connector_state(Drm_Connector_Identifier cid) {
    return result;
 }
 
+/** Determines if a DRM connector directory contains a drm_dp_aux* subdirectory.
+ * 
+ *  @param  connector_name  The name of the connector (e.g., "card1-DP-2").
+ *  @return true if a drm_dp_aux* directory was found, false otherwise.
+ */
+bool drm_connector_has_dp_aux(const char *connector_name) {
+   bool debug = false;
+   DBGTRC_STARTING(debug, TRACE_GROUP, "connector_name=%s", connector_name);
+   char *path = g_strdup_printf("/sys/class/drm/%s", connector_name);
+   GDir *dir = g_dir_open(path, 0, NULL);
+   bool found = false;
+
+   if (dir) {
+      const char *name;
+      while ((name = g_dir_read_name(dir)) != NULL) {
+         if (g_str_has_prefix(name, "drm_dp_aux")) {
+            found = true;
+            break;
+         }
+      }
+      g_dir_close(dir);
+   }
+   g_free(path);
+   DBGTRC_RET_BOOL(debug, TRACE_GROUP, found, "connector_name=%s", connector_name);
+   return found;
+}
+
 
 void init_drm_connector_state() {
    RTTI_ADD_FUNC(drmModePropertyRes_to_enum_metadata);
@@ -737,5 +764,5 @@ void init_drm_connector_state() {
    RTTI_ADD_FUNC(get_drm_connector_states_by_fd);
    RTTI_ADD_FUNC(get_drm_connector_state_by_fd);
    RTTI_ADD_FUNC(get_drm_connector_states_by_devname);
+   RTTI_ADD_FUNC(drm_connector_has_dp_aux);
 }
-

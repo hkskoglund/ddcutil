@@ -226,27 +226,23 @@ typedef struct {
    bool hardware_present;
    I2C_Bus_Info *businfo;
    bool is_laptop;
-   bool is_slow_bus;
    bool dref_exists;
 } Bus_Snapshot;
 
-/** Determines if an I2C bus is likely slow (e.g. DP-Aux or MST).
- * 
- *  @param  busno  I2C bus number.
- *  @return true if the bus is considered slow.
- */
-static bool is_slow_i2c_bus(int busno)
+static bool is_unstable_i2c_bus(int busno, const char *bus_name)
 {
-   char *bus_name = get_i2c_device_sysfs_name(busno);
-   bool slow = false;
-   if (bus_name) {
-      // Check for strings associated with slow DP-Aux or MST interfaces
-      if (strstr(bus_name, "aux") || strstr(bus_name, "DPMST")) {
-         slow = true;
-      }
-      free(bus_name);
+   // Heuristic check based on the I2C adapter name
+   if (bus_name && (ascii_strcasestr(bus_name, "aux") != NULL ||
+                    strstr(bus_name, "DPMST") != NULL)) {
+      return true;
    }
-   return slow;
+
+   // Definitive check: does the associated DRM connector have a DP AUX directory?
+   I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(busno);
+   if (businfo && businfo->drm_connector_name) {
+      return drm_connector_has_dp_aux(businfo->drm_connector_name);
+   }
+   return false;
 }
 
 /** Captures the current hardware state for a specific I2C bus.
@@ -260,7 +256,6 @@ static bool snapshot_hardware(int busno, Bus_Snapshot *snapshot)
    snapshot->hardware_present = i2c_device_exists(busno) && i2c_edid_exists(busno);
    snapshot->businfo = snapshot->hardware_present ? i2c_get_and_check_bus_info(busno) : i2c_find_bus_info_by_busno(busno);
    snapshot->is_laptop = (snapshot->businfo && (snapshot->businfo->flags & I2C_BUS_LAPTOP));
-   snapshot->is_slow_bus = is_slow_i2c_bus(busno);
    snapshot->dref_exists = (GET_DREF_BY_BUSNO(busno, true) != NULL);
    return true;
 }
@@ -278,9 +273,10 @@ typedef struct {
  * 
  *  @param  busno     The bus number.
  *  @param  snapshot  Current hardware state.
+ *  @param  unstable_bus Whether the bus is known to be slow or unstable.
  *  @return The policy to apply to this bus.
  */
-static Bus_Policy policy_eval(int busno, const Bus_Snapshot *snapshot)
+static Bus_Policy policy_eval(int busno, const Bus_Snapshot *snapshot, bool unstable_bus)
 {
    Bus_Policy policy = {0};
 
@@ -290,7 +286,7 @@ static Bus_Policy policy_eval(int busno, const Bus_Snapshot *snapshot)
    }
 
    policy.stabilization_threshold =
-      snapshot->is_slow_bus ? STABILIZATION_THRESHOLD : STABILIZATION_THRESHOLD_FAST;
+      unstable_bus ? STABILIZATION_THRESHOLD : STABILIZATION_THRESHOLD_FAST;
 
    return policy;
 }
@@ -340,39 +336,36 @@ static Bus_Transition step_machine(
    case BUS_ST_ATTACHING:
       if (!snapshot->hardware_present) {
          transition.next_state = BUS_ST_EMPTY;
+      } else if (++samples >= policy->stabilization_threshold) {
+         transition.next_state = BUS_ST_READY;
+         transition.delta_samples = 1;
+         if (snapshot->businfo && snapshot->businfo->edid) {
+            transition.emit_connected = true;
+         }
       } else {
          transition.delta_samples = 1;
-         if (samples + 1 >= policy->stabilization_threshold) {
-            transition.next_state = BUS_ST_READY;
-
-            if (snapshot->businfo && snapshot->businfo->edid) {
-               transition.emit_connected = true;
-            }
-         }
       }
       break;
 
    case BUS_ST_READY:
-      if (!snapshot->hardware_present) {
+      if (!snapshot->hardware_present)
          transition.next_state = BUS_ST_DETACHING;
+      else if (!snapshot->dref_exists)
+         transition.next_state = BUS_ST_ATTACHING; // Re-stabilize lost DDC
+
+      if (transition.next_state != state)
          transition.delta_samples = 1;
-      } else if (!snapshot->dref_exists) { // Display_Ref lost externally (e.g. I2C failure in main thread)
-         // Hardware is still present, but DDC communication failed.
-         // Re-enter attaching state to re-attempt DDC detection and stabilization.
-         transition.next_state = BUS_ST_ATTACHING;
-         transition.delta_samples = 1; // Start re-stabilization
-      }
       break;
 
    case BUS_ST_DETACHING:
       if (snapshot->hardware_present) {
          transition.next_state = BUS_ST_READY;
+      } else if (++samples >= policy->stabilization_threshold) {
+         transition.next_state = BUS_ST_EMPTY;
+         transition.delta_samples = 1;
+         transition.emit_disconnected = true;
       } else {
          transition.delta_samples = 1;
-         if (samples + 1 >= policy->stabilization_threshold) {
-            transition.next_state = BUS_ST_EMPTY;
-            transition.emit_disconnected = true;
-         }
       }
       break;
    }
@@ -394,7 +387,8 @@ static Bus_Transition step_machine(
 static void apply_transition(int busno,
                              Bus_Machine_Context *ctx,
                              const Bus_Transition *transition,
-                             const Bus_Snapshot *snapshot)
+                             const Bus_Snapshot *snapshot,
+                             const Bus_Policy *policy)
 {
    bool debug = false;
 
@@ -416,10 +410,18 @@ static void apply_transition(int busno,
 
    ctx->consistent_samples += transition->delta_samples;
 
+   if (ctx->state == BUS_ST_ATTACHING || ctx->state == BUS_ST_DETACHING) {
+       DBGTRC(debug, TRACE_GROUP, "Bus %d: current samples %d, stabilization threshold %d",
+                  busno, ctx->consistent_samples, policy->stabilization_threshold);
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: current samples %d, stabilization threshold %d",
+                  busno, ctx->consistent_samples, policy->stabilization_threshold);
+   }
+
    if (transition->emit_connected && snapshot->businfo) {
       dref = dw_add_display_by_businfo(snapshot->businfo);
       if (dref) {
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d CONNECTED", busno);
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d CONNECTED (drm_connector: %s, model_name: %s)", busno, dref->drm_connector ? dref->drm_connector : "N/A", dref->pedid ? dref->pedid->model_name : "N/A");
+
          
          bool ddc_working = (dref->flags & DREF_DDC_COMMUNICATION_WORKING);
          bool ddc_expected = (snapshot->businfo->flags & I2C_BUS_ADDR_X37);
@@ -500,7 +502,13 @@ void dw_update_bus_state_machine(bool full_scan)
       Bus_Snapshot snapshot;
       snapshot_hardware(i, &snapshot);
 
-      Bus_Policy policy = policy_eval(i, &snapshot);
+      // Determine instability status once if not already known.
+      // This avoids redundant sysfs reads in the polling loop.
+      if (snapshot.hardware_present && ctx->state == BUS_ST_EMPTY) {
+         ctx->unstable_bus = is_unstable_i2c_bus(i, NULL);
+      }
+
+      Bus_Policy policy = policy_eval(i, &snapshot, ctx->unstable_bus);
 
       Bus_Transition transition =
          step_machine(ctx->state,
@@ -508,7 +516,7 @@ void dw_update_bus_state_machine(bool full_scan)
                       &snapshot,
                       &policy);
 
-      apply_transition(i, ctx, &transition, &snapshot);
+      apply_transition(i, ctx, &transition, &snapshot, &policy);
    }
 }
 
@@ -543,7 +551,7 @@ void dw_sync_bus_state_machine_with_current_displays() {
                }
 
                bus_status_machines[busno].state = BUS_ST_READY;
-               bus_status_machines[busno].is_slow_bus = !is_laptop && is_slow_i2c_bus(busno);
+               bus_status_machines[busno].unstable_bus = !is_laptop && is_unstable_i2c_bus(busno, NULL);
                DBGTRC(debug, TRACE_GROUP, "Synced Bus %d to READY", busno);
             }
          }
@@ -559,7 +567,7 @@ void dw_sync_bus_state_machine_with_current_displays() {
             int busno = businfo->busno;
             if (busno >= 0 && busno < 256) {
                bus_status_machines[busno].state = BUS_ST_READY;
-               bus_status_machines[busno].is_slow_bus = false;
+               bus_status_machines[busno].unstable_bus = is_unstable_i2c_bus(busno, NULL);
                DBGTRC(debug, TRACE_GROUP, "Synced laptop bus %d to READY", busno);
             }
          }
