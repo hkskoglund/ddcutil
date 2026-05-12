@@ -204,10 +204,17 @@ gpointer dw_watch_display_connections(gpointer data) {
       bool event_occurred = true;
       bool full_scan = true;
       if (wdd->watch_mode == Watch_Mode_Udev) {
-         event_occurred = dw_udev_watch(wdd->watch_loop_millisec);
-         if (terminate_watch_thread)
+         GPtrArray * events = dw_udev_watch(wdd->watch_loop_millisec);
+         if (terminate_watch_thread) {
+            if (events) g_ptr_array_free(events, true);
             continue;
+         }
+         event_occurred = (events != NULL);
          full_scan = event_occurred;
+         if (events) {
+            // Potential optimization: inspect events to decide if a full_scan is needed
+            g_ptr_array_free(events, true);
+         }
          if (!event_occurred && !dw_has_any_transitional_bus_machines())
             continue;
       }

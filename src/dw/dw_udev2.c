@@ -173,10 +173,10 @@ bool exclude_event(Udev_Event_Detail * detail, bool debug) {
 /** Poll udev to watch for display connection/disconnection
  *
  *  @param  watch_loop_millisec
- *  @retval true   display change detected
- *  @retval false  returning because watching terminated or timeout
+ *  @return GPtrArray of Udev_Event_Detail* if events detected, NULL on timeout/termination.
+ *          The caller is responsible for freeing the array and its contents.
  */
-bool dw_udev_watch(int watch_loop_millisec) {
+GPtrArray * dw_udev_watch(int watch_loop_millisec) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "watch_loop_millisec=%d", watch_loop_millisec);
    int poll_timeout_millisec = watch_loop_millisec;
@@ -185,8 +185,8 @@ bool dw_udev_watch(int watch_loop_millisec) {
       DBGTRC(true, DDCA_TRC_NONE, "resetting poll_timeout_millisec to %d for testing", poll_timeout_millisec);
    }
 
-   bool found = false;
-   while(!found && !terminate_watch_thread) {
+   GPtrArray * events = NULL;
+   while(!events && !terminate_watch_thread) {
       g_mutex_lock(&udev_monitor_mutex);
       if (!mon) {
          bool preparing = is_system_preparing_for_sleep;
@@ -250,7 +250,10 @@ bool dw_udev_watch(int watch_loop_millisec) {
                if (!exclude_event(detail, debug)) {
                   DBGTRC(debug, DDCA_TRC_NONE, "Udev event detected");
                   SYSLOG2(DDCA_SYSLOG_NOTICE, "Udev event detected");
-                  found = true;
+                  if (!events) {
+                     events = g_ptr_array_new_with_free_func((GDestroyNotify)free_udev_event_detail);
+                  }
+                  g_ptr_array_add(events, detail);
                   if (debug || report_udev_events) {
                      dbgrpt_udev_event_basic_detail(detail,1);
                   }
@@ -280,8 +283,9 @@ bool dw_udev_watch(int watch_loop_millisec) {
                   }
                   g_ptr_array_to_syslog(LOG_DEBUG, collector, /*ornament*/ true, /*tag*/ NULL);
                   g_ptr_array_free(collector, true);
+               } else {
+                  free_udev_event_detail(detail);
                }
-               free_udev_event_detail(detail);
                udev_device_unref(dev);
             }
             if (received_ct == 0) {
@@ -306,8 +310,7 @@ bool dw_udev_watch(int watch_loop_millisec) {
    }
 
 bye:
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, found, "");
-   return found;
+   return events;
 }
 
 
