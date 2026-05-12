@@ -253,7 +253,36 @@ static bool is_unstable_i2c_bus(int busno, const char *bus_name)
  */
 static bool snapshot_hardware(int busno, Bus_Snapshot *snapshot)
 {
-   snapshot->hardware_present = i2c_device_exists(busno) && i2c_edid_exists(busno);
+   bool hardware_exists = i2c_device_exists(busno);
+   bool hardware_responsive = false;
+
+   if (hardware_exists) {
+      // Efficiency optimization: use sysfs 'status' if we have cached connector info.
+      // This avoids triggering expensive DDC/I2C probes if the kernel already knows
+      // the monitor is disconnected.
+      I2C_Bus_Info *cached_businfo = i2c_find_bus_info_by_busno(busno);
+      bool skip_ddc_probe = false;
+
+      if (cached_businfo && cached_businfo->drm_connector_name) {
+         // Modulo Nvidia proprietary driver bug where status is always "disconnected".
+         bool is_nvidia = (cached_businfo->driver && streq(cached_businfo->driver, "nvidia"));
+         if (!is_nvidia) {
+            char *status = I2C_GET_DRM_STATUS(cached_businfo);
+            if (status) {
+               if (streq(status, "disconnected")) {
+                  skip_ddc_probe = true;
+               }
+               free(status);
+            }
+         }
+      }
+
+      if (!skip_ddc_probe) {
+         hardware_responsive = i2c_edid_exists(busno);
+      }
+   }
+
+   snapshot->hardware_present = hardware_exists && hardware_responsive;
    snapshot->businfo = snapshot->hardware_present ? i2c_get_and_check_bus_info(busno) : i2c_find_bus_info_by_busno(busno);
    snapshot->is_laptop = (snapshot->businfo && (snapshot->businfo->flags & I2C_BUS_LAPTOP));
    snapshot->dref_exists = (GET_DREF_BY_BUSNO(busno, true) != NULL);
@@ -505,7 +534,12 @@ void dw_update_bus_state_machine(bool full_scan)
       // Determine instability status once if not already known.
       // This avoids redundant sysfs reads in the polling loop.
       if (snapshot.hardware_present && ctx->state == BUS_ST_EMPTY) {
-         ctx->unstable_bus = is_unstable_i2c_bus(i, NULL);
+         char fn[64];
+         g_snprintf(fn, sizeof(fn), "/sys/bus/i2c/devices/i2c-%d/name", i);
+         char *bus_name = file_get_first_line(fn, false);
+         ctx->unstable_bus = is_unstable_i2c_bus(i, bus_name);
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d (%s): Detected unstable_bus = %s", i, bus_name ? bus_name : "unknown", sbool(ctx->unstable_bus));
+         free(bus_name);
       }
 
       Bus_Policy policy = policy_eval(i, &snapshot, ctx->unstable_bus);

@@ -1830,13 +1830,14 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
          }
          free_found_sys_drm_connector_result_contents(res);
       }
+   }
 
-      // Check for drm_dp_aux* directory and set I2C_BUS_DPAUX flag
-      if (businfo->drm_connector_name && drm_connector_has_dp_aux(businfo->drm_connector_name)) {
-         businfo->flags |= I2C_BUS_DPAUX;
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Bus %d: DRM connector %s has DP AUX",
-                         businfo->busno, businfo->drm_connector_name);
-      }
+   // Check for drm_dp_aux* directory and set I2C_BUS_DPAUX flag.
+   // Re-evaluation is necessary if flags were cleared during a disconnect event.
+   if (businfo->drm_connector_name && !(businfo->flags & I2C_BUS_DPAUX) && drm_connector_has_dp_aux(businfo->drm_connector_name)) {
+      businfo->flags |= I2C_BUS_DPAUX;
+      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Bus %d: DRM connector %s has DP AUX",
+                      businfo->busno, businfo->drm_connector_name);
    }
 
    // *** Possibly try to get the EDID from sysfs

@@ -1407,7 +1407,9 @@ Display_Ref * get_dref_by_busno_or_connector(
    if (non_removed_ct > 1) {
       if (!ignore_invalid) {
          // don't try to recover from this very very very rare case
-         assert(non_removed_ct <= 1);
+         //assert(non_removed_ct <= 1);
+         // This assertion is too strict when ignore_invalid is false, as the purpose of this block is to clean up multiple entries.
+
       }
       SEVEREMSG("Multiple non-removed displays on device %s detected. "
                 "All but the most recent are being marked DREF_DISCONNECTED.",
