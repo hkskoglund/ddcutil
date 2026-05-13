@@ -453,22 +453,35 @@ void dbgrpt_udev_device_summaries(GPtrArray * device_summaries, int depth) {
 
 Udev_Event_Detail* collect_udev_event_detail(struct udev_device * dev) {
    Udev_Event_Detail * cd = calloc(1, sizeof(Udev_Event_Detail));
-   cd->attr_name      = udev_device_get_sysattr_value(dev, "name");
-   cd->prop_action    = udev_device_get_property_value(dev, "ACTION");     // always "changed"
-   cd->prop_connector = udev_device_get_property_value(dev, "CONNECTOR");  // drm connector number
-   cd->prop_devname   = udev_device_get_property_value(dev, "DEVNAME");    // e.g. /dev/i2c-5
-   cd->prop_devmode   = udev_device_get_property_value(dev, "DEVMODE");    // permissions, e.g. 0660
-   cd->prop_hotplug   = udev_device_get_property_value(dev, "HOTPLUG");    // always 1
-   cd->prop_major     = udev_device_get_property_value(dev, "MAJOR");      // major device number
-   cd->prop_minor     = udev_device_get_property_value(dev, "MINOR");      // minor device number
-   cd->prop_subsystem = udev_device_get_property_value(dev, "SUBSYSTEM");
-   cd->sysname        = udev_device_get_sysname(dev);                      // e.g. card0, i2c-27
-   cd->syspath        = udev_device_get_syspath(  dev);
+   cd->attr_name      = g_strdup(udev_device_get_sysattr_value(dev, "name"));
+   cd->prop_action    = g_strdup(udev_device_get_property_value(dev, "ACTION"));
+   cd->prop_connector = g_strdup(udev_device_get_property_value(dev, "CONNECTOR"));
+   cd->prop_devname   = g_strdup(udev_device_get_property_value(dev, "DEVNAME"));
+   cd->prop_devmode   = g_strdup(udev_device_get_property_value(dev, "DEVMODE"));
+   cd->prop_hotplug   = g_strdup(udev_device_get_property_value(dev, "HOTPLUG"));
+   cd->prop_major     = g_strdup(udev_device_get_property_value(dev, "MAJOR"));
+   cd->prop_minor     = g_strdup(udev_device_get_property_value(dev, "MINOR"));
+   cd->prop_subsystem = g_strdup(udev_device_get_property_value(dev, "SUBSYSTEM"));
+   cd->sysname        = g_strdup(udev_device_get_sysname(dev));
+   cd->syspath        = g_strdup(udev_device_get_syspath(dev));
    return cd;
 }
 
 
 void free_udev_event_detail(Udev_Event_Detail * detail) {
+   if (detail) {
+      g_free((void*)detail->attr_name);
+      g_free((void*)detail->prop_action);
+      g_free((void*)detail->prop_connector);
+      g_free((void*)detail->prop_devname);
+      g_free((void*)detail->prop_devmode);
+      g_free((void*)detail->prop_hotplug);
+      g_free((void*)detail->prop_major);
+      g_free((void*)detail->prop_minor);
+      g_free((void*)detail->prop_subsystem);
+      g_free((void*)detail->sysname);
+      g_free((void*)detail->syspath);
+   }
    free(detail);
 }
 

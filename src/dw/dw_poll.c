@@ -80,6 +80,13 @@ int  nonudev_poll_loop_millisec = DEFAULT_UDEV_WATCH_LOOP_MILLISEC;
 int  retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLISEC;
 GMutex process_event_mutex;
 
+// Global cache for syspath/sysname/prop_connector to full_subdir mapping
+static GHashTable *s_connector_path_cache = NULL;
+
+static char *create_connector_cache_key(const char *syspath, const char *sysname, const char *prop_connector) {
+    return g_strdup_printf("%s|%s|%s", syspath, sysname, prop_connector);
+}
+
 /** Updates the bus state machine in response to a screen change event.
  * 
  *  @param  full_scan  If true, forces a complete rescan of all possible I2C buses.
@@ -181,6 +188,9 @@ gpointer dw_watch_display_connections(gpointer data) {
                                     sizeof(DDCA_Display_Status_Event));
    }
 
+   if (!s_connector_path_cache)
+      s_connector_path_cache = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+
    if (wdd->watch_mode == Watch_Mode_Udev) {
       dw_udev_setup();
    }
@@ -213,7 +223,56 @@ gpointer dw_watch_display_connections(gpointer data) {
          full_scan = event_occurred;
          if (events) {
             SYSLOG2(DDCA_SYSLOG_NOTICE, "udev events detected, count=%u", events->len);
+            if (events->len > 0) {
+               Udev_Event_Detail * first_event = g_ptr_array_index(events, 0);
+               // Collect all fields into a printable array and send to syslog
+               GPtrArray* collector = udev_event_detail_to_collector(first_event, NULL);
+
+               // Search subdirectories of syspath for a matching connector_id
+               if (first_event->syspath && first_event->sysname && first_event->prop_connector) {
+                  char *cache_key = create_connector_cache_key(first_event->syspath, first_event->sysname, first_event->prop_connector);
+                  const char *cached_subdir = g_hash_table_lookup(s_connector_path_cache, cache_key);
+
+                  if (cached_subdir) {
+                     g_ptr_array_add(collector, g_strdup_printf("   found_connector_path (cached): %s", cached_subdir));
+                     g_free(cache_key);
+                  } else {
+                     GDir *dir = g_dir_open(first_event->syspath, 0, NULL);
+                     bool found = false;
+                     if (dir) {
+                        const char *name;
+                        while ((name = g_dir_read_name(dir)) != NULL) {
+                           if (str_starts_with(name, first_event->sysname)) {
+                              char *full_subdir = g_build_filename(first_event->syspath, name, NULL);
+                              char *cid = read_sysfs_attr(full_subdir, "connector_id", false);
+                              if (cid) {
+                                 char *trimmed_cid = g_strstrip(cid);
+                                 if (streq(trimmed_cid, first_event->prop_connector)) {
+                                    g_ptr_array_add(collector, g_strdup_printf("   found_connector_path: %s", full_subdir));
+                                    g_hash_table_insert(s_connector_path_cache, cache_key, g_strdup(full_subdir));
+                                    free(cid);
+                                    g_free(full_subdir);
+                                    found = true;
+                                    break;
+                                 }
+                                 free(cid);
+                              }
+                              g_free(full_subdir);
+                           }
+                        }
+                        g_dir_close(dir);
+                     }
+                     if (!found) {
+                        g_free(cache_key);
+                     }
+                  }
+               }
+
+               g_ptr_array_to_syslog(LOG_NOTICE, collector, /*ornament*/ true, "First Udev Event");
+               g_ptr_array_free(collector, true);
+            }
             // Potential optimization: inspect events to decide if a full_scan is needed
+            
             g_ptr_array_free(events, true);
          }
          if (!event_occurred && !dw_has_any_transitional_bus_machines())

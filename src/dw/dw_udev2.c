@@ -104,7 +104,6 @@ static void udev_prepare_for_sleep_callback(bool preparing) {
             preparing ? "preparing" : "resuming", sbool(is_system_preparing_for_sleep));
 }
 
-
 void dw_udev_setup() {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
@@ -116,6 +115,7 @@ void dw_udev_setup() {
    }
    g_mutex_init(&udev_monitor_mutex);
    dw_udev_monitor_setup_internal();
+
    ldbus_register_prepare_for_sleep_callback(udev_prepare_for_sleep_callback);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
