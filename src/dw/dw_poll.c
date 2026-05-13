@@ -212,6 +212,7 @@ gpointer dw_watch_display_connections(gpointer data) {
          event_occurred = (events != NULL);
          full_scan = event_occurred;
          if (events) {
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "udev events detected, count=%u", events->len);
             // Potential optimization: inspect events to decide if a full_scan is needed
             g_ptr_array_free(events, true);
          }

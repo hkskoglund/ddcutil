@@ -54,11 +54,10 @@ static GMutex udev_monitor_mutex;
 
 /** Internal function to create and start the udev monitor. */
 static void dw_udev_monitor_setup_internal() {
-   g_mutex_lock(&udev_monitor_mutex);
+   g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&udev_monitor_mutex);
    if (!mon) {
       if (!udev) {
          SYSLOG2(DDCA_SYSLOG_ERROR, "udev: Context is NULL, cannot setup monitor");
-         g_mutex_unlock(&udev_monitor_mutex);
          return;
       }
       mon = udev_monitor_new_from_netlink(udev, "udev");
@@ -73,19 +72,17 @@ static void dw_udev_monitor_setup_internal() {
          SYSLOG2(DDCA_SYSLOG_ERROR, "udev: Failed to create udev monitor");
       }
    }
-   g_mutex_unlock(&udev_monitor_mutex);
 }
 
 /** Internal function to stop and destroy the udev monitor. */
 static void dw_udev_monitor_teardown_internal() {
-   g_mutex_lock(&udev_monitor_mutex);
+   g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&udev_monitor_mutex);
    if (mon) {
       udev_monitor_unref(mon);
       mon = NULL;
       monitor_fd = -1;
       SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Monitor stopped");
    }
-   g_mutex_unlock(&udev_monitor_mutex);
 }
 
 /** Callback function to update the is_system_preparing_for_sleep flag.
@@ -137,7 +134,7 @@ void dw_udev_teardown() {
 }
 
 
-static void log_excluded_udev_event_details(Udev_Event_Detail * detail, bool debug, const char* reason_msg) {
+static void log_excluded_udev_event_details(Udev_Event_Detail * detail, bool debug, const char * reason_msg) {
     if (debug || report_udev_events) {
         DBGTRC(debug, TRACE_GROUP, "Excluded udev event details (%s):", reason_msg);
         dbgrpt_udev_event_basic_detail(detail, 1);
@@ -154,7 +151,7 @@ static void log_excluded_udev_event_details(Udev_Event_Detail * detail, bool deb
  *  @retval true    The event should be excluded (ignored)
  *  @retval false   The event should be processed
  */
-bool exclude_event(Udev_Event_Detail * detail, bool debug) {
+static bool exclude_event(Udev_Event_Detail * detail, bool debug) {
    const char* exclusion_reason = NULL;
 
    // Ignore udev events if the system is preparing for sleep.
@@ -180,43 +177,32 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "watch_loop_millisec=%d", watch_loop_millisec);
    int poll_timeout_millisec = watch_loop_millisec;
-   if (IS_DBGTRC(debug, DDCA_TRC_NONE)) {
-      poll_timeout_millisec = 5000;
-      DBGTRC(true, DDCA_TRC_NONE, "resetting poll_timeout_millisec to %d for testing", poll_timeout_millisec);
-   }
 
    GPtrArray * events = NULL;
    while(!events && !terminate_watch_thread) {
-      g_mutex_lock(&udev_monitor_mutex);
-      if (!mon) {
-         bool preparing = is_system_preparing_for_sleep;
-         g_mutex_unlock(&udev_monitor_mutex);
-         if (!preparing) {
-            uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
-            if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
-               SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Stabilization delay passed. Re-establishing monitor.");
-               dw_udev_monitor_setup_internal();
-            }
-         }
-
-         g_mutex_lock(&udev_monitor_mutex);
-         if (!mon) {
-            g_mutex_unlock(&udev_monitor_mutex);
-            SLEEP_MILLIS_SIMPLE(watch_loop_millisec);
-            goto bye;
+      if (!is_system_preparing_for_sleep) {
+         uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
+         if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
+            dw_udev_monitor_setup_internal();
          }
       }
 
-      struct pollfd fds;
-      fds.fd = monitor_fd;
-      fds.events = POLLIN;
-      g_mutex_unlock(&udev_monitor_mutex);
+      struct pollfd monitor_poll_fd = { .fd = -1, .events = POLLIN };
+      {
+         g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&udev_monitor_mutex);
+         if (mon) monitor_poll_fd.fd = monitor_fd;
+      }
+
+      if (monitor_poll_fd.fd == -1) {
+         SLEEP_MILLIS_SIMPLE(watch_loop_millisec);
+         break;
+      }
 
       struct timespec timeout_ts = {
          .tv_sec = poll_timeout_millisec / 1000,
          .tv_nsec = (poll_timeout_millisec % 1000) * 1000000L
       };
-      int rc = ppoll(&fds, 1, &timeout_ts, NULL);
+      int rc = ppoll(&monitor_poll_fd, 1, &timeout_ts, NULL);
 
       if (rc == 0) {
          // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "poll() timed out");
@@ -224,24 +210,27 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
       }
       else if (rc < 0) {
          if (errno != EINTR) {
-            if (errno == EBADF) {
+            if (errno == EBADF) { // LCOV_EXCL_START
                // Socket was likely closed by teardown during sleep preparation.
                break;
             }
             DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "ppoll() failed, errno=%d", errno);
             SYSLOG2(DDCA_SYSLOG_ERROR,  "ppoll() failed, errno=%d", errno);
-            break;
+            break; // LCOV_EXCL_STOP
          }
          // If EINTR, loop continues and checks terminate_watch_thread
       }
       else {
-         if (fds.revents&POLLIN) {
+         if (monitor_poll_fd.revents&POLLIN) {
             struct udev_device *dev;
             int received_ct = 0;
+            // Drain the udev event queue. ppoll() indicates data is available, 
+            // but there may be multiple events buffered in the socket.
             while (true) {
-               g_mutex_lock(&udev_monitor_mutex);
-               dev = udev_monitor_receive_device(mon);
-               g_mutex_unlock(&udev_monitor_mutex);
+               {
+                  g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&udev_monitor_mutex);
+                  dev = mon ? udev_monitor_receive_device(mon) : NULL;
+               }
                if (!dev)
                   break;
                received_ct++;
@@ -278,8 +267,7 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
                   }
                   GPtrArray* collector = udev_event_detail_to_collector(detail, NULL);  // allocates collector
                   if (connector_msg) {
-                     g_ptr_array_add(collector, strdup(connector_msg));
-                     free(connector_msg);
+                     g_ptr_array_add(collector, connector_msg);
                   }
                   g_ptr_array_to_syslog(LOG_DEBUG, collector, /*ornament*/ true, /*tag*/ NULL);
                   g_ptr_array_free(collector, true);
@@ -289,22 +277,23 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
                udev_device_unref(dev);
             }
             if (received_ct == 0) {
-               DBGTRC(true, DDCA_TRC_NONE, "udev_monitor_receive_device() returned NULL despite POLLIN");
-               SYSLOG2(DDCA_SYSLOG_ERROR,  "udev_monitor_receive_device() returned NULL despite POLLIN");
+               // This indicates a spurious wake-up or a race condition where the monitor was closed.
+               DBGTRC(true, DDCA_TRC_NONE, "Spurious udev wake-up: POLLIN signaled but no device received (errno=%d)", errno);
+               SYSLOG2(DDCA_SYSLOG_ERROR,  "Spurious udev wake-up: POLLIN signaled but no device received (errno=%d)", errno);
             }
          }
          else {
-            if (fds.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+            if (monitor_poll_fd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
                if (is_system_preparing_for_sleep) {
-                  DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Udev monitor FD error (0x%04x) during sleep preparation. Ignoring.", fds.revents);
+                  DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Udev monitor FD error (0x%04x) during sleep preparation. Ignoring.", monitor_poll_fd.revents);
                   goto bye;
                }
-               DBGTRC(true, DDCA_TRC_NONE, "Udev monitor FD error: 0x%04x. Terminating watch.", fds.revents);
-               SYSLOG2(DDCA_SYSLOG_ERROR, "Udev monitor FD error: 0x%04x. Terminating watch.", fds.revents);
+               DBGTRC(true, DDCA_TRC_NONE, "Udev monitor FD error: 0x%04x. Terminating watch.", monitor_poll_fd.revents);
+               SYSLOG2(DDCA_SYSLOG_ERROR, "Udev monitor FD error: 0x%04x. Terminating watch.", monitor_poll_fd.revents);
                terminate_watch_thread = true;
                break;
             }
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Not for us. fds.revents=0x%04x", fds.revents);
+            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Not for us. fds.revents=0x%04x", monitor_poll_fd.revents);
          }
       }
    }
