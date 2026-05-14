@@ -224,30 +224,30 @@ gpointer dw_watch_display_connections(gpointer data) {
          if (events) {
             SYSLOG2(DDCA_SYSLOG_NOTICE, "udev events detected, count=%u", events->len);
             if (events->len > 0) {
-               Udev_Event_Detail * first_event = g_ptr_array_index(events, 0);
+               Udev_Event_Result * first_event_result = g_ptr_array_index(events, 0);
                // Collect all fields into a printable array and send to syslog
-               GPtrArray* collector = udev_event_detail_to_collector(first_event, NULL);
+               GPtrArray* collector = udev_event_detail_to_collector(first_event_result->detail, NULL);
 
                // Search subdirectories of syspath for a matching connector_id
-               if (first_event->syspath && first_event->sysname && first_event->prop_connector) {
-                  char *cache_key = create_connector_cache_key(first_event->syspath, first_event->sysname, first_event->prop_connector);
+               if (first_event_result->detail->syspath && first_event_result->detail->sysname && first_event_result->detail->prop_connector) {
+                  char *cache_key = create_connector_cache_key(first_event_result->detail->syspath, first_event_result->detail->sysname, first_event_result->detail->prop_connector);
                   const char *cached_subdir = g_hash_table_lookup(s_connector_path_cache, cache_key);
 
                   if (cached_subdir) {
                      g_ptr_array_add(collector, g_strdup_printf("   found_connector_path (cached): %s", cached_subdir));
                      g_free(cache_key);
                   } else {
-                     GDir *dir = g_dir_open(first_event->syspath, 0, NULL);
+                     GDir *dir = g_dir_open(first_event_result->detail->syspath, 0, NULL);
                      bool found = false;
                      if (dir) {
                         const char *name;
                         while ((name = g_dir_read_name(dir)) != NULL) {
-                           if (str_starts_with(name, first_event->sysname)) {
-                              char *full_subdir = g_build_filename(first_event->syspath, name, NULL);
+                           if (str_starts_with(name, first_event_result->detail->sysname)) {
+                              char *full_subdir = g_build_filename(first_event_result->detail->syspath, name, NULL);
                               char *cid = read_sysfs_attr(full_subdir, "connector_id", false);
                               if (cid) {
-                                 char *trimmed_cid = g_strstrip(cid);
-                                 if (streq(trimmed_cid, first_event->prop_connector)) {
+                                 char *trimmed_cid = g_strstrip(cid); // This might modify `cid` in place.
+                                 if (streq(trimmed_cid, first_event_result->detail->prop_connector)) {
                                     g_ptr_array_add(collector, g_strdup_printf("   found_connector_path: %s", full_subdir));
                                     g_hash_table_insert(s_connector_path_cache, cache_key, g_strdup(full_subdir));
                                     free(cid);
@@ -274,6 +274,9 @@ gpointer dw_watch_display_connections(gpointer data) {
             // Potential optimization: inspect events to decide if a full_scan is needed
             
             g_ptr_array_free(events, true);
+
+            // Debounce delay to let sysfs/drivers settle after the burst of events
+            SLEEP_MILLIS_SIMPLE(100);
          }
          if (!event_occurred && !dw_has_any_transitional_bus_machines())
             continue;
@@ -290,12 +293,15 @@ gpointer dw_watch_display_connections(gpointer data) {
                terminate_watch_thread = true;
                continue;
             }
+            SLEEP_MILLIS_SIMPLE(100);
          }
 
          else {
             bool event_found = dw_detect_xevent_screen_change(wdd->evdata,  wdd->watch_loop_millisec);
-            if (event_found)
+            if (event_found) {
                DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Screen change event occurred");
+               SLEEP_MILLIS_SIMPLE(100);
+            }
             else
                continue;
          }
