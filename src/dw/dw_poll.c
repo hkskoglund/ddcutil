@@ -87,6 +87,32 @@ static char *create_connector_cache_key(const char *syspath, const char *sysname
     return g_strdup_printf("%s|%s|%s", syspath, sysname, prop_connector);
 }
 
+/** Reads the 'status' attribute from a given DRM connector sysfs path.
+ *
+ *  @param connector_path The full path to the DRM connector directory.
+ *  @return A newly allocated string containing the status, or NULL if not found.
+ *          The caller is responsible for freeing the returned string.
+ */
+static char *read_sysfs_status(const char *connector_path) {
+   char *full_path = g_build_filename(connector_path, "status", NULL);
+   char *status = file_get_first_line(full_path, false);
+   g_free(full_path);
+   return status;
+}
+
+/** Reads the 'dpms' attribute from a given DRM connector sysfs path.
+ *
+ *  @param connector_path The full path to the DRM connector directory.
+ *  @return A newly allocated string containing the DPMS state, or NULL if not found.
+ *          The caller is responsible for freeing the returned string.
+ */
+static char *read_sysfs_dpms(const char *connector_path) {
+   char *full_path = g_build_filename(connector_path, "dpms", NULL);
+   char *dpms = file_get_first_line(full_path, false);
+   g_free(full_path);
+   return dpms;
+}
+
 /** Updates the bus state machine in response to a screen change event.
  * 
  *  @param  full_scan  If true, forces a complete rescan of all possible I2C buses.
@@ -213,6 +239,7 @@ gpointer dw_watch_display_connections(gpointer data) {
 
       bool event_occurred = true;
       bool full_scan = true;
+      char *connector_path = NULL;
       if (wdd->watch_mode == Watch_Mode_Udev) {
          GPtrArray * events = dw_udev_watch(wdd->watch_loop_millisec);
          if (terminate_watch_thread) {
@@ -231,10 +258,10 @@ gpointer dw_watch_display_connections(gpointer data) {
                // Search subdirectories of syspath for a matching connector_id
                if (first_event_result->detail->syspath && first_event_result->detail->sysname && first_event_result->detail->prop_connector) {
                   char *cache_key = create_connector_cache_key(first_event_result->detail->syspath, first_event_result->detail->sysname, first_event_result->detail->prop_connector);
-                  const char *cached_subdir = g_hash_table_lookup(s_connector_path_cache, cache_key);
+                  connector_path = g_hash_table_lookup(s_connector_path_cache, cache_key);
 
-                  if (cached_subdir) {
-                     g_ptr_array_add(collector, g_strdup_printf("   found_connector_path (cached): %s", cached_subdir));
+                  if (connector_path) {
+                     g_ptr_array_add(collector, g_strdup_printf("   found_connector_path (cached): %s", connector_path));
                      g_free(cache_key);
                   } else {
                      GDir *dir = g_dir_open(first_event_result->detail->syspath, 0, NULL);
@@ -250,6 +277,7 @@ gpointer dw_watch_display_connections(gpointer data) {
                                  if (streq(trimmed_cid, first_event_result->detail->prop_connector)) {
                                     g_ptr_array_add(collector, g_strdup_printf("   found_connector_path: %s", full_subdir));
                                     g_hash_table_insert(s_connector_path_cache, cache_key, g_strdup(full_subdir));
+                                    connector_path = g_hash_table_lookup(s_connector_path_cache, cache_key);
                                     free(cid);
                                     g_free(full_subdir);
                                     found = true;
@@ -266,6 +294,8 @@ gpointer dw_watch_display_connections(gpointer data) {
                         g_free(cache_key);
                      }
                   }
+
+                 
                }
 
                g_ptr_array_to_syslog(LOG_NOTICE, collector, /*ornament*/ true, "First Udev Event");
@@ -277,6 +307,16 @@ gpointer dw_watch_display_connections(gpointer data) {
 
             // Debounce delay to let sysfs/drivers settle after the burst of events
             SLEEP_MILLIS_SIMPLE(100);
+
+             if (connector_path) {
+                     char *status = read_sysfs_status(connector_path);
+                     char *dpms = read_sysfs_dpms(connector_path);
+                     SYSLOG2(DDCA_SYSLOG_NOTICE, "   sysfs status: %s", status ? status : "unknown");
+                     SYSLOG2(DDCA_SYSLOG_NOTICE, "   sysfs dpms:   %s", dpms ? dpms : "unknown");
+                     g_free(status);
+                     g_free(dpms);
+            }
+            
          }
          if (!event_occurred && !dw_has_any_transitional_bus_machines())
             continue;
