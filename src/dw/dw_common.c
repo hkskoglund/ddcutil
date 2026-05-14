@@ -439,6 +439,13 @@ static void apply_transition(int busno,
 
    ctx->consistent_samples += transition->delta_samples;
 
+   if (snapshot->businfo && snapshot->businfo->drm_connector_name) {
+      g_free(ctx->sysfs_status);
+      ctx->sysfs_status = I2C_GET_DRM_STATUS(snapshot->businfo);
+      g_free(ctx->sysfs_dpms);
+      ctx->sysfs_dpms = I2C_GET_DRM_DPMS(snapshot->businfo);
+   }
+
    if (ctx->state == BUS_ST_ATTACHING || ctx->state == BUS_ST_DETACHING) {
        DBGTRC(debug, TRACE_GROUP, "Bus %d: current samples %d, stabilization threshold %d",
                   busno, ctx->consistent_samples, policy->stabilization_threshold);
@@ -449,7 +456,12 @@ static void apply_transition(int busno,
    if (transition->emit_connected && snapshot->businfo) {
       dref = dw_add_display_by_businfo(snapshot->businfo);
       if (dref) {
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d CONNECTED (drm_connector: %s, model_name: %s)", busno, dref->drm_connector ? dref->drm_connector : "N/A", dref->pedid ? dref->pedid->model_name : "N/A");
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d CONNECTED (drm_connector: %s, model_name: %s, status: %s, dpms: %s)",
+                 busno,
+                 dref->drm_connector ? dref->drm_connector : "N/A",
+                 dref->pedid ? dref->pedid->model_name : "N/A",
+                 ctx->sysfs_status ? ctx->sysfs_status : "N/A",
+                 ctx->sysfs_dpms ? ctx->sysfs_dpms : "N/A");
 
          
          bool ddc_working = (dref->flags & DREF_DDC_COMMUNICATION_WORKING);
@@ -480,7 +492,9 @@ static void apply_transition(int busno,
    if (transition->emit_disconnected) {
       I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(busno);
       if (businfo) {
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d DISCONNECTED", busno);
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d DISCONNECTED (status: %s, dpms: %s)",
+                 busno, ctx->sysfs_status ? ctx->sysfs_status : "unknown",
+                 ctx->sysfs_dpms ? ctx->sysfs_dpms : "unknown");
          Display_Ref *removed_dref = dw_remove_display_by_businfo(businfo);
          if (removed_dref) {
             dw_emit_or_queue_display_status_event(
@@ -713,6 +727,10 @@ bool dw_has_any_transitional_bus_machines()
 void dw_clear_bus_state_machine()
 {
    for (int i = 0; i < 256; i++) {
+      g_free(bus_status_machines[i].sysfs_status);
+      g_free(bus_status_machines[i].sysfs_dpms);
+      bus_status_machines[i].sysfs_status = NULL;
+      bus_status_machines[i].sysfs_dpms = NULL;
       bus_status_machines[i].state = BUS_ST_EMPTY;
       bus_status_machines[i].consistent_samples = 0;
    }

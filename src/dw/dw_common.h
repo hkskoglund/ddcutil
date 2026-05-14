@@ -103,6 +103,8 @@ typedef struct {
    int              consistent_samples;
    int              stabilization_threshold;
    bool             unstable_bus;
+   char *           sysfs_status;
+   char *           sysfs_dpms;
 } Bus_Machine_Context;
 
 extern Bus_Machine_Context bus_status_machines[256];
