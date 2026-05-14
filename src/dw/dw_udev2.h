@@ -11,16 +11,21 @@
 /** \cond */
 #include <glib-2.0/glib.h>
 #include <stdbool.h>
-
 #include "public/ddcutil_types.h"
+#include "util/udev_util.h"
 /** \endcond */
 
 extern bool report_udev_events;
 
+typedef struct {
+   Udev_Event_Detail * detail;
+   int                 busno; // -1 if not applicable or not found
+} Udev_Event_Result;
+
 void dw_udev_setup();
 void dw_udev_teardown();
 
-GPtrArray * dw_udev_watch(int watch_loop_millisec);
+GPtrArray * dw_udev_watch(int watch_loop_millisec); // Returns array of Udev_Event_Result *
 
 void init_dw_udev2();
 #endif /* DW_UDEV2_H_ */

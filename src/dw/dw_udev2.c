@@ -133,6 +133,12 @@ void dw_udev_teardown() {
    DBGTRC_EXECUTED(debug, TRACE_GROUP, "");
 }
 
+static void free_udev_event_result(Udev_Event_Result * res) {
+   if (res) {
+      free_udev_event_detail(res->detail);
+      free(res);
+   }
+}
 
 static void log_excluded_udev_event_details(Udev_Event_Detail * detail, bool debug, const char * reason_msg) {
     if (debug || report_udev_events) {
@@ -236,16 +242,18 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
                received_ct++;
 
                Udev_Event_Detail * detail = collect_udev_event_detail(dev);
+              int busno = -1;
                if (!exclude_event(detail, debug)) {
                   DBGTRC(debug, DDCA_TRC_NONE, "Udev event detected");
                   SYSLOG2(DDCA_SYSLOG_NOTICE, "Udev event detected");
-                  if (!events) {
-                     events = g_ptr_array_new_with_free_func((GDestroyNotify)free_udev_event_detail);
-                  }
-                  g_ptr_array_add(events, detail);
+
+                 Udev_Event_Result * res = calloc(1, sizeof(Udev_Event_Result));
+                 res->detail = detail;
+
                   if (debug || report_udev_events) {
                      dbgrpt_udev_event_basic_detail(detail,1);
                   }
+
                   char * connector_msg = NULL;
                   if (detail->prop_connector) {
                      I2C_Bus_Info * businfo = NULL;
@@ -253,6 +261,7 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
                      bool valid_int = str_to_int(detail->prop_connector, &ival, 10);
                      if (valid_int) {
                         businfo = i2c_find_businfo_by_drm_connector_id(ival);
+                       if (businfo) busno = businfo->busno;
                         if (businfo) {
                            connector_msg = g_strdup_printf(
                                "prop_connector = %d -> /dev/i2c-%d",
@@ -265,6 +274,13 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
                               detail->prop_connector);
                      }
                   }
+
+                 res->busno = busno;
+                 if (!events) {
+                    events = g_ptr_array_new_with_free_func((GDestroyNotify)free_udev_event_result);
+                 }
+                 g_ptr_array_add(events, res);
+
                   GPtrArray* collector = udev_event_detail_to_collector(detail, NULL);  // allocates collector
                   if (connector_msg) {
                      g_ptr_array_add(collector, connector_msg);
