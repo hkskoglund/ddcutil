@@ -251,15 +251,14 @@ static bool is_unstable_i2c_bus(int busno, const char *bus_name)
  *  @param  snapshot  Output structure to fill with hardware details.
  *  @return true if the snapshot was successful.
  */
-static bool snapshot_hardware(int busno, Bus_Snapshot *snapshot)
+static bool snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_State current_state)
 {
    bool hardware_exists = i2c_device_exists(busno);
    bool hardware_responsive = false;
 
    if (hardware_exists) {
-      // Efficiency optimization: use sysfs 'status' if we have cached connector info.
-      // This avoids triggering expensive DDC/I2C probes if the kernel already knows
-      // the monitor is disconnected.
+      // Efficiency optimization: use sysfs 'status' if we have cached connector info
+      // to avoid expensive I2C transactions that wake up the GPU.
       I2C_Bus_Info *cached_businfo = i2c_find_bus_info_by_busno(busno);
       bool skip_ddc_probe = false;
 
@@ -270,6 +269,11 @@ static bool snapshot_hardware(int busno, Bus_Snapshot *snapshot)
             char *status = I2C_GET_DRM_STATUS(cached_businfo);
             if (status) {
                if (streq(status, "disconnected")) {
+                  skip_ddc_probe = true;
+               }
+               // If we are already READY and sysfs says connected, trust it to save power
+               else if (streq(status, "connected") && current_state == BUS_ST_READY) {
+                  hardware_responsive = true;
                   skip_ddc_probe = true;
                }
                free(status);
@@ -540,7 +544,7 @@ void dw_update_bus_state_machine(bool full_scan)
       }
 
       Bus_Snapshot snapshot;
-      snapshot_hardware(i, &snapshot);
+      snapshot_hardware(i, &snapshot, ctx->state);
 
       // Determine instability status once if not already known.
       // This avoids redundant sysfs reads in the polling loop.
