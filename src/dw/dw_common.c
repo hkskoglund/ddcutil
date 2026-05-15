@@ -538,6 +538,15 @@ void dw_update_bus_state_machine(bool full_scan)
       if (ctx->state == BUS_ST_EMPTY) {
          if (!full_scan || !bs256_contains(possible_buses, i))
             continue;
+
+         // If we're not watching laptops, and this is a known laptop bus, skip it.
+         // This avoids redundant hardware snapshots (e.g. EDID reads) and logging
+         // for buses that we intend to ignore anyway.
+         if (!watch_laptops) {
+            I2C_Bus_Info *cached_businfo = i2c_find_bus_info_by_busno(i);
+            if (cached_businfo && (cached_businfo->flags & I2C_BUS_LAPTOP))
+               continue;
+         }
       }
 
       Bus_Snapshot snapshot;
