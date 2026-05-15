@@ -140,6 +140,9 @@ uint32_t dw_split_sleep(int watch_loop_millisec) {
    assert(watch_loop_millisec > 0);
    uint64_t max_sleep_microsec = watch_loop_millisec * (uint64_t)1000;
    uint64_t sleep_step_microsec = 200000; // 200 ms
+   bool debug = false;
+   DBGTRC_STARTING(debug, TRACE_GROUP, "watch_loop_millisec=%d", watch_loop_millisec);
+
    uint64_t slept_microsec = 0;
    while (slept_microsec < max_sleep_microsec && !terminate_watch_thread) {
       uint64_t remaining = max_sleep_microsec - slept_microsec;
@@ -147,6 +150,7 @@ uint32_t dw_split_sleep(int watch_loop_millisec) {
       usleep(current_step);
       slept_microsec += current_step;
    }
+   DBGTRC_DONE(debug, TRACE_GROUP, "slept_millisec=%u", (uint32_t)(slept_microsec / 1000));
    return slept_microsec / 1000;
 }
 
@@ -512,6 +516,8 @@ static void apply_transition(int busno,
  */
 void dw_update_bus_state_machine(bool full_scan)
 {
+   bool debug = false;
+   DBGTRC_STARTING(debug, TRACE_GROUP, "full_scan=%s", sbool(full_scan));
    Bit_Set_256 possible_buses = EMPTY_BIT_SET_256;
    uint64_t now = cur_monotonic_nanosec();
 
@@ -569,6 +575,7 @@ void dw_update_bus_state_machine(bool full_scan)
 
       apply_transition(i, ctx, &transition, &snapshot, &policy);
    }
+   DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
 /* ============================================================

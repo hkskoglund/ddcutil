@@ -324,6 +324,7 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
    }
 
 bye:
+   DBGTRC_DONE(debug, TRACE_GROUP, "Returning %p", (void*)events);
    return events;
 }
 

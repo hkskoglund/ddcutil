@@ -677,6 +677,8 @@ dsa2_too_few_errors(int highest_tryct, int total_tryct, int interval) {
  */
 int dsa2_next_retry_step(int prev_step, int remaining_tries)
 {
+    bool debug = false;
+    DBGTRC_STARTING(debug, TRACE_GROUP, "prev_step=%d, remaining_tries=%d", prev_step, remaining_tries);
     // If no tries left or already at the limit, stay where we are
     if (remaining_tries <= 0 || prev_step >= step_last) {
         return prev_step;
@@ -700,6 +702,7 @@ int dsa2_next_retry_step(int prev_step, int remaining_tries)
     int next_step = prev_step + adjustment;
 
     // Clamp the result to step_last
+    DBGTRC_DONE(debug, TRACE_GROUP, "Returning: %d", (next_step > step_last) ? step_last : next_step);
     return (next_step > step_last) ? step_last : next_step;
 }
 
@@ -1505,4 +1508,3 @@ void terminate_dsa2() { // release all resources
    }
    free(results_tables);
 }
-

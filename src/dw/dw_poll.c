@@ -120,7 +120,7 @@ static char *read_sysfs_dpms(const char *connector_path) {
 void process_screen_change_event(bool full_scan)
 {
    bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "");
+   DBGTRC_STARTING(debug, TRACE_GROUP, "full_scan=%s", sbool(full_scan));
    dw_update_bus_state_machine(full_scan);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }

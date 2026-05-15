@@ -590,6 +590,8 @@ I2C_Bus_Info * i2c_find_bus_info_by_busno(int busno) {
  */
 I2C_Bus_Info * i2c_find_businfo_by_drm_connector_id(int drm_connector_id) {
    bool debug = false;
+   DBGTRC_STARTING(debug, TRACE_GROUP, "drm_connector_id=%d", drm_connector_id);
+
    DBGMSF(debug, "Starting. drm_connector_id=%d", drm_connector_id);
 
    I2C_Bus_Info * result = NULL;
@@ -603,6 +605,7 @@ I2C_Bus_Info * i2c_find_businfo_by_drm_connector_id(int drm_connector_id) {
       }
    }
 
+   DBGTRC_DONE(debug, TRACE_GROUP, "Returning: %p", result);
    DBGMSF(debug, "Done.     Returning: %p", result);
    return result;
 }
