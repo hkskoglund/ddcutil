@@ -465,8 +465,8 @@ ddc_initial_checks_by_dh(Display_Handle * dh, bool newly_added) {
       //    i2c_check_businfo_connector(businfo);
       // }
 
-      int depth = IS_DBGTRC(debug, DDCA_TRC_NONE) ? 1 : -1;
-      if (businfo->drm_connector_name) {
+      if (businfo && businfo->drm_connector_name) {
+         int depth = IS_DBGTRC(debug, DDCA_TRC_NONE) ? 1 : -1;
          possibly_write_detect_to_status_by_connector_name(businfo->drm_connector_name);
          if (depth > 0)
             rpt_label(0, "Current sysfs attributes:");

@@ -87,10 +87,10 @@ get_firmware_version_string_t(Display_Handle * dh) {
                                &valrec);
    psc = (ddc_excp) ? ddc_excp->status_code : 0;
    if (psc != 0) {
-      strcpy(version, "Unspecified");
+      g_strlcpy(version, "Unspecified", 40);
       if (psc != DDCRC_REPORTED_UNSUPPORTED && psc != DDCRC_DETERMINED_UNSUPPORTED) {
          DBGMSF(debug, "get_vcp_value(0xc9) returned %s", psc_desc(psc));
-         strcpy(version, "DDC communication failed");
+         g_strlcpy(version, "DDC communication failed", 40);
          if (debug || IS_TRACING() || is_report_ddc_errors_enabled())
             errinfo_report(ddc_excp, 1);
       }
@@ -771,5 +771,3 @@ void init_ddc_display_ref_reports() {
    RTTI_ADD_FUNC(record_i2c_edid_use);
    RTTI_ADD_FUNC(report_ambiguous_connector_for_edid);
 }
-
-
