@@ -520,11 +520,9 @@ static void apply_transition(int busno,
 void dw_update_bus_state_machine(bool full_scan)
 {
    Bit_Set_256 possible_buses = EMPTY_BIT_SET_256;
-   // Always fetch potential candidates to ensure no bus is skipped 
-   // if it transitions from ignorable to candidate.
-   possible_buses = get_possible_ddc_ci_bus_numbers_using_sysfs_i2c_info();
 
    if (full_scan) {
+      possible_buses = get_possible_ddc_ci_bus_numbers_using_sysfs_i2c_info();
       last_bus_scan_nanos = cur_monotonic_nanosec();
    }
 
@@ -701,6 +699,8 @@ void init_dw_common() {
 
    g_mutex_init(&master_dw_mutex);
    g_mutex_init(&active_callback_threads_mutex);
+
+   dw_clear_bus_state_machine();
 
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
