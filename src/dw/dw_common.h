@@ -100,8 +100,7 @@ const char * bus_status_state_name(Bus_Status_State state);
 
 typedef struct {
    Bus_Status_State state;
-   int              consistent_samples;
-   int              stabilization_threshold;
+   uint64_t         state_start_nanos;
    bool             unstable_bus;
    char *           sysfs_status;
    char *           sysfs_dpms;

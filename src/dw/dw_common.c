@@ -92,8 +92,8 @@ _Atomic uint64_t last_bus_scan_nanos = 0;
 GMutex master_dw_mutex;
 bool watch_laptops = false;
 
-#define STABILIZATION_THRESHOLD 6
-#define STABILIZATION_THRESHOLD_FAST 3
+#define STABILIZATION_MS 3000       // for unstable/slow buses
+#define STABILIZATION_MS_FAST 1500  // for typical buses
 
 /* =========================
  * Utilities
@@ -295,7 +295,7 @@ static bool snapshot_hardware(int busno, Bus_Snapshot *snapshot)
 
 typedef struct {
    bool ignore_bus;
-   int stabilization_threshold;
+   int stabilization_ms;
 } Bus_Policy;
 
 /** Evaluates filtering and stabilization policy for a bus.
@@ -314,8 +314,8 @@ static Bus_Policy policy_eval(int busno, const Bus_Snapshot *snapshot, bool unst
       return policy;
    }
 
-   policy.stabilization_threshold =
-      unstable_bus ? STABILIZATION_THRESHOLD : STABILIZATION_THRESHOLD_FAST;
+   policy.stabilization_ms =
+      unstable_bus ? STABILIZATION_MS : STABILIZATION_MS_FAST;
 
    return policy;
 }
@@ -326,7 +326,6 @@ static Bus_Policy policy_eval(int busno, const Bus_Snapshot *snapshot, bool unst
 
 typedef struct {
    Bus_Status_State next_state;
-   int delta_samples;
    bool emit_connected;
    bool emit_disconnected;
 } Bus_Transition;
@@ -334,14 +333,14 @@ typedef struct {
 /** Implements the pure state transition logic for the bus state machine.
  * 
  *  @param  state     Current machine state.
- *  @param  samples   Number of consistent hardware samples captured.
+ *  @param  elapsed_ms Milliseconds elapsed in current state.
  *  @param  snapshot  Current hardware status.
  *  @param  policy    Applied policy (thresholds/ignore rules).
  *  @return A transition object describing the next state and side effects.
  */
 static Bus_Transition step_machine(
       Bus_Status_State state,
-      int samples,
+      uint32_t elapsed_ms,
       const Bus_Snapshot *snapshot,
       const Bus_Policy *policy)
 {
@@ -358,21 +357,17 @@ static Bus_Transition step_machine(
    case BUS_ST_EMPTY:
       if (snapshot->hardware_present) {
          transition.next_state = BUS_ST_ATTACHING;
-         transition.delta_samples = 1;
       }
       break;
 
    case BUS_ST_ATTACHING:
       if (!snapshot->hardware_present) {
          transition.next_state = BUS_ST_EMPTY;
-      } else if (++samples >= policy->stabilization_threshold) {
+      } else if (elapsed_ms >= policy->stabilization_ms) {
          transition.next_state = BUS_ST_READY;
-         transition.delta_samples = 1;
          if (snapshot->businfo && snapshot->businfo->edid) {
             transition.emit_connected = true;
          }
-      } else {
-         transition.delta_samples = 1;
       }
       break;
 
@@ -381,20 +376,14 @@ static Bus_Transition step_machine(
          transition.next_state = BUS_ST_DETACHING;
       else if (!snapshot->dref_exists)
          transition.next_state = BUS_ST_ATTACHING; // Re-stabilize lost DDC
-
-      if (transition.next_state != state)
-         transition.delta_samples = 1;
       break;
 
    case BUS_ST_DETACHING:
       if (snapshot->hardware_present) {
          transition.next_state = BUS_ST_READY;
-      } else if (++samples >= policy->stabilization_threshold) {
+      } else if (elapsed_ms >= policy->stabilization_ms) {
          transition.next_state = BUS_ST_EMPTY;
-         transition.delta_samples = 1;
          transition.emit_disconnected = true;
-      } else {
-         transition.delta_samples = 1;
       }
       break;
    }
@@ -420,6 +409,7 @@ static void apply_transition(int busno,
                              const Bus_Policy *policy)
 {
    bool debug = false;
+   uint64_t now = cur_monotonic_nanosec();
 
    Display_Ref *dref = NULL;
 
@@ -434,10 +424,8 @@ static void apply_transition(int busno,
               bus_status_state_name(ctx->state),
               bus_status_state_name(transition->next_state));
       ctx->state = transition->next_state;
-      ctx->consistent_samples = 0;
+      ctx->state_start_nanos = now;
    }
-
-   ctx->consistent_samples += transition->delta_samples;
 
    if (snapshot->businfo && snapshot->businfo->drm_connector_name) {
       g_free(ctx->sysfs_status);
@@ -447,10 +435,11 @@ static void apply_transition(int busno,
    }
 
    if (ctx->state == BUS_ST_ATTACHING || ctx->state == BUS_ST_DETACHING) {
-       DBGTRC(debug, TRACE_GROUP, "Bus %d: current samples %d, stabilization threshold %d",
-                  busno, ctx->consistent_samples, policy->stabilization_threshold);
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: current samples %d, stabilization threshold %d",
-                  busno, ctx->consistent_samples, policy->stabilization_threshold);
+       uint32_t elapsed_ms = NANOS2MILLIS(now - ctx->state_start_nanos);
+       DBGTRC(debug, TRACE_GROUP, "Bus %d: current elapsed %u ms, stabilization target %d ms",
+                  busno, elapsed_ms, policy->stabilization_ms);
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: current elapsed %u ms, stabilization target %d ms",
+                  busno, elapsed_ms, policy->stabilization_ms);
    }
 
    if (transition->emit_connected && snapshot->businfo) {
@@ -520,6 +509,7 @@ static void apply_transition(int busno,
 void dw_update_bus_state_machine(bool full_scan)
 {
    Bit_Set_256 possible_buses = EMPTY_BIT_SET_256;
+   uint64_t now = cur_monotonic_nanosec();
 
    if (full_scan) {
       possible_buses = get_possible_ddc_ci_bus_numbers_using_sysfs_i2c_info();
@@ -565,9 +555,11 @@ void dw_update_bus_state_machine(bool full_scan)
 
       Bus_Policy policy = policy_eval(i, &snapshot, ctx->unstable_bus);
 
+      uint32_t elapsed_ms = NANOS2MILLIS(now - ctx->state_start_nanos);
+
       Bus_Transition transition =
          step_machine(ctx->state,
-                      ctx->consistent_samples,
+                      elapsed_ms,
                       &snapshot,
                       &policy);
 
@@ -606,6 +598,7 @@ void dw_sync_bus_state_machine_with_current_displays() {
                }
 
                bus_status_machines[busno].state = BUS_ST_READY;
+               bus_status_machines[busno].state_start_nanos = cur_monotonic_nanosec();
                bus_status_machines[busno].unstable_bus = !is_laptop && is_unstable_i2c_bus(busno, NULL);
                DBGTRC(debug, TRACE_GROUP, "Synced Bus %d to READY", busno);
             }
@@ -622,6 +615,7 @@ void dw_sync_bus_state_machine_with_current_displays() {
             int busno = businfo->busno;
             if (busno >= 0 && busno < 256) {
                bus_status_machines[busno].state = BUS_ST_READY;
+               bus_status_machines[busno].state_start_nanos = cur_monotonic_nanosec();
                bus_status_machines[busno].unstable_bus = is_unstable_i2c_bus(busno, NULL);
                DBGTRC(debug, TRACE_GROUP, "Synced laptop bus %d to READY", busno);
             }
@@ -741,6 +735,6 @@ void dw_clear_bus_state_machine()
       bus_status_machines[i].sysfs_status = NULL;
       bus_status_machines[i].sysfs_dpms = NULL;
       bus_status_machines[i].state = BUS_ST_EMPTY;
-      bus_status_machines[i].consistent_samples = 0;
+      bus_status_machines[i].state_start_nanos = 0;
    }
 }

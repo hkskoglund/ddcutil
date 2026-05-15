@@ -221,19 +221,20 @@ gpointer dw_watch_display_connections(gpointer data) {
       dw_udev_setup();
    }
 
-   bool skip_next_sleep = false;
    int slept_millisec = 0;   // will contain length of final sleep
 
    while (!terminate_watch_thread) {
       if (deferred_events && deferred_events->len > 0) {
          dw_emit_deferred_events(deferred_events);
       }
-      else {     // skip polling loop sleep if deferred events were output
-         if (!skip_next_sleep && wdd->watch_mode == Watch_Mode_Poll) {
+      else if (wdd->watch_mode == Watch_Mode_Poll) {
+         // Skip polling loop sleep if transitional state machines need updates.
+         // This ensures faster stabilization than the full poll interval.
+         if (!dw_has_any_transitional_bus_machines()) {
             slept_millisec = dw_split_sleep(wdd->watch_loop_millisec);
          }
       }
-      skip_next_sleep = false;
+
       if (terminate_watch_thread)
          continue;
 
