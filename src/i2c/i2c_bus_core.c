@@ -63,6 +63,7 @@
 #include "base/status_code_mgt.h"
 #include "base/tuned_sleep.h"
 
+#include "dw/dw_poll.h"      // For post_resume_delay_millisec
 #include "sysfs/sysfs_i2c_info.h"
 #include "sysfs/sysfs_dpms.h"
 #include "sysfs/sysfs_base.h"
@@ -866,6 +867,13 @@ i2c_detect_x37(int fd, char * driver) {
    Status_Errno_DDC rc = 0;
    int max_tries = DETECT_X37_MAX_TRIES;  //2;   // ***TEMP*** 3;
    int poll_wait_millisec = DETECT_X37_RETRY_MILLISEC;  // 400;
+
+   uint64_t elapsed_since_resume_ms = NANOS2MILLIS(ldbus_elapsed_since_resume_from_sleep_ns());
+   if (elapsed_since_resume_ms < post_resume_delay_millisec) {
+      max_tries = 10;
+      poll_wait_millisec = 250;
+   }
+
    int loopctr;
    for (loopctr = 0; loopctr < max_tries; loopctr++) {  // retries seem to give no benefit
       // regard either a successful write() or a read() as indication slave address is valid
@@ -932,16 +940,25 @@ Error_Info * i2c_check_open_bus_alive(Display_Handle * dh) {
    Error_Info * err = NULL;
    bool edid_exists = false;
    int tryctr = 0;
-   for (; !edid_exists && tryctr < CHECK_OPEN_BUS_ALIVE_MAX_TRIES; tryctr++) {
+
+   int max_tries = CHECK_OPEN_BUS_ALIVE_MAX_TRIES;
+   int retry_delay_ms = CHECK_OPEN_BUS_ALIVE_RETRY_MILLISEC;
+
+   uint64_t elapsed_since_resume_ms = NANOS2MILLIS(ldbus_elapsed_since_resume_from_sleep_ns());
+   if (elapsed_since_resume_ms < post_resume_delay_millisec) {
+      // System recently resumed from sleep. Hardware (especially DP AUX) may be transiently 
+      // unresponsive. Be more patient to avoid false "disconnected" states.
+      max_tries = 12;
+      retry_delay_ms = 250;
+      DBGTRC(debug, TRACE_GROUP, "Post-resume window (elapsed %"PRIu64" ms). Increasing EDID check patience.", 
+             elapsed_since_resume_ms);
+   }
+
+   for (; !edid_exists && tryctr < max_tries; tryctr++) {
       if (tryctr > 0) {
-         // DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-         //       "!!! (A) Retrying i2c_check_edid_exists, busno=%d, tryctr=%d, dh=%s",
-         //       businfo->busno, tryctr, dh_repr(dh));
-         // SYSLOG2(DDCA_SYSLOG_WARNING,
-         //       "!!! (B) Retrying i2c_check_edid_exists_by_dh, tryctr=%d, dh=%s", tryctr, dh_repr(dh));
-         SLEEP_MILLIS_WITH_SYSLOG2(DDCA_SYSLOG_WARNING, CHECK_OPEN_BUS_ALIVE_RETRY_MILLISEC,
-                          "Retrying i2c_check_edid_exists_by_dh() tryctr=%d, dh=%s",
-                          tryctr, dh_repr(dh));
+         SLEEP_MILLIS_WITH_SYSLOG2(DDCA_SYSLOG_WARNING, retry_delay_ms,
+                          "Retrying i2c_check_edid_exists_by_dh() tryctr=%d/%d, delay=%d ms, dh=%s",
+                          tryctr, max_tries, retry_delay_ms, dh_repr(dh));
       }
 #ifdef SYSFS_PROBLEMATIC   // apparently not by driver vfd on Raspberry pi
       if (businfo->drm_connector_name) {
@@ -958,8 +975,8 @@ Error_Info * i2c_check_open_bus_alive(Display_Handle * dh) {
    }
 
    if (!edid_exists) {
-      SYSLOG2(DDCA_SYSLOG_ERROR, "/dev/i2c-%d, Checking EDID failed after %d tries (B)",
-            businfo->busno, tryctr);
+      SYSLOG2(DDCA_SYSLOG_ERROR, "/dev/i2c-%d, Checking EDID failed after %d tries (B), since resume: %"PRIu64" ms",
+            businfo->busno, tryctr, elapsed_since_resume_ms);
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "/dev/i2c-%d: Checking EDID failed (A)", businfo->busno);
       err = ERRINFO_NEW(DDCRC_DISCONNECTED, "Unable to read EDID for /dev/i2c-%d", businfo->busno);
       businfo->flags &= ~(I2C_BUS_HAS_EDID|I2C_BUS_ADDR_X37);   // ???
