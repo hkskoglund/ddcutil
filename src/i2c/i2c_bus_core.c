@@ -761,10 +761,9 @@ static bool is_laptop_drm_connector(int busno, char * drm_name_fragment) {
 STATIC bool
 is_laptop_drm_connector_name(const char * connector_name) {
    bool debug = false || report_udev_events;
-   bool result = strstr(connector_name, "-eDP-") != NULL ||
-                 strstr(connector_name, "eDP-")  != NULL ||
-                 strstr(connector_name, "-LVDS-") != NULL ||
-                 strstr(connector_name, "LVDS-") != NULL;
+   // Simply checking for the core substrings is sufficient for DRM connector names
+   bool result = connector_name && (strstr(connector_name, "eDP") || strstr(connector_name, "LVDS"));
+
    DBGF(debug, "connector_name=|%s|, returning %s", connector_name, sbool(result));
    return result;
 }

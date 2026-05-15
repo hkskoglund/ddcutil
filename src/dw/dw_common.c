@@ -127,7 +127,7 @@ uint32_t dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode) {
    case Watch_Mode_Poll:   return poll_watch_loop_millisec;
    default:
       PROGRAM_LOGIC_ERROR("Unexpected or unresolved watch_mode: %d", watch_mode);
-      return 0;
+      return DEFAULT_POLL_WATCH_LOOP_MILLISEC;
    }
 }
 
@@ -232,7 +232,7 @@ typedef struct {
 static bool is_unstable_i2c_bus(int busno, const char *bus_name)
 {
    // Heuristic check based on the I2C adapter name
-   if (bus_name && (ascii_strcasestr(bus_name, "aux") != NULL ||
+   if (bus_name && (ascii_strcasestr(bus_name, "aux") != NULL || 
                     strstr(bus_name, "DPMST") != NULL)) {
       return true;
    }

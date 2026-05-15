@@ -77,10 +77,16 @@ gpointer dw_execute_callback_func(gpointer data) {
    if (traced_function_stack_enabled)
       push_traced_function(__func__);
 
-   while (!terminate_watch_thread) {
-      Callback_Queue_Entry * cqe = g_async_queue_timeout_pop(callback_queue, 200000); // 200ms
-      if (!cqe)
-         continue;
+   while (true) {
+      // Use blocking pop to avoid periodic 200ms wakeups while idle.
+      // Ensure termination pushes a NULL or sentinel to this queue.
+      Callback_Queue_Entry * cqe = g_async_queue_pop(callback_queue);
+      
+      // Exit loop if sentinel received or global termination signaled
+      if (!cqe || terminate_watch_thread) {
+         dw_free_callback_queue_entry(cqe);
+         break;
+      }
 
       assert(memcmp(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4) == 0);
 
@@ -325,5 +331,22 @@ void init_dw_status_events() {
                                "callback_worker",
                                dw_execute_callback_func,
                                NULL);
-   g_thread_unref(callback_worker_thread);
+}
+
+void deinit_dw_status_events() {
+   terminate_watch_thread = true;
+   if (callback_queue) {
+      // Push NULL to unblock the worker thread from g_async_queue_pop
+      g_async_queue_push(callback_queue, NULL);
+   }
+
+   if (callback_worker_thread) {
+      g_thread_join(callback_worker_thread);
+      callback_worker_thread = NULL;
+   }
+
+   if (callback_queue) {
+      g_async_queue_unref(callback_queue);
+      callback_queue = NULL;
+   }
 }
