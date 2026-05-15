@@ -51,6 +51,7 @@ static struct udev* udev = NULL;
 static struct udev_monitor *mon = NULL;
 static int monitor_fd = -1;
 static GMutex udev_monitor_mutex;
+static _Atomic bool resume_scan_needed = false;
 
 /** Internal function to create and start the udev monitor. */
 static void dw_udev_monitor_setup_internal() {
@@ -94,11 +95,13 @@ static void udev_prepare_for_sleep_callback(bool preparing) {
         // Stop the udev monitor. This ensures that no events generated 
         // during the hardware power-down phase are buffered.
         dw_udev_monitor_teardown_internal();
+        resume_scan_needed = false;
     } else {
         is_system_preparing_for_sleep = false;
         // PC is resuming. Delay re-establishing the udev monitor to avoid
         // processing false events during hardware stabilization.
         // Handled in dw_udev_watch().
+        resume_scan_needed = true;
     }
     SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: System is %s for sleep. is_system_preparing_for_sleep = %s",
             preparing ? "preparing" : "resuming", sbool(is_system_preparing_for_sleep));
@@ -190,6 +193,12 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
          uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
          if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
             dw_udev_monitor_setup_internal();
+            if (resume_scan_needed) {
+               resume_scan_needed = false;
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Delay over after resume. Triggering full hardware scan.");
+               events = g_ptr_array_new_with_free_func((GDestroyNotify)free_udev_event_result);
+               break;
+            }
          }
       }
 

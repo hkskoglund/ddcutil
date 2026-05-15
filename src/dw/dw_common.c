@@ -423,7 +423,7 @@ static void apply_transition(int busno,
             busno,
             bus_status_state_name(ctx->state),
             bus_status_state_name(transition->next_state));
-      SYSLOG2(DDCA_SYSLOG_INFO, "Bus %d: %s -> %s",
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: state machine transition %s -> %s",
               busno,
               bus_status_state_name(ctx->state),
               bus_status_state_name(transition->next_state));
