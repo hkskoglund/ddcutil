@@ -339,13 +339,6 @@ static Bus_Policy policy_eval(int busno, const Bus_Snapshot *snapshot, bool unst
    policy.stabilization_ms =
       unstable_bus ? STABILIZATION_MS : STABILIZATION_MS_FAST;
 
-   // If DRM explicitly says the monitor is disconnected, or if it says it should
-   // be active but hardware is unresponsive (e.g. input switching), reduce 
-   // stabilization time to disconnect much faster.
-   if (snapshot->drm_status && (streq(snapshot->drm_status, "disconnected") ||
-       (streq(snapshot->drm_status, "connected") && snapshot->drm_dpms && streq(snapshot->drm_dpms, "On")))) {
-      policy.stabilization_ms = 500;
-   }
 
    return policy;
 }
