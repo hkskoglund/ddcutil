@@ -95,6 +95,9 @@ static void udev_prepare_for_sleep_callback(bool preparing) {
         // Stop the udev monitor. This ensures that no events generated 
         // during the hardware power-down phase are buffered.
         dw_udev_monitor_teardown_internal();
+        // Reset the state machine to EMPTY. Avoids ghost events from hardware
+        // vanishing during power-down.
+        dw_clear_bus_state_machine();
         resume_scan_needed = false;
     } else {
         is_system_preparing_for_sleep = false;
@@ -196,6 +199,7 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
             if (resume_scan_needed) {
                resume_scan_needed = false;
                SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Delay over after resume. Triggering full hardware scan.");
+               dw_sync_bus_state_machine_with_current_displays();
                events = g_ptr_array_new_with_free_func((GDestroyNotify)free_udev_event_result);
                break;
             }

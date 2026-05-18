@@ -198,6 +198,11 @@ gpointer dw_watch_display_connections(gpointer data) {
       SLEEP_MILLIS_WITH_STATS(500);
    }
 
+   // Sync the state machine with existing displays. This ensures that we start 
+   // in BUS_ST_READY for hardware already known to the library, avoiding
+   // redundant stabilization delays on startup or resume.
+   dw_sync_bus_state_machine_with_current_displays();
+
    pid_t cur_pid = getpid();
    pid_t cur_tid = get_thread_id();
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Our process id: %d, our thread id: %d", cur_pid, cur_tid);

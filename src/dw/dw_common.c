@@ -36,6 +36,7 @@
 #include "util/sysfs_util.h"
 #include "util/traced_function_stack.h"
 #include "util/udev_util.h"
+#include "util/dbus_util.h"
 
 #include "base/core.h"
 #include "base/displays.h"
@@ -65,6 +66,7 @@
 #ifdef USE_X11
 #include "dw_xevent.h"
 #endif
+#include "dw_poll.h"
 
 #include "dw_common.h"
 
@@ -272,8 +274,12 @@ static bool snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_Stat
          if (!is_nvidia) {
             char *status = I2C_GET_DRM_STATUS(cached_businfo);
             if (status) {
-               if (streq(status, "disconnected")) {
-                  skip_ddc_probe = true;
+               uint64_t elapsed_resume_ns = ldbus_elapsed_since_resume_from_sleep_ns();
+               bool in_resume_window = (elapsed_resume_ns != UINT64_MAX && 
+                                        NANOS2MILLIS(elapsed_resume_ns) < post_resume_delay_millisec);
+
+               if (streq(status, "disconnected") && !in_resume_window) {
+                   skip_ddc_probe = true;
                }
                // If we are already READY and sysfs says connected, trust it to save power
                else if (streq(status, "connected") && current_state == BUS_ST_READY) {
