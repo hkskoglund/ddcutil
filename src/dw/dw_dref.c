@@ -182,10 +182,6 @@ Display_Ref * dw_remove_display_by_businfo(I2C_Bus_Info * businfo) {
             ndx++; 
          } else {
             DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Removing duplicate Display_Ref for bus %d", busno);
-            if (cur_dref != removed_dref) {
-               // Only free if it's actually a different object
-               free_display_ref(cur_dref);
-            }
             g_ptr_array_remove_index_fast(all_display_refs, ndx);
             // Array shrank, ndx now points to the next item
          }

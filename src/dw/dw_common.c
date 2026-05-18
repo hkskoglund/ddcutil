@@ -522,7 +522,6 @@ static void apply_transition(int busno,
                removed_dref,
                removed_dref->io_path,
                NULL);
-            free_display_ref(removed_dref);
          }
       }
    }

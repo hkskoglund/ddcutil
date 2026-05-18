@@ -277,7 +277,6 @@ gpointer dw_recheck_displays_func(gpointer data) {
                      removed_dref,
                      removed_dref->io_path,
                      NULL);
-               free_display_ref(removed_dref);
             }
          }
          else {

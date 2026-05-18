@@ -1485,7 +1485,7 @@ void master_display_ref_list_add(Display_Ref * dref) {
 
    g_mutex_lock(&all_display_refs_mutex);
    if (!all_display_refs) {
-      all_display_refs = g_ptr_array_new();
+      all_display_refs = g_ptr_array_new_with_free_func((GDestroyNotify) free_display_ref);
    }
 
    if (g_ptr_array_find(all_display_refs, dref, NULL)) {
@@ -1903,7 +1903,7 @@ bool is_ignored_mmk(Monitor_Model_Key mmk) {
 
 void init_displays() {
    if (!all_display_refs) {
-      all_display_refs = g_ptr_array_new();
+      all_display_refs = g_ptr_array_new_with_free_func((GDestroyNotify) free_display_ref);
    }
    g_mutex_init(&all_display_refs_mutex);
 
