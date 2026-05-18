@@ -445,7 +445,7 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Created %s", dref_repr_t(dref));
          if (IS_DBGTRC(debug, DDCA_TRC_NONE))
             dbgrpt_display_ref(dref, /*include_businfo=*/ false, 5);
-         g_ptr_array_add(display_list, dref);
+         g_ptr_array_add_dref_unique(display_list, dref);
       }
       else if ( !(businfo->flags & I2C_BUS_ACCESSIBLE) ) {
          Bus_Open_Error * boe = calloc(1, sizeof(Bus_Open_Error));
@@ -515,7 +515,7 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
              all_displays_asleep = false;
           }
 #endif
-         g_ptr_array_add(display_list, dref);
+         g_ptr_array_add_dref_unique(display_list, dref);
       }
 
 
@@ -944,4 +944,3 @@ void init_ddc_displays() {
 void terminate_ddc_displays() {
    ddc_discard_detected_displays();
 }
-

@@ -246,6 +246,9 @@ Display_Ref* get_dref_by_busno_or_connector(int busno, const char * connector, b
 #define      GET_DREF_BY_CONNECTOR(_connector_name, _ignore_invalid) \
              get_dref_by_busno_or_connector(-1, _connector_name, _ignore_invalid)
 
+void          g_ptr_array_add_dref_unique(GPtrArray * array, Display_Ref * dref);
+void          master_display_ref_list_add(Display_Ref * dref);
+        
 // *** Display_Handle ***
 
 #define DISPLAY_HANDLE_MARKER "DSPH"

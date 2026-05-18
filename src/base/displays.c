@@ -1367,7 +1367,7 @@ Display_Ref * get_dref_by_busno_or_connector(
    // lock entire function on the extremely rare possibility that recovery
    // will mark a display ref removed
    g_mutex_lock(&all_display_refs_mutex);
-   for (int ndx = 0; ndx < all_display_refs->len; ndx++) {
+   for (int ndx = all_display_refs->len - 1; ndx >= 0; ndx--) {
       // If a display is repeatedly removed and added on a particular connector,
       // there will be multiple Display_Ref records.  All but one should already
       // be flagged DDCA_DISPLAY_REMOVED,
@@ -1377,6 +1377,8 @@ Display_Ref * get_dref_by_busno_or_connector(
       // DBGMSG("Checking dref %s", dref_repr_t(cur_dref));
 
       if (!g_hash_table_add(seen_refs, cur_dref)) {
+         SEVEREMSG("Pruning duplicate pointer entry in all_display_refs: %p", cur_dref);
+         g_ptr_array_remove_index(all_display_refs, ndx);
          continue;
       }
 
@@ -1453,6 +1455,49 @@ Display_Ref * get_dref_by_busno_or_connector(
 
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "Returning: %p= %s", result, dref_repr_t(result));
    return result;
+}
+
+/** Internal helper to add a Display_Ref to a GPtrArray if it's not already present. */
+void g_ptr_array_add_dref_unique(GPtrArray * array, Display_Ref * dref) {
+   bool found = false;
+   for (guint ndx = 0; ndx < array->len; ndx++) {
+      if (g_ptr_array_index(array, ndx) == dref) {
+         found = true;
+         break;
+      }
+   }
+   if (!found) {
+      g_ptr_array_add(array, dref);
+   } else {
+      SYSLOG2(DDCA_SYSLOG_WARNING, "Attempted to add duplicate Display_Ref pointer %p to array", dref);
+   }
+}
+
+/** Adds a Display_Ref to the master list of all detected displays,
+ *  ensuring that duplicate pointers are not added.
+ *
+ *  @param dref pointer to Display_Ref to add
+ */
+void master_display_ref_list_add(Display_Ref * dref) {
+   bool debug = false;
+   debug = debug || debug_locks;
+   assert(dref);
+
+   g_mutex_lock(&all_display_refs_mutex);
+   if (!all_display_refs) {
+      all_display_refs = g_ptr_array_new();
+   }
+
+   if (g_ptr_array_find(all_display_refs, dref, NULL)) {
+      SYSLOG2(DDCA_SYSLOG_WARNING,
+              "Attempted to add duplicate Display_Ref pointer %p (%s) to master list",
+              dref, dref_repr_t(dref));
+   } else {
+      DBGTRC_NOPREFIX(debug, DDCA_TRC_CONN, "Adding dref %p (%s) to master list",
+                      dref, dref_repr_t(dref));
+      g_ptr_array_add(all_display_refs, dref);
+   }
+   g_mutex_unlock(&all_display_refs_mutex);
 }
 
 
@@ -1857,6 +1902,11 @@ bool is_ignored_mmk(Monitor_Model_Key mmk) {
 
 
 void init_displays() {
+   if (!all_display_refs) {
+      all_display_refs = g_ptr_array_new();
+   }
+   g_mutex_init(&all_display_refs_mutex);
+
    RTTI_ADD_FUNC(next_dref_id);
    RTTI_ADD_FUNC(copy_display_ref);
    RTTI_ADD_FUNC(create_base_display_handle);
@@ -1872,6 +1922,7 @@ void init_displays() {
    RTTI_ADD_FUNC(dref_lock);
    RTTI_ADD_FUNC(dref_unlock);
    RTTI_ADD_FUNC(get_dref_by_busno_or_connector);
+   RTTI_ADD_FUNC(master_display_ref_list_add);
 
    RTTI_ADD_FUNC(dsel_is_empty);
    RTTI_ADD_FUNC(dsel_only_busno);

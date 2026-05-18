@@ -191,12 +191,15 @@ gpointer dw_watch_display_connections(gpointer data) {
           sbool(wdd->event_classes & DDCA_EVENT_CLASS_DPMS));
 #endif
 
-   // may need to wait on startup
-   while (!all_i2c_buses) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Waiting 500 ms for all_i2c_buses");
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "Waiting 500 ms for all_i2c_buses");
-      SLEEP_MILLIS_WITH_STATS(500);
-   }
+   /* May need to wait on startup or during redetection when buses are discarded.
+   int wait_loop_ct = 0;
+   while (!all_i2c_buses && !terminate_watch_thread) {
+      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Waiting for all_i2c_buses initialization...");
+      if (wait_loop_ct++ % 20 == 0) {
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Waiting for all_i2c_buses (loop count: %d)", wait_loop_ct);
+      }
+      SLEEP_MILLIS_SIMPLE(500);
+   } */
 
    // Sync the state machine with existing displays. This ensures that we start 
    // in BUS_ST_READY for hardware already known to the library, avoiding

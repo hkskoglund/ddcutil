@@ -2426,11 +2426,13 @@ int i2c_detect_buses() {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_I2C, "all_i2c_buses = %p", all_i2c_buses);
 
+   g_mutex_lock(&all_i2c_buses_mutex);
    if (!all_i2c_buses) {
       all_i2c_buses = i2c_detect_buses0();
       g_ptr_array_set_free_func(all_i2c_buses, (GDestroyNotify) i2c_free_bus_info);
    }
    int result = all_i2c_buses->len;
+   g_mutex_unlock(&all_i2c_buses_mutex);
 
    DBGTRC_DONE(debug, DDCA_TRC_I2C, "Returning: %d", result);
    return result;
@@ -2443,19 +2445,23 @@ I2C_Bus_Info * i2c_detect_single_bus(int busno) {
    DBGTRC_STARTING(debug, DDCA_TRC_I2C, "busno = %d", busno);
    I2C_Bus_Info * businfo = NULL;
 
+   g_mutex_lock(&all_i2c_buses_mutex);
    if (i2c_device_exists(busno) ) {
       if (!all_i2c_buses) {
          all_i2c_buses = g_ptr_array_sized_new(1);
          g_ptr_array_set_free_func(all_i2c_buses, (GDestroyNotify) i2c_free_bus_info);
       }
+      g_mutex_unlock(&all_i2c_buses_mutex);
       businfo = i2c_new_bus_info(busno);
       businfo->flags = I2C_BUS_EXISTS;
       Error_Info * err = i2c_check_bus(businfo);
       ERRINFO_FREE_WITH_REPORT(err, IS_DBGTRC(debug,DDCA_TRC_I2C) || is_report_ddc_errors_enabled());
       if (debug)
          i2c_dbgrpt_bus_info(businfo, true, 0);
+      g_mutex_lock(&all_i2c_buses_mutex);
       g_ptr_array_add(all_i2c_buses, businfo);
    }
+   g_mutex_unlock(&all_i2c_buses_mutex);
 
    DBGTRC_DONE(debug, DDCA_TRC_I2C, "busno=%d, returning: %p", busno, businfo);
    return businfo;

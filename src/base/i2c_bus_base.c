@@ -35,7 +35,7 @@
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_I2C;
 
 GPtrArray * all_i2c_buses = NULL;  ///  array of  #I2C_Bus_Info
-static GMutex all_i2c_buses_mutex;
+GMutex all_i2c_buses_mutex;
 bool use_x37_detection_table = false;
 bool primitive_sysfs = false;
 
@@ -357,6 +357,9 @@ I2C_Bus_Info * i2c_get_bus_info(int busno, bool* new_info) {
    g_mutex_lock(&all_i2c_buses_mutex);
    I2C_Bus_Info * businfo =  i2c_find_bus_info_in_gptrarray_by_busno(all_i2c_buses, busno);
    if (!businfo) {
+      if (!all_i2c_buses) {
+         all_i2c_buses = g_ptr_array_new_with_free_func((GDestroyNotify) i2c_free_bus_info);
+      }
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Adding /dev/"I2C"-%d to set of buses", busno);
       businfo = i2c_new_bus_info(busno);
       businfo->flags = I2C_BUS_EXISTS;
@@ -528,11 +531,13 @@ i2c_find_bus_info_in_gptrarray_by_busno(GPtrArray * buses, int busno) {
    DBGMSF(debug, "Starting. buses=%p, busno=%d", buses, busno);
 
    I2C_Bus_Info * result = NULL;
-   for (int ndx = 0; ndx < buses->len; ndx++) {
-      I2C_Bus_Info * cur_info = g_ptr_array_index(all_i2c_buses, ndx);
-      if (cur_info->busno == busno) {
-         result = cur_info;
-         break;
+   if (buses) {
+      for (int ndx = 0; ndx < buses->len; ndx++) {
+         I2C_Bus_Info * cur_info = g_ptr_array_index(buses, ndx);
+         if (cur_info->busno == busno) {
+            result = cur_info;
+            break;
+         }
       }
    }
 
@@ -546,11 +551,13 @@ int   i2c_find_bus_info_index_in_gptrarray_by_busno(GPtrArray * buses, int busno
    DBGMSF(debug, "Starting. busno=%d", busno);
 
    int result = -1;
-   for (int ndx = 0; ndx < buses->len; ndx++) {
-      I2C_Bus_Info * cur_info = g_ptr_array_index(all_i2c_buses, ndx);
-      if (cur_info->busno == busno) {
-         result = ndx;
-         break;
+   if (buses) {
+      for (int ndx = 0; ndx < buses->len; ndx++) {
+         I2C_Bus_Info * cur_info = g_ptr_array_index(buses, ndx);
+         if (cur_info->busno == busno) {
+            result = ndx;
+            break;
+         }
       }
    }
 
@@ -574,7 +581,9 @@ I2C_Bus_Info * i2c_find_bus_info_by_busno(int busno) {
    bool debug = false;
    DBGMSF(debug, "Starting. busno=%d", busno);
 
+   g_mutex_lock(&all_i2c_buses_mutex);
    I2C_Bus_Info * result = i2c_find_bus_info_in_gptrarray_by_busno(all_i2c_buses, busno);
+   g_mutex_unlock(&all_i2c_buses_mutex);
 
    DBGMSF(debug, "Done.     Returning: %p", result);
    return result;
@@ -595,6 +604,7 @@ I2C_Bus_Info * i2c_find_businfo_by_drm_connector_id(int drm_connector_id) {
    DBGMSF(debug, "Starting. drm_connector_id=%d", drm_connector_id);
 
    I2C_Bus_Info * result = NULL;
+   g_mutex_lock(&all_i2c_buses_mutex);
    if (all_i2c_buses) {
       for (int ndx = 0; ndx < all_i2c_buses->len; ndx++) {
          I2C_Bus_Info * businfo = g_ptr_array_index(all_i2c_buses, ndx);
@@ -604,6 +614,7 @@ I2C_Bus_Info * i2c_find_businfo_by_drm_connector_id(int drm_connector_id) {
          }
       }
    }
+   g_mutex_unlock(&all_i2c_buses_mutex);
 
    DBGTRC_DONE(debug, TRACE_GROUP, "Returning: %p", result);
    DBGMSF(debug, "Done.     Returning: %p", result);
@@ -621,14 +632,17 @@ I2C_Bus_Info * i2c_find_businfo_by_drm_connector_id(int drm_connector_id) {
 I2C_Bus_Info * i2c_get_bus_info_by_index(guint busndx) {
    bool debug = false;
    DBGMSF(debug, "busndx=%d", busndx);
-   assert(all_i2c_buses);
 
    I2C_Bus_Info * businfo = NULL;
-   if (busndx < all_i2c_buses->len) {
-      businfo = g_ptr_array_index(all_i2c_buses, busndx);
-      DBGMSF(debug, "busno=%d, flags = 0x%04x = %s",
-            businfo->busno, businfo->flags, i2c_interpret_bus_flags_t(businfo->flags) );
+   g_mutex_lock(&all_i2c_buses_mutex);
+   if (all_i2c_buses) {
+      if (busndx < all_i2c_buses->len) {
+         businfo = g_ptr_array_index(all_i2c_buses, busndx);
+         DBGMSF(debug, "busno=%d, flags = 0x%04x = %s",
+               businfo->busno, businfo->flags, i2c_interpret_bus_flags_t(businfo->flags) );
+      }
    }
+   g_mutex_unlock(&all_i2c_buses_mutex);
 
    DBGMSF(debug, "Done.  Returning businfo-%p. busndx=%d, busno=%d",
                  businfo,  busndx, (businfo) ? businfo->busno : -1 );
@@ -651,10 +665,11 @@ I2C_Bus_Info * i2c_get_bus_info_by_index(guint busndx) {
 int i2c_dbgrpt_buses(bool report_all, bool include_sysfs_info, int depth) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "report_all=%s", sbool(report_all));
-
-   assert(all_i2c_buses);
-   int busct = all_i2c_buses->len;
    int reported_ct = 0;
+
+   g_mutex_lock(&all_i2c_buses_mutex);
+   if (!all_i2c_buses) goto bye;
+   int busct = all_i2c_buses->len;
 
    puts("");
    if (report_all)
@@ -672,6 +687,8 @@ int i2c_dbgrpt_buses(bool report_all, bool include_sysfs_info, int depth) {
    }
    if (reported_ct == 0)
       rpt_vstring(depth, "   No buses\n");
+bye:
+   g_mutex_unlock(&all_i2c_buses_mutex);
 
    DBGTRC_DONE(debug, TRACE_GROUP, "Returning %d", reported_ct);
    return reported_ct;
@@ -682,8 +699,9 @@ void i2c_dbgrpt_buses_summary(int depth) {
    Bit_Set_256 buses_all    = EMPTY_BIT_SET_256;
    Bit_Set_256 buses_w_edid = EMPTY_BIT_SET_256;
    Bit_Set_256 buses_x37    = EMPTY_BIT_SET_256;
-
-   assert(all_i2c_buses);
+   
+   g_mutex_lock(&all_i2c_buses_mutex);
+   if (!all_i2c_buses) goto bye;
    int busct = all_i2c_buses->len;
    for (int ndx = 0; ndx < busct; ndx++) {
       I2C_Bus_Info * businfo = g_ptr_array_index(all_i2c_buses, ndx);
@@ -696,6 +714,8 @@ void i2c_dbgrpt_buses_summary(int depth) {
          }
       }
    }
+bye:
+   g_mutex_unlock(&all_i2c_buses_mutex);
 
    rpt_vstring(depth, "Number of buses:       %d", bs256_count(buses_all));
    rpt_vstring(depth, "All I2C buses:         %s", bs256_to_string_decimal_t(buses_all, "", " "));

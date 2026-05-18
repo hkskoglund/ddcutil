@@ -113,6 +113,7 @@ void             i2c_dbgrpt_bus_info(I2C_Bus_Info * businfo, bool include_sysinf
 
 // Detected Buses
 extern GPtrArray * all_i2c_buses;
+extern GMutex      all_i2c_buses_mutex;
 
 I2C_Bus_Info *   i2c_add_bus(int busno);
 // void             i2c_add_bus_info(I2C_Bus_Info * businfo);
