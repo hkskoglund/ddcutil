@@ -679,16 +679,20 @@ int dsa2_next_retry_step(int prev_step, int remaining_tries)
 {
     bool debug = false;
     DBGTRC_STARTING(debug, TRACE_GROUP, "prev_step=%d, remaining_tries=%d", prev_step, remaining_tries);
+    int result_step;
+
     // If no tries left or already at the limit, stay where we are
     if (remaining_tries <= 0 || prev_step >= step_last) {
-        return prev_step;
+        result_step = prev_step;
+        goto bye;
     }
 
     int remaining_steps = step_last - prev_step;
 
     // Safety check: if steps are somehow exhausted, return the max
     if (remaining_steps <= 0) {
-        return step_last;
+        result_step = step_last;
+        goto bye;
     }
 
     // Use tries-1 to reach step_last more aggressively, 
@@ -699,11 +703,14 @@ int dsa2_next_retry_step(int prev_step, int remaining_tries)
     // This ensures adjustment is at least 1, preventing infinite loops.
     int adjustment = (remaining_steps + divisor - 1) / divisor;
 
-    int next_step = prev_step + adjustment;
+    result_step = prev_step + adjustment;
+    if (result_step > step_last)
+       result_step = step_last;
 
+bye:
     // Clamp the result to step_last
-    DBGTRC_DONE(debug, TRACE_GROUP, "Returning: %d", (next_step > step_last) ? step_last : next_step);
-    return (next_step > step_last) ? step_last : next_step;
+    DBGTRC_DONE(debug, TRACE_GROUP, "Returning: %d", result_step);
+    return result_step;
 }
 
 

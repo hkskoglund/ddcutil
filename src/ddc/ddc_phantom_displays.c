@@ -183,6 +183,18 @@ filter_phantom_displays(GPtrArray * all_displays) {
       GPtrArray* invalid_displays = g_ptr_array_sized_new(all_displays->len);
       GPtrArray* valid_non_mst_displays = g_ptr_array_sized_new(all_displays->len);
       GPtrArray* valid_mst_displays     = g_ptr_array_sized_new(all_displays->len);
+      GHashTable* seen_refs = g_hash_table_new(NULL, NULL);
+
+      // First pass: Remove duplicate Display_Ref pointers from the input array
+      for (int ndx = all_displays->len - 1; ndx >= 0; ndx--) {
+         Display_Ref * dref = g_ptr_array_index(all_displays, ndx);
+         if (!g_hash_table_add(seen_refs, dref)) {
+            DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Removing duplicate Display_Ref pointer in list: %p", dref);
+            g_ptr_array_remove_index(all_displays, ndx);
+         }
+      }
+
+      // Second pass: Categorize displays into valid/invalid
       for (int ndx = 0; ndx < all_displays->len; ndx++) {
          Display_Ref * dref = g_ptr_array_index(all_displays, ndx);
          if (dref->io_path.io_mode == DDCA_IO_I2C) {
@@ -246,6 +258,7 @@ filter_phantom_displays(GPtrArray * all_displays) {
       phantom_displays_found = invalid_displays->len > 0;
       // n. frees the underlying array, but not the Display_Refs pointed to by
       // array members, since no GDestroyNotify() function defined
+      g_hash_table_destroy(seen_refs);
       g_ptr_array_free(valid_mst_displays, true);
       g_ptr_array_free(valid_non_mst_displays, true);
       g_ptr_array_free(invalid_displays, true);

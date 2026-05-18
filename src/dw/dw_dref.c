@@ -169,28 +169,43 @@ Display_Ref * dw_remove_display_by_businfo(I2C_Bus_Info * businfo) {
    i2c_reset_bus_info(businfo);
    int busno = businfo->busno;
 
-   Display_Ref * dref = GET_DREF_BY_BUSNO(businfo->busno, /*ignore_invalid*/ false);
-   char buf[100];
-   g_snprintf(buf, 100, "Removing connected display on bus %d", businfo->busno);
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,"%s", buf);
-   SYSLOG2(DDCA_SYSLOG_NOTICE, "%s", buf); // *** TEMP ***
-   if (dref) {
-      if (dref->disconnected) {
-         MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "(%s) Dref %s already marked disconnected", __func__, dref_reprx_t(dref));
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP,  "Dref %s already marked disconnected", dref_reprx_t(dref));
+   Display_Ref * removed_dref = NULL;
+   g_mutex_lock(&all_display_refs_mutex);
+   // Iterate through the array and remove all Display_Refs for the given busno.
+   // We iterate backwards or use remove_index_fast to handle array modification during iteration.
+   // Using a forward loop with index adjustment is also an option.
+   for (int ndx = 0; ndx < all_display_refs->len; ) {
+      Display_Ref * cur_dref = g_ptr_array_index(all_display_refs, ndx);
+      if (cur_dref->io_path.io_mode == DDCA_IO_I2C && cur_dref->io_path.path.i2c_busno == busno) {
+         mark_display_ref_removed(cur_dref); // Mark as disconnected
+         if (!removed_dref) {
+            removed_dref = cur_dref; // Keep track of the first one found to return
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "Display on bus %d marked as disconnected", busno);
+            // Keep the reference in the array so it remains resolvable during 
+            // client callback processing.
+            ndx++; 
+         } else {
+            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Removing duplicate Display_Ref for bus %d", busno);
+            free_display_ref(cur_dref); // Free the duplicate immediately
+            g_ptr_array_remove_index_fast(all_display_refs, ndx);
+            // Array shrank, ndx now points to the next item
+         }
+      } else {
+         ndx++; // Move to the next element only if current one was not removed
       }
-      mark_display_ref_removed(dref);
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Updated flags: %s", interpret_dref_flags_t(dref->flags));
    }
-   else {
+   g_mutex_unlock(&all_display_refs_mutex);
+
+   // If no Display_Ref was found and removed for this bus.
+   if (!removed_dref) {
       char s[80];
       g_snprintf(s, 80, "No Display_Ref found for i2c bus: %d", busno);
       DBGTRC_NOPREFIX(debug, TRACE_GROUP,"%s", s);
       SYSLOG2(DDCA_SYSLOG_ERROR, "(%s) %s", __func__, s);
    }
 
-   DBGTRC_DONE(debug, TRACE_GROUP, "Returning dref=%p=%s", dref, dref_reprx_t(dref));
-   return dref;
+   DBGTRC_DONE(debug, TRACE_GROUP, "Returning dref=%p=%s", removed_dref, dref_reprx_t(removed_dref));
+   return removed_dref;
 }
 
 

@@ -997,34 +997,49 @@ DDCA_Status free_display_ref(Display_Ref * dref) {
 
    DDCA_Status ddcrc = 0;
    if (dref) {
-      assert ( memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0);
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_BASE, "dref=%s, DREF_TRANSIENT=%s, DREF_OPEN=%s",
-            dref_repr_t(dref), SBOOL(dref->flags & DREF_TRANSIENT), SBOOL(dref->flags&DREF_OPEN));
-      if (dref->flags & DREF_TRANSIENT)  {
-         if (dref->flags & DREF_OPEN) {
-            ddcrc = DDCRC_LOCKED;
+      // Check marker to ensure it's a valid, unfreed Display_Ref.
+      // If it's already marked as "FREE", return immediately.
+      if (memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0) {
+         if (memcmp(dref->marker, "FREE", 4) == 0) {
+            SYSLOG2(DDCA_SYSLOG_WARNING, "Attempted to double-free Display_Ref at %p (marker: %.4s)",
+                    dref, dref->marker);
+            ddcrc = DDCRC_OK; // Already freed, treat as success
          }
          else {
-            uint dref_id = dref->dref_id;
-            delete_published_dref_id(dref_id);
-            free(dref->usb_hiddev_name);        // private copy
-            free(dref->capabilities_string);    // private copy
-            free(dref->mmid);                   // private copy
-            if (dref->pedid)  {
-               DBGTRC(debug, DDCA_TRC_NONE, "Freeing dref->pedid = %p", dref->pedid);
-               free_parsed_edid(dref->pedid);  // private copy
-            }
-            dfr_free(dref->dfr);
-            free(dref->drm_connector);
-            free(dref->communication_error_summary);
-            g_mutex_clear(&dref->access_mutex);
-            dref->marker[3] = 'x';
-            free(dref);
-
+            // Invalid marker, likely corrupted memory or invalid pointer
+            SYSLOG2(DDCA_SYSLOG_ERROR, "Attempted to free invalid Display_Ref at %p (marker: %.4s)",
+                    dref, dref->marker);
+            ddcrc = DDCRC_ARG;
          }
+         goto bye;
+      }
+
+      DBGTRC_NOPREFIX(debug, DDCA_TRC_BASE, "dref=%s, DREF_OPEN=%s",
+            dref_repr_t(dref), SBOOL(dref->flags&DREF_OPEN));
+
+      if (dref->flags & DREF_OPEN) {
+         ddcrc = DDCRC_LOCKED; // Cannot free if still open
+      } else {
+         uint dref_id = dref->dref_id;
+         delete_published_dref_id(dref_id);
+         free(dref->usb_hiddev_name);        // private copy
+         free(dref->capabilities_string);    // private copy
+         free(dref->mmid);                   // private copy
+         if (dref->pedid)  {
+            DBGTRC(debug, DDCA_TRC_NONE, "Freeing dref->pedid = %p", dref->pedid);
+            free_parsed_edid(dref->pedid);  // private copy
+         }
+         dfr_free(dref->dfr);
+         free(dref->drm_connector);
+         free(dref->communication_error_summary);
+         g_mutex_clear(&dref->access_mutex);
+         // Invalidate marker to prevent future double-frees
+         memcpy(dref->marker, "FREE", 4);
+         free(dref);
       }
    }
 
+bye:
    DBGTRC_RET_DDCRC(debug, DDCA_TRC_BASE, ddcrc, "");
    return ddcrc;
 }
@@ -1347,6 +1362,7 @@ Display_Ref * get_dref_by_busno_or_connector(
 
    Display_Ref * result = NULL;
    int non_removed_ct = 0;
+   GHashTable* seen_refs = g_hash_table_new(NULL, NULL);
    uint64_t highest_non_removed_creation_timestamp = 0;
    // lock entire function on the extremely rare possibility that recovery
    // will mark a display ref removed
@@ -1359,6 +1375,10 @@ Display_Ref * get_dref_by_busno_or_connector(
 
       Display_Ref * cur_dref = g_ptr_array_index(all_display_refs, ndx);
       // DBGMSG("Checking dref %s", dref_repr_t(cur_dref));
+
+      if (!g_hash_table_add(seen_refs, cur_dref)) {
+         continue;
+      }
 
       if (ignore_invalid && cur_dref->dispno <= 0) {
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "cur_dref=%s@%p dispno < 0, Ignoring",
@@ -1416,16 +1436,12 @@ Display_Ref * get_dref_by_busno_or_connector(
                 dpath_repr_t(&result->io_path));
       for (int ndx = 0; ndx < all_display_refs->len; ndx++) {
          Display_Ref * cur_dref = g_ptr_array_index(all_display_refs, ndx);
-         if (ignore_invalid && cur_dref->dispno <= 0)
-            continue;
-         if (ignore_invalid && cur_dref->disconnected)
-            continue;
          if (cur_dref->io_path.io_mode != DDCA_IO_I2C)
             continue;
          if ( (busno >= 0 && cur_dref->io_path.path.i2c_busno == busno) ||
               (connector  && streq(connector, cur_dref->drm_connector) ) )
          {
-            if (cur_dref->creation_timestamp < highest_non_removed_creation_timestamp) {
+            if (cur_dref != result) {
                SEVEREMSG("Marking dref %s removed", dref_reprx_t(cur_dref));
                mark_display_ref_removed(cur_dref);
             }
@@ -1433,6 +1449,7 @@ Display_Ref * get_dref_by_busno_or_connector(
       }
    }
    g_mutex_unlock(&all_display_refs_mutex);
+   g_hash_table_destroy(seen_refs);
 
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "Returning: %p= %s", result, dref_repr_t(result));
    return result;

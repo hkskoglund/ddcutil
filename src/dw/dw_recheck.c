@@ -268,13 +268,17 @@ gpointer dw_recheck_displays_func(gpointer data) {
                 rqe->busno, rqe->drm_connector_name,
                 NANOS2MILLIS(cur_time_nanos - rqe->initial_ts_nanos));
 
-            mark_display_ref_removed(dref);
-             dw_emit_or_queue_display_status_event(
-                   DDCA_EVENT_DISPLAY_DISCONNECTED,
-                   dref->drm_connector,
-                   dref,
-                   dref->io_path,
-                   NULL);   //                    rdd->deferred_event_queue);
+            I2C_Bus_Info * businfo = i2c_find_bus_info_by_busno(rqe->busno);
+            Display_Ref * removed_dref = dw_remove_display_by_businfo(businfo);
+            if (removed_dref) {
+               dw_emit_or_queue_display_status_event(
+                     DDCA_EVENT_DISPLAY_DISCONNECTED,
+                     removed_dref->drm_connector,
+                     removed_dref,
+                     removed_dref->io_path,
+                     NULL);
+               free_display_ref(removed_dref);
+            }
          }
          else {
             DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,

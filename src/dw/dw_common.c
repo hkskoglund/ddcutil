@@ -233,6 +233,8 @@ typedef struct {
    I2C_Bus_Info *businfo;
    bool is_laptop;
    bool dref_exists;
+   char *drm_status;
+   char *drm_dpms;
 } Bus_Snapshot;
 
 static bool is_unstable_i2c_bus(int busno, const char *bus_name)
@@ -259,6 +261,7 @@ static bool is_unstable_i2c_bus(int busno, const char *bus_name)
  */
 static bool snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_State current_state)
 {
+   memset(snapshot, 0, sizeof(Bus_Snapshot));
    bool hardware_exists = i2c_device_exists(busno);
    bool hardware_responsive = false;
 
@@ -269,10 +272,13 @@ static bool snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_Stat
       bool skip_ddc_probe = false;
 
       if (cached_businfo && cached_businfo->drm_connector_name) {
+         snapshot->drm_status = I2C_GET_DRM_STATUS(cached_businfo);
+         snapshot->drm_dpms = I2C_GET_DRM_DPMS(cached_businfo);
+
          // Modulo Nvidia proprietary driver bug where status is always "disconnected".
          bool is_nvidia = (cached_businfo->driver && streq(cached_businfo->driver, "nvidia"));
          if (!is_nvidia) {
-            char *status = I2C_GET_DRM_STATUS(cached_businfo);
+            const char *status = snapshot->drm_status;
             if (status) {
                uint64_t elapsed_resume_ns = ldbus_elapsed_since_resume_from_sleep_ns();
                bool in_resume_window = (elapsed_resume_ns != UINT64_MAX && 
@@ -282,11 +288,13 @@ static bool snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_Stat
                    skip_ddc_probe = true;
                }
                // If we are already READY and sysfs says connected, trust it to save power
-               else if (streq(status, "connected") && current_state == BUS_ST_READY) {
+               // unless the monitor is supposed to be active (On). For active monitors,
+               // we probe DDC to detect input switching or turning the monitor off.
+               else if (streq(status, "connected") && current_state == BUS_ST_READY &&
+                        snapshot->drm_dpms && !streq(snapshot->drm_dpms, "On")) {
                   hardware_responsive = true;
                   skip_ddc_probe = true;
                }
-               free(status);
             }
          }
       }
@@ -330,6 +338,14 @@ static Bus_Policy policy_eval(int busno, const Bus_Snapshot *snapshot, bool unst
 
    policy.stabilization_ms =
       unstable_bus ? STABILIZATION_MS : STABILIZATION_MS_FAST;
+
+   // If DRM explicitly says the monitor is disconnected, or if it says it should
+   // be active but hardware is unresponsive (e.g. input switching), reduce 
+   // stabilization time to disconnect much faster.
+   if (snapshot->drm_status && (streq(snapshot->drm_status, "disconnected") ||
+       (streq(snapshot->drm_status, "connected") && snapshot->drm_dpms && streq(snapshot->drm_dpms, "On")))) {
+      policy.stabilization_ms = 500;
+   }
 
    return policy;
 }
@@ -441,11 +457,11 @@ static void apply_transition(int busno,
       ctx->state_start_nanos = now;
    }
 
-   if (snapshot->businfo && snapshot->businfo->drm_connector_name) {
+   if (snapshot->drm_status || snapshot->drm_dpms) {
       g_free(ctx->sysfs_status);
-      ctx->sysfs_status = I2C_GET_DRM_STATUS(snapshot->businfo);
+      ctx->sysfs_status = g_strdup(snapshot->drm_status);
       g_free(ctx->sysfs_dpms);
-      ctx->sysfs_dpms = I2C_GET_DRM_DPMS(snapshot->businfo);
+      ctx->sysfs_dpms = g_strdup(snapshot->drm_dpms);
    }
 
    if (ctx->state == BUS_ST_ATTACHING || ctx->state == BUS_ST_DETACHING) {
@@ -506,6 +522,7 @@ static void apply_transition(int busno,
                removed_dref,
                removed_dref->io_path,
                NULL);
+            free_display_ref(removed_dref);
          }
       }
    }
@@ -580,6 +597,10 @@ void dw_update_bus_state_machine(bool full_scan)
                       &policy);
 
       apply_transition(i, ctx, &transition, &snapshot, &policy);
+
+      // Cleanup strings allocated in snapshot_hardware
+      g_free(snapshot.drm_status);
+      g_free(snapshot.drm_dpms);
    }
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
