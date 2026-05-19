@@ -10,6 +10,8 @@
 
 #include <glib-2.0/glib.h>
 #include <assert.h>
+#include <stdarg.h>
+#include <stdio.h>
 
 #include "public/ddcutil_types.h"
 
@@ -90,9 +92,15 @@ void dw_put_recheck_queue(Display_Ref* dref) {
    DBGTRC_STARTING(debug, DDCA_TRC_CONN, "dref=%s", dref_reprx_t(dref));
 
    Recheck_Queue_Entry * entry = calloc(1, sizeof(Recheck_Queue_Entry));
+   if (!entry) {
+      SYSLOG2(DDCA_SYSLOG_ERROR, "Failed to allocate recheck queue entry for dref=%s", dref_reprx_t(dref));
+      return;
+   }
+
    memcpy(entry->marker, RECHECK_QUEUE_ENTRY_MARKER, 4);
    entry->busno = dref->io_path.path.i2c_busno;
-   g_snprintf(entry->drm_connector_name, sizeof(entry->drm_connector_name), "%s", dref->drm_connector);
+   const char * connector_name = dref->drm_connector ? dref->drm_connector : "(null)";
+   g_strlcpy(entry->drm_connector_name, connector_name, sizeof(entry->drm_connector_name));
    entry->initial_ts_nanos = cur_monotonic_nanosec();
 
    // g_mutex_lock(recheck_queue_mutex);
