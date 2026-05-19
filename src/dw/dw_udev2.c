@@ -97,7 +97,9 @@ static void udev_prepare_for_sleep_callback(bool preparing) {
         dw_udev_monitor_teardown_internal();
         // Reset the state machine to EMPTY. Avoids ghost events from hardware
         // vanishing during power-down.
+        g_mutex_lock(&master_dw_mutex);
         dw_clear_bus_state_machine();
+        g_mutex_unlock(&master_dw_mutex);
         resume_scan_needed = false;
     } else {
         is_system_preparing_for_sleep = false;
@@ -199,7 +201,9 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
             if (resume_scan_needed) {
                resume_scan_needed = false;
                SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Delay over after resume. Triggering full hardware scan.");
+               g_mutex_lock(&master_dw_mutex);
                dw_sync_bus_state_machine_with_current_displays();
+               g_mutex_unlock(&master_dw_mutex);
                events = g_ptr_array_new_with_free_func((GDestroyNotify)free_udev_event_result);
                break;
             }

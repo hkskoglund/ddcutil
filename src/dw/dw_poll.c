@@ -204,7 +204,9 @@ gpointer dw_watch_display_connections(gpointer data) {
    // Sync the state machine with existing displays. This ensures that we start 
    // in BUS_ST_READY for hardware already known to the library, avoiding
    // redundant stabilization delays on startup or resume.
+   g_mutex_lock(&master_dw_mutex);
    dw_sync_bus_state_machine_with_current_displays();
+   g_mutex_unlock(&master_dw_mutex);
 
    pid_t cur_pid = getpid();
    pid_t cur_tid = get_thread_id();
