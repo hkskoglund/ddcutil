@@ -998,19 +998,11 @@ DDCA_Status free_display_ref(Display_Ref * dref) {
    DDCA_Status ddcrc = 0;
    if (dref) {
       // Check marker to ensure it's a valid, unfreed Display_Ref.
-      // If it's already marked as "FREE", return immediately.
       if (memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0) {
-         if (memcmp(dref->marker, "FREE", 4) == 0) {
-            SYSLOG2(DDCA_SYSLOG_WARNING, "Attempted to double-free Display_Ref at %p (marker: %.4s)",
-                    dref, dref->marker);
-            ddcrc = DDCRC_OK; // Already freed, treat as success
-         }
-         else {
-            // Invalid marker, likely corrupted memory or invalid pointer
-            SYSLOG2(DDCA_SYSLOG_ERROR, "Attempted to free invalid Display_Ref at %p (marker: %.4s)",
-                    dref, dref->marker);
-            ddcrc = DDCRC_ARG;
-         }
+         // Invalid marker, likely corrupted memory or invalid pointer
+         SYSLOG2(DDCA_SYSLOG_ERROR, "Attempted to free invalid Display_Ref at %p (marker: %.4s)",
+                 dref, dref->marker);
+         ddcrc = DDCRC_ARG;
          goto bye;
       }
 
@@ -1033,8 +1025,8 @@ DDCA_Status free_display_ref(Display_Ref * dref) {
          free(dref->drm_connector);
          free(dref->communication_error_summary);
          g_mutex_clear(&dref->access_mutex);
-         // Invalidate marker to prevent future double-frees
-         memcpy(dref->marker, "FREE", 4);
+         // Invalidate marker before freeing
+         memset(dref->marker, 0, 4);
          free(dref);
       }
    }

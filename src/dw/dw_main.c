@@ -252,7 +252,9 @@ dw_start_watch_displays(DDCA_Display_Event_Class event_classes) {
       all_display_refs = ddc_detect_all_displays(&display_open_errors); // Populates all_display_refs
    }
    g_mutex_unlock(&all_display_refs_mutex);
+   g_mutex_lock(&master_dw_mutex);
    dw_sync_bus_state_machine_with_current_displays(); // Syncs state machine with newly detected displays
+   g_mutex_unlock(&master_dw_mutex);
  
    DDC_Watch_Mode resolved_watch_mode = resolve_watch_mode(watch_displays_mode);
 #ifdef USE_X11

@@ -381,8 +381,6 @@ gpointer dw_watch_display_connections(gpointer data) {
       g_ptr_array_free(sleepy_connectors, true);
 #endif
    free_current_traced_function_stack();
-   g_thread_exit(0);
-   assert(false);    // avoid clang warning re wdd use after free
    return NULL;    // satisfy compiler check that value returned
 }
 
