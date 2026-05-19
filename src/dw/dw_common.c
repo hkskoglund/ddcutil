@@ -107,7 +107,7 @@ bool watch_laptops = false;
  *  @return A constant string representing the state name.
  */
 const char *bus_status_state_name(Bus_Status_State state) {
-   char *name = "UNKNOWN";
+   const char *name = "UNKNOWN";
    switch (state) {
    case BUS_ST_EMPTY:     name = "BUS_ST_EMPTY";     break;
    case BUS_ST_ATTACHING: name = "BUS_ST_ATTACHING"; break;
@@ -191,6 +191,7 @@ void dw_free_recheck_displays_data(Recheck_Displays_Data *rdd) {
  */
 Callback_Displays_Data *dw_new_callback_displays_data() {
    Callback_Displays_Data *cdd = calloc(1, sizeof(Callback_Displays_Data));
+   assert(cdd);
    memcpy(cdd->marker, CALLBACK_DISPLAYS_DATA_MARKER, 4);
    cdd->main_process_id = PID();
    return cdd;
@@ -212,6 +213,7 @@ void dw_free_callback_displays_data(Callback_Displays_Data *cdd) {
  *  @param  deferred_events  GArray containing DDCA_Display_Status_Event items.
  */
 void dw_emit_deferred_events(GArray *deferred_events) {
+   assert(deferred_events);
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Emitting %d deferred events", deferred_events->len);
@@ -257,9 +259,8 @@ static bool is_unstable_i2c_bus(int busno, const char *bus_name)
  * 
  *  @param  busno     The bus to check.
  *  @param  snapshot  Output structure to fill with hardware details.
- *  @return true if the snapshot was successful.
  */
-static bool snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_State current_state)
+static void snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_State current_state)
 {
    memset(snapshot, 0, sizeof(Bus_Snapshot));
    bool hardware_exists = i2c_device_exists(busno);
@@ -308,7 +309,6 @@ static bool snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_Stat
    snapshot->businfo = snapshot->hardware_present ? i2c_get_and_check_bus_info(busno) : i2c_find_bus_info_by_busno(busno);
    snapshot->is_laptop = (snapshot->businfo && (snapshot->businfo->flags & I2C_BUS_LAPTOP));
    snapshot->dref_exists = (GET_DREF_BY_BUSNO(busno, true) != NULL);
-   return true;
 }
 
 /* ============================================================

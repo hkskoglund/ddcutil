@@ -193,7 +193,7 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
    int poll_timeout_millisec = watch_loop_millisec;
 
    GPtrArray * events = NULL;
-   while(!events && !terminate_watch_thread) {
+   while (!events && !terminate_watch_thread) {
       if (!is_system_preparing_for_sleep) {
          uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
          if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
@@ -244,7 +244,7 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
          // If EINTR, loop continues and checks terminate_watch_thread
       }
       else {
-         if (monitor_poll_fd.revents&POLLIN) {
+         if (monitor_poll_fd.revents & POLLIN) {
             struct udev_device *dev;
             int received_ct = 0;
             // Drain the udev event queue. ppoll() indicates data is available, 
@@ -259,7 +259,7 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
                received_ct++;
 
                Udev_Event_Detail * detail = collect_udev_event_detail(dev);
-              int busno = -1;
+               int busno = -1;
                if (!exclude_event(detail, debug)) {
                   DBGTRC(debug, DDCA_TRC_NONE, "Udev event detected");
                   SYSLOG2(DDCA_SYSLOG_NOTICE, "Udev event detected");
@@ -299,11 +299,13 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
                  g_ptr_array_add(events, res);
 
                   GPtrArray* collector = udev_event_detail_to_collector(detail, NULL);  // allocates collector
-                  if (connector_msg) {
-                     g_ptr_array_add(collector, connector_msg);
+                  if (collector) {
+                     if (connector_msg) {
+                        g_ptr_array_add(collector, connector_msg);
+                     }
+                     g_ptr_array_to_syslog(LOG_DEBUG, collector, /*ornament*/ true, /*tag*/ NULL);
+                     g_ptr_array_free(collector, true);
                   }
-                  g_ptr_array_to_syslog(LOG_DEBUG, collector, /*ornament*/ true, /*tag*/ NULL);
-                  g_ptr_array_free(collector, true);
                } else {
                   free_udev_event_detail(detail);
                }
@@ -326,7 +328,7 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
                terminate_watch_thread = true;
                break;
             }
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Not for us. fds.revents=0x%04x", monitor_poll_fd.revents);
+            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Not for us. monitor_poll_fd.revents=0x%04x", monitor_poll_fd.revents);
          }
       }
    }
