@@ -699,7 +699,7 @@ int dsa2_next_retry_step(int prev_step, int remaining_tries)
     // ensuring we hit the max step before the very last attempt.
     int divisor = (remaining_tries > 1) ? (remaining_tries - 1) : 1;
 
-    // Integer ceiling division: (a + b - 1) / b
+    // Integer ceiling division: (a + b - 1) / b to ensure progress
     // This ensures adjustment is at least 1, preventing infinite loops.
     int adjustment = (remaining_steps + divisor - 1) / divisor;
 

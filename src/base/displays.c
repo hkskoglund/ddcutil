@@ -198,7 +198,7 @@ Display_Identifier* create_mfg_model_sn_display_identifier(
    if (mfg_id)
       strcpy(pIdent->mfg_id, mfg_id);
    else
-      pIdent->model_name[0] = '\0';
+      pIdent->mfg_id[0] = '\0';
    if (model_name)
       strcpy(pIdent->model_name, model_name);
    else

@@ -438,7 +438,7 @@ static void apply_transition(int busno,
 
    if (transition->next_state != ctx->state) {
       DBGTRC(debug, TRACE_GROUP,
-            "Bus %d state %s -> %s",
+            "Bus %d: state machine transition %s -> %s",
             busno,
             bus_status_state_name(ctx->state),
             bus_status_state_name(transition->next_state));

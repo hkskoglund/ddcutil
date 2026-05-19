@@ -75,11 +75,7 @@ char * interpret_display_lock_flags_t(Display_Lock_Flags lock_flags) {
 
 
 static bool lock_rec_matches_io_path(Display_Lock_Record * dlr, DDCA_IO_Path path) {
-   bool result = false;
-   // i2c_busno and hiddev are same size, to following works for DDCA_IO_USB
-   if (dlr->io_path.io_mode == path.io_mode && dlr->io_path.path.i2c_busno == path.path.i2c_busno)
-      result = true;
-   return result;
+   return dpath_eq(dlr->io_path, path);
 }
 
 
@@ -98,15 +94,14 @@ static GMutex descriptors_mutex;          // single threads access to lock recor
 static GMutex master_display_lock_mutex;
 
 
-// must be called when lock not held by current thread, o.w. deadlock
 static char *
 lockrec_repr_t(Display_Lock_Record * ref) {
    static GPrivate  repr_key = G_PRIVATE_INIT(g_free);
    char * buf = get_thread_fixed_buffer(&repr_key, 100);
-   g_mutex_lock(&descriptors_mutex);
+   // Note: descriptors_mutex is NOT locked here because this is primarily 
+   // called from functions already holding that lock (avoiding deadlock).
    assert(memcmp(ref->marker, DISPLAY_LOCK_MARKER, 4) == 0);
    g_snprintf(buf, 100, "Display_Lock_Record[%s tid=%jd @%p]", dpath_repr_t(&ref->io_path), ref->linux_thread_id, ref);
-   g_mutex_unlock(&descriptors_mutex);
    return buf;
 }
 
@@ -261,8 +256,10 @@ lock_display(
 
 bye:
    if (locked) {  // note that this thread owns the lock
+        g_mutex_lock(&master_display_lock_mutex);
         dlr->display_mutex_thread = g_thread_self();
         dlr->linux_thread_id = get_thread_id();
+        g_mutex_unlock(&master_display_lock_mutex);
    }
 
    // need a new DDC status code
