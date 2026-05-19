@@ -53,6 +53,13 @@ static int monitor_fd = -1;
 static GMutex udev_monitor_mutex;
 static _Atomic bool resume_scan_needed = false;
 
+// Post-resume scan deferral tracking: avoids scanning while other processes
+// (e.g., PowerDevil) are accessing displays during system resume
+static _Atomic uint64_t last_resume_scan_deferral_ms = 0;
+static _Atomic int resume_scan_deferral_count = 0;
+#define MAX_RESUME_SCAN_DEFERRALS 3
+#define RESUME_SCAN_DEFERRAL_WINDOW_MS 2000  // Additional delay between deferrals
+
 /** Internal function to create and start the udev monitor. */
 static void dw_udev_monitor_setup_internal() {
    g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&udev_monitor_mutex);
@@ -101,12 +108,18 @@ static void udev_prepare_for_sleep_callback(bool preparing) {
         dw_clear_bus_state_machine();
         g_mutex_unlock(&master_dw_mutex);
         resume_scan_needed = false;
+        // Reset post-resume scan deferral tracking
+        atomic_store(&last_resume_scan_deferral_ms, 0);
+        atomic_store(&resume_scan_deferral_count, 0);
     } else {
         is_system_preparing_for_sleep = false;
         // PC is resuming. Delay re-establishing the udev monitor to avoid
         // processing false events during hardware stabilization.
         // Handled in dw_udev_watch().
         resume_scan_needed = true;
+        // Reset deferral tracking for this resume cycle
+        atomic_store(&last_resume_scan_deferral_ms, 0);
+        atomic_store(&resume_scan_deferral_count, 0);
     }
     SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: System is %s for sleep. is_system_preparing_for_sleep = %s",
             preparing ? "preparing" : "resuming", sbool(is_system_preparing_for_sleep));
@@ -139,6 +152,52 @@ void dw_udev_teardown() {
       udev = NULL;
    }
    DBGTRC_EXECUTED(debug, TRACE_GROUP, "");
+}
+
+/** Checks if the post-resume window is still busy, based on deferral tracking.
+ *
+ *  During system resume, external processes (e.g., PowerDevil) may be accessing
+ *  displays. This function defers the full hardware scan if recent activity is detected.
+ *  
+ *  Deferral works by:
+ *  1. Allowing up to MAX_RESUME_SCAN_DEFERRALS deferral attempts
+ *  2. Requiring RESUME_SCAN_DEFERRAL_WINDOW_MS between deferrals
+ *  3. Forcing the scan if max deferrals exceeded
+ *
+ *  @return true if scan should be deferred, false if it should proceed
+ */
+static bool should_defer_resume_scan() {
+   uint64_t now_ns = cur_monotonic_nanosec();
+   uint64_t now_ms = NANOS2MILLIS(now_ns);
+   uint64_t last_deferral = atomic_load(&last_resume_scan_deferral_ms);
+   int deferral_count = atomic_load(&resume_scan_deferral_count);
+
+   // If we've deferred too many times, force the scan to proceed
+   if (deferral_count >= MAX_RESUME_SCAN_DEFERRALS) {
+      return false;
+   }
+
+   // If not enough time has passed since last deferral, defer again
+   if (last_deferral > 0 && (now_ms - last_deferral) < RESUME_SCAN_DEFERRAL_WINDOW_MS) {
+      atomic_store(&resume_scan_deferral_count, deferral_count + 1);
+      SYSLOG2(DDCA_SYSLOG_DEBUG, 
+              "udev: Deferring post-resume scan (attempt %d/%d) - external activity detected",
+              deferral_count + 1, MAX_RESUME_SCAN_DEFERRALS);
+      return true;
+   }
+
+   // Time window expired, attempt the scan
+   return false;
+}
+
+/** Records that a resume scan was deferred.
+ *
+ *  Called when we decide to skip the resume scan due to ongoing activity.
+ */
+static void record_resume_scan_deferral() {
+   uint64_t now_ns = cur_monotonic_nanosec();
+   uint64_t now_ms = NANOS2MILLIS(now_ns);
+   atomic_store(&last_resume_scan_deferral_ms, now_ms);
 }
 
 static void free_udev_event_result(Udev_Event_Result * res) {
@@ -199,13 +258,22 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
          if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
             dw_udev_monitor_setup_internal();
             if (resume_scan_needed) {
-               resume_scan_needed = false;
-               SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Delay over after resume. Triggering full hardware scan.");
-               g_mutex_lock(&master_dw_mutex);
-               dw_sync_bus_state_machine_with_current_displays();
-               g_mutex_unlock(&master_dw_mutex);
-               events = g_ptr_array_new_with_free_func((GDestroyNotify)free_udev_event_result);
-               break;
+               // Check if external processes are still accessing displays.
+               // Defer scan if activity is detected to avoid race conditions.
+               if (should_defer_resume_scan()) {
+                  record_resume_scan_deferral();
+                  // Don't clear resume_scan_needed; will retry in next cycle
+               }
+               else {
+                  resume_scan_needed = false;
+                  atomic_store(&resume_scan_deferral_count, 0);  // Reset for next resume cycle
+                  SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Delay over after resume. Triggering full hardware scan.");
+                  g_mutex_lock(&master_dw_mutex);
+                  dw_sync_bus_state_machine_with_current_displays();
+                  g_mutex_unlock(&master_dw_mutex);
+                  events = g_ptr_array_new_with_free_func((GDestroyNotify)free_udev_event_result);
+                  break;
+               }
             }
          }
       }
