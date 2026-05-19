@@ -29,7 +29,7 @@
 #include "dw_common.h"
 #include "dw_dref.h"
 #include "dw_status_events.h"
-#include "dw_poll.h"   //  or process_event_mutex, todo: move
+#include "dw_poll.h"
 
 #include "dw_recheck.h"
 
@@ -188,14 +188,12 @@ gpointer dw_recheck_displays_func(gpointer data) {
          if (dref && !dref->disconnected) {
             // Notify client of connection, now that rechecking is finished
             // Only emit if the display is still connected and valid
-            g_mutex_lock(&process_event_mutex);
             dw_emit_or_queue_display_status_event(
                      DDCA_EVENT_DISPLAY_CONNECTED,
                      dref->drm_connector,
                      dref,
                      dref->io_path,
                      NULL);
-            g_mutex_unlock(&process_event_mutex);
          }
          dw_free_recheck_queue_entry(rqe);
          g_mutex_unlock(&master_dw_mutex);
@@ -236,8 +234,6 @@ gpointer dw_recheck_displays_func(gpointer data) {
          // called inside dw_recheck_dref(). 
          dref->dispno = ++dispno_max;
          
-         DBGTRC_NOPREFIX(false, DDCA_TRC_NONE, "locking process_event_mutex");
-         g_mutex_lock(&process_event_mutex);
          dw_emit_or_queue_display_status_event(
                   DDCA_EVENT_DISPLAY_CONNECTED,
                   dref->drm_connector,
@@ -250,8 +246,6 @@ gpointer dw_recheck_displays_func(gpointer data) {
                dref,
                dref->io_path,
                NULL);
-         g_mutex_unlock(&process_event_mutex);
-         DBGTRC_NOPREFIX(false, DDCA_TRC_NONE, "unlocked process_event_mutex");
       }
       else if (!err) {
          // Initial checks completed, but DDC is not working (e.g. laptop display). 
@@ -260,14 +254,12 @@ gpointer dw_recheck_displays_func(gpointer data) {
              "ddc check completed for bus %d (%s), but communication not working (e.g. laptop). Stopping recheck.",
               rqe->busno, rqe->drm_connector_name);
          // Notify client of connection, now that rechecking is finished
-         g_mutex_lock(&process_event_mutex);
          dw_emit_or_queue_display_status_event(
                   DDCA_EVENT_DISPLAY_CONNECTED,
                   dref->drm_connector,
                   dref,
                   dref->io_path,
                   NULL);
-         g_mutex_unlock(&process_event_mutex);
       }
       else {
          if (err->status_code == DDCRC_DISCONNECTED) {

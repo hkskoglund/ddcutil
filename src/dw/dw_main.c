@@ -343,12 +343,6 @@ bye:
 
 void process_screen_change_event(bool full_scan);
 
-void dw_process_screen_change_event_locked(bool full_scan) {
-    g_mutex_lock(&watch_thread_mutex); // Acquire lock for watch thread processing
-    process_screen_change_event(full_scan);
-    g_mutex_unlock(&watch_thread_mutex); // Release lock
-}
-
 /** Halts threads that watch for changes in display connection status.
  *
  *  @param   wait                if true, does not return until the watch thread exits,

@@ -12,7 +12,6 @@
 extern int  nonudev_poll_loop_millisec;
 extern int  retry_thread_sleep_factor_millisec;
 extern uint64_t post_resume_delay_millisec;
-extern GMutex process_event_mutex;
 
 gpointer dw_watch_display_connections(gpointer data);
 void invoke_process_screen_change_event(bool full_scan);

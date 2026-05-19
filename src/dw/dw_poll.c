@@ -78,7 +78,6 @@ static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 uint64_t post_resume_delay_millisec = DEFAULT_POST_RESUME_DELAY_MILLISEC;  
 int  nonudev_poll_loop_millisec = DEFAULT_UDEV_WATCH_LOOP_MILLISEC;
 int  retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLISEC;
-GMutex process_event_mutex;
 
 /** Updates the bus state machine in response to a screen change event.
  * 
@@ -91,8 +90,6 @@ void process_screen_change_event(bool full_scan)
    dw_update_bus_state_machine(full_scan);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
-
-void dw_process_screen_change_event_locked(bool full_scan);
 
 /** Orchestrates the processing of a screen change event with proper locking.
  * 
@@ -114,15 +111,10 @@ void invoke_process_screen_change_event(bool full_scan)
    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Locking master_dw_mutex, thread_id = %d", TID());
    g_mutex_lock(&master_dw_mutex);
 
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "locking process_event_mutex");
-   g_mutex_lock(&process_event_mutex);
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Processing screen change event");
 
    // The per-bus state machine handles stabilization and hotplug logic
-   dw_process_screen_change_event_locked(full_scan);
-
-   g_mutex_unlock(&process_event_mutex);
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "unlocked process_event_mutex");
+   process_screen_change_event(full_scan);
 
    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Unlocking master_dw_mutex, thread_id = %d", TID());
    g_mutex_unlock(&master_dw_mutex);
