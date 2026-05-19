@@ -490,7 +490,8 @@ dw_redetect_displays() {
    // (which is usually the case when PowerDevil reacts to a connection event), 
    // we can skip the redundant hardware rescan as the internal state is already updated.
    if (bypass_quiesce && (cur_monotonic_nanosec() - last_bus_scan_nanos < MILLIS2NANOS(2000)) &&
-       !dw_has_any_transitional_bus_machines()) {
+       !dw_has_any_transitional_bus_machines() &&
+       !dw_has_any_invalid_active_nonlaptop_displays()) {
       SYSLOG2(DDCA_SYSLOG_NOTICE, "dw_redetect_displays(): Redetection redundant due to recent watch scan. Skipping hardware rescan.");
       goto skip_rescan;
    }

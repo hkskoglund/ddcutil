@@ -308,7 +308,11 @@ static void snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_Stat
    snapshot->hardware_present = hardware_exists && hardware_responsive;
    snapshot->businfo = snapshot->hardware_present ? i2c_get_and_check_bus_info(busno) : i2c_find_bus_info_by_busno(busno);
    snapshot->is_laptop = (snapshot->businfo && (snapshot->businfo->flags & I2C_BUS_LAPTOP));
-   snapshot->dref_exists = (GET_DREF_BY_BUSNO(busno, true) != NULL);
+
+   // Check if an active (non-disconnected) Display_Ref already exists for this bus.
+   // Use ignore_invalid=false to find displays even if DDC is not yet verified (dispno == -1).
+   Display_Ref * dref = GET_DREF_BY_BUSNO(busno, false);
+   snapshot->dref_exists = (dref && !dref->disconnected);
 }
 
 /* ============================================================
@@ -753,6 +757,30 @@ bool dw_has_any_transitional_bus_machines()
          return true;
    }
    return false;
+}
+
+/** Checks if any active (non-disconnected) Display_Ref is in an invalid state 
+ *  (e.g. DDC not yet verified).
+ *  @return true if at least one such Display_Ref exists.
+ */
+bool dw_has_any_invalid_active_nonlaptop_displays()
+{
+   bool result = false;
+   g_mutex_lock(&all_display_refs_mutex);
+   if (all_display_refs) {
+      for (int i = 0; i < all_display_refs->len; i++) {
+         Display_Ref * dref = g_ptr_array_index(all_display_refs, i);
+         if (dref && !dref->disconnected && dref->dispno <= 0) {
+            I2C_Bus_Info * businfo = dref->detail;
+            if (businfo && !(businfo->flags & I2C_BUS_LAPTOP)) {
+               result = true;
+               break;
+            }
+         }
+      }
+   }
+   g_mutex_unlock(&all_display_refs_mutex);
+   return result;
 }
 
 /** Resets all bus state machines to the EMPTY state.

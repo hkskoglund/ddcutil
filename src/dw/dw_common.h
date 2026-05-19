@@ -110,6 +110,7 @@ extern Bus_Machine_Context bus_status_machines[256];
 
 void dw_update_bus_state_machine(bool full_scan);
 bool dw_has_any_transitional_bus_machines();
+bool dw_has_any_invalid_active_nonlaptop_displays();
 void dw_clear_bus_state_machine();
 void dw_sync_bus_state_machine_with_current_displays();
 void record_active_callback_thread(GThread* thread);
