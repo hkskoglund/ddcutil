@@ -149,13 +149,131 @@ static void dw_prepare_for_sleep_callback(bool preparing) {
 }
 
 
+/** Checks if a recovery scan is needed after resume from sleep.
+ *  @return true if a recovery scan was performed, signaling the caller to restart its loop.
+ */
+static bool check_resume_recovery(Watch_Displays_Data *wdd) {
+   if (dw_resume_scan_needed && !is_system_preparing_for_sleep) {
+      uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
+      if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
+         dw_resume_scan_needed = false;
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Resume stabilization period ended. Performing recovery scan.");
+         if (wdd->watch_mode == Watch_Mode_Udev) {
+            dw_udev_setup_monitor();
+         }
+         g_mutex_lock(&master_dw_mutex);
+         dw_sync_bus_state_machine_with_current_displays();
+         process_screen_change_event(true);
+         g_mutex_unlock(&master_dw_mutex);
+         return true;
+      }
+   }
+   return false;
+}
+
+/** Polling loop for Watch_Mode_Poll. */
+static void watch_loop_poll(Watch_Displays_Data *wdd, GArray *deferred_events) {
+   while (!terminate_watch_thread) {
+      if (check_resume_recovery(wdd)) continue;
+
+      if (deferred_events && deferred_events->len > 0) {
+         dw_emit_deferred_events(deferred_events);
+      }
+
+      // Skip polling loop sleep if transitional state machines need updates.
+      if (!dw_has_any_transitional_bus_machines()) {
+         dw_split_sleep(wdd->watch_loop_millisec);
+      }
+
+      if (terminate_watch_thread) continue;
+
+      invoke_process_screen_change_event(true);
+   }
+}
+
+/** Polling loop for Watch_Mode_Udev. */
+static void watch_loop_udev(Watch_Displays_Data *wdd, GArray *deferred_events) {
+   dw_udev_setup_monitor();
+   while (!terminate_watch_thread) {
+      if (check_resume_recovery(wdd)) continue;
+
+      if (deferred_events && deferred_events->len > 0) {
+         dw_emit_deferred_events(deferred_events);
+      }
+
+      GPtrArray * events = dw_udev_watch(wdd->watch_loop_millisec);
+      if (terminate_watch_thread) {
+         if (events) g_ptr_array_free(events, true);
+         continue;
+      }
+
+      bool event_occurred = (events != NULL);
+      if (events) {
+         g_ptr_array_free(events, true);
+         // Debounce delay to let sysfs/drivers settle
+         SLEEP_MILLIS_SIMPLE(100);
+      }
+
+      if (event_occurred || dw_has_any_transitional_bus_machines()) {
+         invoke_process_screen_change_event(event_occurred);
+      }
+   }
+   dw_udev_stop_monitor();
+}
+
+#ifdef USE_X11
+/** Polling loop for Watch_Mode_Xevent. */
+static void watch_loop_xevent(Watch_Displays_Data *wdd, GArray *deferred_events) {
+   bool debug = false;
+   while (!terminate_watch_thread) {
+      if (check_resume_recovery(wdd)) continue;
+
+      if (deferred_events && deferred_events->len > 0) {
+         dw_emit_deferred_events(deferred_events);
+      }
+
+      if (terminate_watch_thread) continue;
+
+      bool event_found = false;
+      if (terminate_using_x11_event) {
+         event_found = dw_next_X11_event_of_interest(wdd->evdata);
+         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "event_found=%s", sbool(event_found));
+         if (!event_found) {
+            terminate_watch_thread = true;
+            continue;
+         }
+         SLEEP_MILLIS_SIMPLE(100);
+      } else {
+         event_found = dw_detect_xevent_screen_change(wdd->evdata, wdd->watch_loop_millisec);
+         if (event_found) {
+            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Screen change event occurred");
+            SLEEP_MILLIS_SIMPLE(100);
+         } else {
+            continue;
+         }
+      }
+      invoke_process_screen_change_event(true);
+   }
+}
+#endif
+
+static void dispatch_watch_loop(Watch_Displays_Data *wdd, GArray *deferred_events) {
+   switch (wdd->watch_mode) {
+   case Watch_Mode_Poll:   watch_loop_poll(wdd, deferred_events);   break;
+   case Watch_Mode_Udev:   watch_loop_udev(wdd, deferred_events);   break;
+#ifdef USE_X11
+   case Watch_Mode_Xevent: watch_loop_xevent(wdd, deferred_events); break;
+#endif
+   default: PROGRAM_LOGIC_ERROR("Unexpected watch_mode: %d", wdd->watch_mode); break;
+   }
+}
+
 /** Function that executes in the display watch thread.
  *
  *  @param   data  pointer to a #Watch_Displays_Data struct
  */
 gpointer dw_watch_display_connections(gpointer data) {
    bool debug = false;
-   bool use_deferred_event_queue = false;
    Watch_Displays_Data * wdd = data;
    assert(wdd && memcmp(wdd->marker, WATCH_DISPLAYS_DATA_MARKER, 4) == 0);
    assert(wdd->watch_mode == Watch_Mode_Xevent  || wdd->watch_mode == Watch_Mode_Poll || wdd->watch_mode == Watch_Mode_Udev);
@@ -175,16 +293,6 @@ gpointer dw_watch_display_connections(gpointer data) {
           sbool(wdd->event_classes & DDCA_EVENT_CLASS_DPMS));
 #endif
 
-   /* May need to wait on startup or during redetection when buses are discarded.
-   int wait_loop_ct = 0;
-   while (!all_i2c_buses && !terminate_watch_thread) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Waiting for all_i2c_buses initialization...");
-      if (wait_loop_ct++ % 20 == 0) {
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Waiting for all_i2c_buses (loop count: %d)", wait_loop_ct);
-      }
-      SLEEP_MILLIS_SIMPLE(500);
-   } */
-
    // Sync the state machine with existing displays. This ensures that we start 
    // in BUS_ST_READY for hardware already known to the library, avoiding
    // redundant stabilization delays on startup or resume.
@@ -192,130 +300,25 @@ gpointer dw_watch_display_connections(gpointer data) {
    dw_sync_bus_state_machine_with_current_displays();
    g_mutex_unlock(&master_dw_mutex);
 
-   pid_t cur_pid = getpid();
-   pid_t cur_tid = get_thread_id();
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Our process id: %d, our thread id: %d", cur_pid, cur_tid);
-
-#ifdef WATCH_DPMS
-   bool watch_dpms = wdd->event_classes & DDCA_EVENT_CLASS_DPMS;
-   BS256 bs_sleepy_buses   = EMPTY_BIT_SET_256;
-#endif
-
    GArray * deferred_events = NULL;
+   bool use_deferred_event_queue = false;
    if (use_deferred_event_queue) {
       deferred_events = g_array_new(false,      // zero_terminated
                                     false,      // clear
                                     sizeof(DDCA_Display_Status_Event));
    }
 
-   if (wdd->watch_mode == Watch_Mode_Udev) {
-      dw_udev_setup_monitor();
-   }
-
    ldbus_register_prepare_for_sleep_callback(dw_prepare_for_sleep_callback);
 
-   int slept_millisec = 0;   // will contain length of final sleep
-
-   while (!terminate_watch_thread) {
-      if (dw_resume_scan_needed && !is_system_preparing_for_sleep) {
-         uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
-         if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
-            dw_resume_scan_needed = false;
-            SYSLOG2(DDCA_SYSLOG_NOTICE, "Resume stabilization period ended. Performing recovery scan.");
-            if (wdd->watch_mode == Watch_Mode_Udev) {
-               dw_udev_setup_monitor();
-            }
-            g_mutex_lock(&master_dw_mutex);
-            dw_sync_bus_state_machine_with_current_displays();
-            process_screen_change_event(true);
-            g_mutex_unlock(&master_dw_mutex);
-            continue;
-         }
-      }
-
-      if (deferred_events && deferred_events->len > 0) {
-         dw_emit_deferred_events(deferred_events);
-      }
-      else if (wdd->watch_mode == Watch_Mode_Poll) {
-         // Skip polling loop sleep if transitional state machines need updates.
-         // This ensures faster stabilization than the full poll interval.
-         if (!dw_has_any_transitional_bus_machines()) {
-            slept_millisec = dw_split_sleep(wdd->watch_loop_millisec);
-         }
-      }
-
-      if (terminate_watch_thread)
-         continue;
-
-      bool event_occurred = false;
-      bool full_scan = true;
-      if (wdd->watch_mode == Watch_Mode_Udev) {
-         GPtrArray * events = dw_udev_watch(wdd->watch_loop_millisec);
-         if (terminate_watch_thread) {
-            if (events) g_ptr_array_free(events, true);
-            continue;
-         }
-         event_occurred = (events != NULL);
-         full_scan = event_occurred;
-         if (events) {
-            event_occurred = true;
-
-            // Debounce delay to let sysfs/drivers settle after the burst of events (for reading status and dpms)
-            SLEEP_MILLIS_SIMPLE(100);
-         }
-         if (!event_occurred && !dw_has_any_transitional_bus_machines())
-            continue;
-      }
-
-#ifdef USE_X11
-      else
-      if (wdd->watch_mode == Watch_Mode_Xevent) {
-         if (terminate_using_x11_event) {
-            bool event_found = dw_next_X11_event_of_interest(wdd->evdata);
-            // either display changed or terminate signaled
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "event_found=%s", sbool(event_found));
-            if (!event_found) {
-               terminate_watch_thread = true;
-               continue;
-            }
-            SLEEP_MILLIS_SIMPLE(100);
-         }
-
-         else {
-            bool event_found = dw_detect_xevent_screen_change(wdd->evdata,  wdd->watch_loop_millisec);
-            if (event_found) {
-               DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Screen change event occurred");
-               SLEEP_MILLIS_SIMPLE(100);
-            }
-            else
-               continue;
-         }
-      }
-#endif
-
-      invoke_process_screen_change_event(full_scan);
-
-   } // while()
+   dispatch_watch_loop(wdd, deferred_events);
 
    ldbus_unregister_prepare_for_sleep_callback(dw_prepare_for_sleep_callback);
 
-   if (wdd->watch_mode == Watch_Mode_Udev) {
-      dw_udev_stop_monitor();
-   }
+   DBGTRC_DONE(debug, TRACE_GROUP, "Terminating thread.");
 
-   // n. slept == 0 if no sleep was performed
-   DBGTRC_DONE(debug, TRACE_GROUP,
-         "Terminating thread.  Final polling sleep was %d millisec.", slept_millisec);
-   
    // Note: wdd is managed by dw_main.c to avoid dangling pointers in global_wdd.
    // The watch loop cleanup here should focus on thread-local resources.
    
-   if (deferred_events)
-      g_array_free(deferred_events, true);
-#ifdef WATCH_DPMS
-   if (watch_dpms)
-      g_ptr_array_free(sleepy_connectors, true);
-#endif
    free_current_traced_function_stack();
    return NULL;    // satisfy compiler check that value returned
 }
