@@ -87,6 +87,7 @@ uint16_t poll_watch_loop_millisec = DEFAULT_POLL_WATCH_LOOP_MILLISEC;
 uint16_t xevent_watch_loop_millisec = DEFAULT_XEVENT_WATCH_LOOP_MILLISEC;
 
 _Atomic bool is_system_preparing_for_sleep = false;
+_Atomic bool dw_resume_scan_needed = false;
 
 _Atomic bool terminate_watch_thread = false;
 _Atomic bool terminate_using_x11_event = false;

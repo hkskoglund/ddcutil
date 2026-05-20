@@ -51,16 +51,22 @@ static struct udev* udev = NULL;
 static struct udev_monitor *mon = NULL;
 static int monitor_fd = -1;
 static GMutex udev_monitor_mutex;
-static _Atomic bool resume_scan_needed = false;
 
-/** Internal function to create and start the udev monitor. */
-static void dw_udev_monitor_setup_internal() {
-   g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&udev_monitor_mutex);
-   if (!mon) {
+/** Function to create and start the udev monitor. 
+ *  Initializes the udev library context and mutex if not already set. */
+void dw_udev_setup_monitor() {
+   bool debug = false;
+   if (!udev) {
+      udev = udev_new();
       if (!udev) {
-         SYSLOG2(DDCA_SYSLOG_ERROR, "udev: Context is NULL, cannot setup monitor");
+         SYSLOG2(DDCA_SYSLOG_ERROR, "udev: Failed to initialize udev library");
          return;
       }
+      DBGTRC_STARTING(debug, TRACE_GROUP, "Initial udev context setup");
+   }
+
+   g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&udev_monitor_mutex);
+   if (!mon) {
       mon = udev_monitor_new_from_netlink(udev, "udev");
       if (mon) {
          udev_monitor_filter_add_match_subsystem_devtype(mon, "drm", NULL);
@@ -75,65 +81,18 @@ static void dw_udev_monitor_setup_internal() {
    }
 }
 
-/** Internal function to stop and destroy the udev monitor. */
-static void dw_udev_monitor_teardown_internal() {
-   g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&udev_monitor_mutex);
-   if (mon) {
-      udev_monitor_unref(mon);
-      mon = NULL;
-      monitor_fd = -1;
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Monitor stopped");
-   }
-}
-
-/** Callback function to update the is_system_preparing_for_sleep flag.
- *  Registered with the DBus sleep watch thread.
- */
-static void udev_prepare_for_sleep_callback(bool preparing) {
-    if (preparing) {
-        is_system_preparing_for_sleep = true;
-        // Stop the udev monitor. This ensures that no events generated 
-        // during the hardware power-down phase are buffered.
-        dw_udev_monitor_teardown_internal();
-        // Reset the state machine to EMPTY. Avoids ghost events from hardware
-        // vanishing during power-down.
-        g_mutex_lock(&master_dw_mutex);
-        dw_clear_bus_state_machine();
-        g_mutex_unlock(&master_dw_mutex);
-        resume_scan_needed = false;
-    } else {
-        is_system_preparing_for_sleep = false;
-        // PC is resuming. Delay re-establishing the udev monitor to avoid
-        // processing false events during hardware stabilization.
-        // Handled in dw_udev_watch().
-        resume_scan_needed = true;
-    }
-    SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: System is %s for sleep. is_system_preparing_for_sleep = %s",
-            preparing ? "preparing" : "resuming", sbool(is_system_preparing_for_sleep));
-}
-
-void dw_udev_setup() {
+/** Function to stop the udev monitor and release the library context. */
+void dw_udev_stop_monitor() {
    bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "");
-
-   udev = udev_new();
-   if (!udev) {
-      SYSLOG2(DDCA_SYSLOG_ERROR, "udev: Failed to initialize udev library");
-      return;
+   {
+      g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&udev_monitor_mutex);
+      if (mon) {
+         udev_monitor_unref(mon);
+         mon = NULL;
+         monitor_fd = -1;
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Monitor stopped");
+      }
    }
-   g_mutex_init(&udev_monitor_mutex);
-   dw_udev_monitor_setup_internal();
-
-   ldbus_register_prepare_for_sleep_callback(udev_prepare_for_sleep_callback);
-   DBGTRC_DONE(debug, TRACE_GROUP, "");
-}
-
-
-void dw_udev_teardown() {
-   bool debug = false;
-   ldbus_unregister_prepare_for_sleep_callback(udev_prepare_for_sleep_callback);
-   dw_udev_monitor_teardown_internal();
-   g_mutex_clear(&udev_monitor_mutex);
    if (udev) {
       udev_unref(udev);
       udev = NULL;
@@ -194,22 +153,6 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
 
    GPtrArray * events = NULL;
    while (!events && !terminate_watch_thread) {
-      if (!is_system_preparing_for_sleep) {
-         uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
-         if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
-            dw_udev_monitor_setup_internal();
-            if (resume_scan_needed) {
-               resume_scan_needed = false;
-               SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Delay over after resume. Triggering full hardware scan.");
-               g_mutex_lock(&master_dw_mutex);
-               dw_sync_bus_state_machine_with_current_displays();
-               g_mutex_unlock(&master_dw_mutex);
-               events = g_ptr_array_new_with_free_func((GDestroyNotify)free_udev_event_result);
-               break;
-            }
-         }
-      }
-
       struct pollfd monitor_poll_fd = { .fd = -1, .events = POLLIN };
       {
          g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&udev_monitor_mutex);
@@ -340,7 +283,8 @@ bye:
 
 
 void init_dw_udev2() {
-   RTTI_ADD_FUNC(dw_udev_setup);
-   RTTI_ADD_FUNC(dw_udev_teardown);
+   g_mutex_init(&udev_monitor_mutex);
    RTTI_ADD_FUNC(dw_udev_watch);
+   RTTI_ADD_FUNC(dw_udev_setup_monitor);
+   RTTI_ADD_FUNC(dw_udev_stop_monitor);
 }

@@ -122,6 +122,31 @@ void invoke_process_screen_change_event(bool full_scan)
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "");
 }
 
+/** Callback function to update the is_system_preparing_for_sleep flag.
+ *  Registered with the DBus sleep watch thread.
+ */
+static void dw_prepare_for_sleep_callback(bool preparing) {
+   if (preparing) {
+      is_system_preparing_for_sleep = true;
+      // Stop the udev monitor if active. This ensures that no events generated 
+      // during the hardware power-down phase are buffered.
+      dw_udev_stop_monitor();
+      
+      // Reset the state machine to EMPTY. Avoids ghost events from hardware
+      // vanishing during power-down.
+      g_mutex_lock(&master_dw_mutex);
+      dw_clear_bus_state_machine();
+      g_mutex_unlock(&master_dw_mutex);
+      
+      dw_resume_scan_needed = false;
+   } else {
+      is_system_preparing_for_sleep = false;
+      // Trigger full scan logic when stabilization period ends
+      dw_resume_scan_needed = true;
+   }
+   SYSLOG2(DDCA_SYSLOG_NOTICE, "System is %s for sleep. is_system_preparing_for_sleep = %s",
+           preparing ? "preparing" : "resuming", sbool(is_system_preparing_for_sleep));
+}
 
 
 /** Function that executes in the display watch thread.
@@ -184,12 +209,30 @@ gpointer dw_watch_display_connections(gpointer data) {
    }
 
    if (wdd->watch_mode == Watch_Mode_Udev) {
-      dw_udev_setup();
+      dw_udev_setup_monitor();
    }
+
+   ldbus_register_prepare_for_sleep_callback(dw_prepare_for_sleep_callback);
 
    int slept_millisec = 0;   // will contain length of final sleep
 
    while (!terminate_watch_thread) {
+      if (dw_resume_scan_needed && !is_system_preparing_for_sleep) {
+         uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
+         if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
+            dw_resume_scan_needed = false;
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "Resume stabilization period ended. Performing recovery scan.");
+            if (wdd->watch_mode == Watch_Mode_Udev) {
+               dw_udev_setup_monitor();
+            }
+            g_mutex_lock(&master_dw_mutex);
+            dw_sync_bus_state_machine_with_current_displays();
+            process_screen_change_event(true);
+            g_mutex_unlock(&master_dw_mutex);
+            continue;
+         }
+      }
+
       if (deferred_events && deferred_events->len > 0) {
          dw_emit_deferred_events(deferred_events);
       }
@@ -254,8 +297,10 @@ gpointer dw_watch_display_connections(gpointer data) {
 
    } // while()
 
+   ldbus_unregister_prepare_for_sleep_callback(dw_prepare_for_sleep_callback);
+
    if (wdd->watch_mode == Watch_Mode_Udev) {
-      dw_udev_teardown();
+      dw_udev_stop_monitor();
    }
 
    // n. slept == 0 if no sleep was performed
@@ -281,4 +326,5 @@ void init_dw_poll() {
    RTTI_ADD_FUNC(dw_watch_display_connections);
    RTTI_ADD_FUNC(invoke_process_screen_change_event);
    RTTI_ADD_FUNC(process_screen_change_event);
+   RTTI_ADD_FUNC(dw_prepare_for_sleep_callback);
 }
