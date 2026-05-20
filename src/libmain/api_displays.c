@@ -464,6 +464,11 @@ ddca_redetect_displays() {
    bool debug = false;
    API_PROLOGX(debug, NORESPECT_QUIESCE, "");
 
+   if (dw_is_running_under_powerdevil()) {
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "ddca_redetect_displays(): PowerDevil detected - forced early exit (EXPERIMENTAL)");
+      API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OK, "Forced early exit for PowerDevil");
+   }
+
    DDCA_Status ddcrc = 0;
 #ifdef WATCH_DISPLAYS
    bool perform_detect = true;
@@ -488,17 +493,11 @@ ddca_redetect_displays() {
 
    if (perform_detect) {
       ddca_redetect_active = true;
-      // powerdevil (pr 10 may 2026) does a total redetect when a new display is connected, which tears down watch and recheck threads
-      bool bypass_quiesce = dw_is_running_under_powerdevil();
 
-      if (bypass_quiesce) {
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "ddca_redetect_displays() bypassing quiesce for PowerDevil");
-      }
-
-      if (!bypass_quiesce) quiesce_api();
+      quiesce_api();
       erec = dw_redetect_displays();
       ddcrc = ERRINFO_STATUS(erec);
-      if (!bypass_quiesce) unquiesce_api();
+      unquiesce_api();
       ddca_redetect_active = false;
    }
 #else

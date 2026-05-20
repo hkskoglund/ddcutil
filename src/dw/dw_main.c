@@ -468,29 +468,10 @@ dw_redetect_displays() {
    DDCA_Display_Event_Class enabled_classes = DDCA_EVENT_CLASS_NONE;
    DDCA_Status active_rc = dw_get_active_watch_classes(&enabled_classes);
    DDCA_Status stop_watch_rc = DDCRC_OK;
-   bool bypass_quiesce = is_running_under_powerdevil;
 
-   // Protect against concurrent recheck thread operations and 
-   // ensure state machine consistency during the rescan.
-   // Acquire master lock before watch_thread_mutex to maintain consistent lock order.
    g_mutex_lock(&master_dw_mutex);
 
-   if (bypass_quiesce) {
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "dw_redetect_displays() bypassing watch thread restart for PowerDevil");
-      g_mutex_lock(&watch_thread_mutex);
-   }
-
-   // Coordination with state machine: If the watch thread recently completed a full scan
-   // (which is usually the case when PowerDevil reacts to a connection event), 
-   // we can skip the redundant hardware rescan as the internal state is already updated.
-   if (bypass_quiesce && (cur_monotonic_nanosec() - last_bus_scan_nanos < MILLIS2NANOS(2000)) &&
-       !dw_has_any_transitional_bus_machines() &&
-       !dw_has_any_invalid_active_nonlaptop_displays()) {
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "dw_redetect_displays(): Redetection redundant due to recent watch scan. Skipping hardware rescan.");
-      goto skip_rescan;
-   }
-
-   if (active_rc == DDCRC_OK && !bypass_quiesce) {
+   if (active_rc == DDCRC_OK) {
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling ddc_stop_watch_displays()");
       stop_watch_rc = dw_stop_watch_displays(/*wait*/ true, &enabled_classes);
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "ddc_stop_watch_displays() returned %s",
@@ -539,25 +520,20 @@ dw_redetect_displays() {
    if (debug) {
       ddc_dbgrpt_drefs("all_displays:", all_display_refs, 1);
    }
-   if (active_rc == DDCRC_OK && stop_watch_rc==DDCRC_OK && !bypass_quiesce) {
+   if (active_rc == DDCRC_OK && stop_watch_rc==DDCRC_OK) {
       err = dw_start_watch_displays(enabled_classes);
       if (err)
          MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "dw_start_watch_displays() returned %s",
                                            errinfo_summary(err));
    }
 
-skip_rescan:
-   if (bypass_quiesce) {
-      g_mutex_unlock(&watch_thread_mutex);
-   }
-   else {
-      if (active_rc != DDCRC_OK)
-         MSG_W_SYSLOG(DDCA_SYSLOG_WARNING,
-               "watch displays not started because no prior watch classes detected");
-      if (stop_watch_rc != DDCRC_OK)
-         MSG_W_SYSLOG(DDCA_SYSLOG_WARNING,
-               "watch displays not started because not running at start of redetection");
-   }
+   if (active_rc != DDCRC_OK)
+      MSG_W_SYSLOG(DDCA_SYSLOG_WARNING,
+            "watch displays not started because no prior watch classes detected");
+   if (stop_watch_rc != DDCRC_OK)
+      MSG_W_SYSLOG(DDCA_SYSLOG_WARNING,
+            "watch displays not started because not running at start of redetection");
+   
    g_mutex_unlock(&master_dw_mutex);
 
    SYSLOG2(DDCA_SYSLOG_NOTICE, "Display redetection finished.");
@@ -612,7 +588,8 @@ void init_dw_main() {
 #ifdef __linux__
    if (program_invocation_short_name &&
        (strcmp(program_invocation_short_name, "powerdevil") == 0 ||
-        strcmp(program_invocation_short_name, "org_kde_powerdevil") == 0)) {
+        strcmp(program_invocation_short_name, "org_kde_powerdevil") == 0 ||
+        strcmp(program_invocation_short_name, "plasma-powerdevil") == 0)) {
       is_running_under_powerdevil = true;
       // Use raw syslog() because ddcutil's SYSLOG2 macro depends on variables 
       // (syslog_level, enable_syslog) that are not yet initialized during 
