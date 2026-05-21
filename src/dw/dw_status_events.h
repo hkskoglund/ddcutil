@@ -17,6 +17,7 @@ typedef struct {
    char                              marker[4];
    DDCA_Display_Status_Callback_Func func;
    DDCA_Display_Status_Event         event;
+   Display_Ref *                     dref_to_free;
 } Callback_Queue_Entry;
 
 gpointer dw_execute_callback_func(gpointer data);

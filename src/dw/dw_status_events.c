@@ -95,7 +95,7 @@ gpointer dw_execute_callback_func(gpointer data) {
 
       char * buf = g_strdup_printf("Invoking callback function %p for event %s in this thread "PRItid,
             cqe->func, display_status_event_repr_t(cqe->event), TID());
-      SYSLOG2(DDCA_SYSLOG_INFO, "%s", buf);
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "%s", buf);
       free(buf);
 
       // in case the callback function calls an API function that resets the traced function stack:
@@ -110,16 +110,21 @@ gpointer dw_execute_callback_func(gpointer data) {
 
       buf = g_strdup_printf("Callback function %p for event %s complete",
             cqe->func, display_status_event_repr_t(cqe->event));
-      SYSLOG2(DDCA_SYSLOG_INFO, "%s", buf);
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "%s", buf);
       free(buf);
       DBGTRC_DONE(debug, TRACE_GROUP, "Event %s callback execution complete", display_status_event_repr_t(cqe->event));
 
       remove_active_callback_thread(g_thread_self());
 
+      Display_Ref * dref_to_free = cqe->dref_to_free;
       dw_free_callback_queue_entry(cqe);
 
       ddc_close_all_displays_for_current_thread(/*error_if_open=*/ true);
       unlock_all_displays_for_current_thread();
+
+      if (dref_to_free) {
+         free_display_ref(dref_to_free);
+      }
    }
 
    if (traced_function_stack_enabled) {
@@ -231,29 +236,38 @@ void dw_emit_display_status_record(
    DBGTRC_STARTING(debug, TRACE_GROUP, "evt=%s", display_status_event_repr_t(evt));
    SYSLOG2(DDCA_SYSLOG_NOTICE, "Emitting %s",  display_status_event_repr_t(evt));
 
-   // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "evet->dref -> ", dref_reprx_t(evt->dref));
+   Display_Ref * dref = dref_from_published_ddca_dref(evt.dref);
    if (IS_DBGTRC(debug, DDCA_TRC_NONE)) {
-      Display_Ref * dref0 = dref_from_published_ddca_dref(evt.dref);
-      DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "event->dref -> %s", dref_reprx_t(dref0));
+      DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "event->dref -> %s", dref_reprx_t(dref));
    }
+   bool is_disconnect = (evt.event_type == DDCA_EVENT_DISPLAY_DISCONNECTED);
 
    g_mutex_lock(&display_detection_callbacks_mutex);
    int callback_ct = (display_detection_callbacks) ? display_detection_callbacks->len : 0;
    if (callback_ct > 0) {
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Queuing %d callback invocations", callback_ct);
-      SYSLOG2(DDCA_SYSLOG_INFO, "Queuing %d callback invocations", callback_ct);
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "Queuing %d callback invocations", callback_ct);
       for (int ndx = 0; ndx < callback_ct; ndx++)  {
          Callback_Queue_Entry * cqe = calloc(1, sizeof (Callback_Queue_Entry));
          memcpy(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4);
          cqe->event = evt;
          cqe->func =  g_ptr_array_index(display_detection_callbacks, ndx);
+         
+         // If this is a disconnect event, assign the dref to be freed to the last 
+         // callback invocation entry. This ensures all callbacks finish before destruction.
+         if (is_disconnect && (ndx == callback_ct - 1)) {
+            cqe->dref_to_free = dref;
+         }
 
          g_async_queue_push(callback_queue, cqe);
       }
    }
+   else if (is_disconnect && dref) {
+      free_display_ref(dref);
+   }
    g_mutex_unlock(&display_detection_callbacks_mutex);
 
-   SYSLOG2(DDCA_SYSLOG_INFO, "Queued %d event callback(s)", callback_ct);
+   SYSLOG2(DDCA_SYSLOG_NOTICE, "Queued %d event callback(s)", callback_ct);
    DBGTRC_DONE(debug, TRACE_GROUP, "Queued %d event callback(s)", callback_ct);
 }
 
