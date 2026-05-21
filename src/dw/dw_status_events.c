@@ -72,6 +72,7 @@ void dw_free_callback_queue_entry(Callback_Queue_Entry * entry) {
  */
 gpointer dw_execute_callback_func(gpointer data) {
    bool debug = false;
+   (void)data;
    DBGTRC_STARTING(debug, TRACE_GROUP, "Callback worker thread started");
 
    if (traced_function_stack_enabled)
@@ -90,8 +91,10 @@ gpointer dw_execute_callback_func(gpointer data) {
 
       assert(memcmp(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4) == 0);
 
-      DBGTRC_STARTING(debug, TRACE_GROUP, "Executing callback for event %s", display_status_event_repr_t(cqe->event));
-      record_active_callback_thread(g_thread_self());
+      GThread * self = g_thread_self();
+
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Executing callback for event %s", display_status_event_repr_t(cqe->event));
+      record_active_callback_thread(self);
 
       char * buf = g_strdup_printf("Invoking callback function %p for event %s in this thread "PRItid,
             cqe->func, display_status_event_repr_t(cqe->event), TID());
@@ -112,9 +115,9 @@ gpointer dw_execute_callback_func(gpointer data) {
             cqe->func, display_status_event_repr_t(cqe->event));
       SYSLOG2(DDCA_SYSLOG_NOTICE, "%s", buf);
       free(buf);
-      DBGTRC_DONE(debug, TRACE_GROUP, "Event %s callback execution complete", display_status_event_repr_t(cqe->event));
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Event %s callback execution complete", display_status_event_repr_t(cqe->event));
 
-      remove_active_callback_thread(g_thread_self());
+      remove_active_callback_thread(self);
 
       Display_Ref * dref_to_free = cqe->dref_to_free;
       dw_free_callback_queue_entry(cqe);
