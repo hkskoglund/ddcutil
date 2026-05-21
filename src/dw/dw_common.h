@@ -109,7 +109,7 @@ typedef struct {
 
 extern Bus_Machine_Context bus_status_machines[256];
 
-void dw_update_bus_state_machine(bool full_scan);
+void dw_update_bus_state_machine(int target_bus);
 bool dw_has_any_transitional_bus_machines();
 bool dw_has_any_invalid_active_nonlaptop_displays();
 void dw_clear_bus_state_machine();

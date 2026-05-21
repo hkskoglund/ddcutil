@@ -81,13 +81,13 @@ int  retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLIS
 
 /** Updates the bus state machine in response to a screen change event.
  * 
- *  @param  full_scan  If true, forces a complete rescan of all possible I2C buses.
+ *  @param  target_bus  The specific bus number to update, or -1 for all.
  */
-void process_screen_change_event(bool full_scan)
+void process_screen_change_event(int target_bus)
 {
    bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "full_scan=%s", sbool(full_scan));
-   dw_update_bus_state_machine(full_scan);
+   DBGTRC_STARTING(debug, TRACE_GROUP, "target_bus=%d", target_bus);
+   dw_update_bus_state_machine(target_bus);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
@@ -95,9 +95,9 @@ void process_screen_change_event(bool full_scan)
  * 
  *  Ensures the system isn't preparing for sleep before acquiring the master 
  *  display watch mutex and invoking the state machine update.
- *  @param  full_scan  Passed to the underlying state machine update.
+ *  @param  target_bus  Passed to the underlying state machine update.
  */
-void invoke_process_screen_change_event(bool full_scan)
+void invoke_process_screen_change_event(int target_bus)
 {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "");
@@ -114,7 +114,7 @@ void invoke_process_screen_change_event(bool full_scan)
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Processing screen change event");
 
    // The per-bus state machine handles stabilization and hotplug logic
-   process_screen_change_event(full_scan);
+   process_screen_change_event(target_bus);
 
    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Unlocking master_dw_mutex, thread_id = %d", TID());
    g_mutex_unlock(&master_dw_mutex);
@@ -163,7 +163,7 @@ static bool check_resume_recovery(Watch_Displays_Data *wdd) {
          }
          g_mutex_lock(&master_dw_mutex);
          dw_sync_bus_state_machine_with_current_displays();
-         process_screen_change_event(true);
+         process_screen_change_event(-1);
          g_mutex_unlock(&master_dw_mutex);
          return true;
       }
@@ -187,7 +187,7 @@ static void watch_loop_poll(Watch_Displays_Data *wdd, GArray *deferred_events) {
 
       if (terminate_watch_thread) continue;
 
-      invoke_process_screen_change_event(true);
+      invoke_process_screen_change_event(-1);
    }
 }
 
@@ -207,15 +207,33 @@ static void watch_loop_udev(Watch_Displays_Data *wdd, GArray *deferred_events) {
          continue;
       }
 
-      bool event_occurred = (events != NULL);
       if (events) {
+         bool full_scan_requested = false;
+         Bit_Set_256 target_buses = EMPTY_BIT_SET_256;
+
+         for (int i = 0; i < events->len; i++) {
+            Udev_Event_Result *res = g_ptr_array_index(events, i);
+            if (res->busno == -1)
+               full_scan_requested = true;
+            else
+               target_buses = bs256_insert(target_buses, res->busno);
+         }
+
+         if (full_scan_requested) {
+            invoke_process_screen_change_event(-1);
+         } else {
+            for (int i = 0; i < 256; i++) {
+               if (bs256_contains(target_buses, i))
+                  invoke_process_screen_change_event(i);
+            }
+         }
          g_ptr_array_free(events, true);
          // Debounce delay to let sysfs/drivers settle
          SLEEP_MILLIS_SIMPLE(100);
-      }
-
-      if (event_occurred || dw_has_any_transitional_bus_machines()) {
-         invoke_process_screen_change_event(event_occurred);
+      } else if (dw_has_any_transitional_bus_machines()) {
+         // If no new udev events, but we have buses in the middle of 
+         // stabilization, perform a generic update.
+         invoke_process_screen_change_event(-1);
       }
    }
    dw_udev_stop_monitor();
@@ -252,7 +270,7 @@ static void watch_loop_xevent(Watch_Displays_Data *wdd, GArray *deferred_events)
             continue;
          }
       }
-      invoke_process_screen_change_event(true);
+      invoke_process_screen_change_event(-1);
    }
 }
 #endif

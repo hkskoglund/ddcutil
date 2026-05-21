@@ -14,7 +14,7 @@ extern int  retry_thread_sleep_factor_millisec;
 extern uint64_t post_resume_delay_millisec;
 
 gpointer dw_watch_display_connections(gpointer data);
-void invoke_process_screen_change_event(bool full_scan);
+void invoke_process_screen_change_event(int target_bus);
 void init_dw_poll();
 
 #endif /* DW_POLL_H_ */

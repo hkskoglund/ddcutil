@@ -261,8 +261,9 @@ static bool is_unstable_i2c_bus(int busno, const char *bus_name)
  * 
  *  @param  busno     The bus to check.
  *  @param  snapshot  Output structure to fill with hardware details.
+ *  @param  force_ddc_probe If true, bypass sysfs status optimizations.
  */
-static void snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_State current_state)
+static void snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_State current_state, bool force_ddc_probe)
 {
    memset(snapshot, 0, sizeof(Bus_Snapshot));
    bool hardware_exists = i2c_device_exists(busno);
@@ -287,13 +288,13 @@ static void snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_Stat
                bool in_resume_window = (elapsed_resume_ns != UINT64_MAX && 
                                         NANOS2MILLIS(elapsed_resume_ns) < post_resume_delay_millisec);
 
-               if (streq(status, "disconnected") && !in_resume_window) {
+               if (streq(status, "disconnected") && !in_resume_window && !force_ddc_probe && current_state != BUS_ST_ATTACHING) {
                    skip_ddc_probe = true;
                }
                // If we are already READY and sysfs says connected, trust it to save power
                // unless the monitor is supposed to be active (On). For active monitors,
                // we probe DDC to detect input switching or turning the monitor off.
-               else if (streq(status, "connected") && current_state == BUS_ST_READY &&
+               else if (streq(status, "connected") && current_state == BUS_ST_READY && !force_ddc_probe &&
                         snapshot->drm_dpms && !streq(snapshot->drm_dpms, "On")) {
                   hardware_responsive = true;
                   skip_ddc_probe = true;
@@ -541,46 +542,39 @@ static void apply_transition(int busno,
 
 /** Iterates through all potential DDC/CI buses and updates their state machines.
  * 
- *  @param  full_scan  If true, forces a rescan of buses currently in BUS_ST_EMPTY.
- *                     Otherwise, only transitional or ready buses are sampled.
+ *  @param  target_bus  The specific bus number to update (0-255). 
+ *                      If -1, performs a scan of all relevant buses.
  */
-void dw_update_bus_state_machine(bool full_scan)
+void dw_update_bus_state_machine(int target_bus)
 {
    bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "full_scan=%s", sbool(full_scan));
-   Bit_Set_256 possible_buses = EMPTY_BIT_SET_256;
+   DBGTRC_STARTING(debug, TRACE_GROUP, "target_bus=%d", target_bus);
    uint64_t now = cur_monotonic_nanosec();
 
-   if (full_scan) {
-      possible_buses = get_possible_ddc_ci_bus_numbers_using_sysfs_i2c_info();
+   if (target_bus == -1) {
       last_bus_scan_nanos = cur_monotonic_nanosec();
    }
 
-   for (int i = 0; i < 256; i++) {
+   bool targeted_scan = (target_bus != -1);
+   int start = (target_bus >= 0) ? target_bus : 0;
+   int end   = (target_bus >= 0) ? target_bus + 1 : 256;
+
+   for (int i = start; i < end; i++) {
 
       if (terminate_watch_thread)
          break;
 
       Bus_Machine_Context *ctx = &bus_status_machines[i];
 
-      // Only process EMPTY buses if we are performing a full scan AND 
-      // sysfs indicates the bus is a potential DDC/CI candidate.
-      if (ctx->state == BUS_ST_EMPTY) {
-         if (!full_scan || !bs256_contains(possible_buses, i))
+      // If we're not watching laptops, and this is a known laptop bus, skip it.
+      if (!watch_laptops) {
+         I2C_Bus_Info * cached_businfo = i2c_find_bus_info_by_busno(i);
+         if (cached_businfo && (cached_businfo->flags & I2C_BUS_LAPTOP))
             continue;
-
-         // If we're not watching laptops, and this is a known laptop bus, skip it.
-         // This avoids redundant hardware snapshots (e.g. EDID reads) and logging
-         // for buses that we intend to ignore anyway.
-         if (!watch_laptops) {
-            I2C_Bus_Info *cached_businfo = i2c_find_bus_info_by_busno(i);
-            if (cached_businfo && (cached_businfo->flags & I2C_BUS_LAPTOP))
-               continue;
-         }
       }
 
       Bus_Snapshot snapshot;
-      snapshot_hardware(i, &snapshot, ctx->state);
+      snapshot_hardware(i, &snapshot, ctx->state, targeted_scan);
 
       // Determine instability status once if not already known.
       // This avoids redundant sysfs reads in the polling loop.

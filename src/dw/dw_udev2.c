@@ -221,17 +221,21 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
                      bool valid_int = str_to_int(detail->prop_connector, &ival, 10);
                      if (valid_int) {
                         businfo = i2c_find_businfo_by_drm_connector_id(ival);
-                       if (businfo) busno = businfo->busno;
-                        if (businfo) {
-                           connector_msg = g_strdup_printf(
-                               "prop_connector = %d -> /dev/i2c-%d",
-                                 ival, businfo->busno);
-                        }
+                        if (businfo) busno = businfo->busno;
                      }
-                     if (!businfo) {
+                     if (businfo) {
+                        connector_msg = g_strdup_printf(
+                            "prop_connector = %d -> /dev/i2c-%d",
+                              ival, businfo->busno);
+                     } else {
                         connector_msg = g_strdup_printf(
                               "Could not find I2C_Bus_Info for connector id: %s",
                               detail->prop_connector);
+                     }
+                  } else if (detail->prop_subsystem && streq(detail->prop_subsystem, "i2c-dev")) {
+                     if (detail->sysname && strncmp(detail->sysname, "i2c-", 4) == 0) {
+                        busno = atoi(detail->sysname + 4);
+                        connector_msg = g_strdup_printf("i2c-dev event detected for /dev/i2c-%d", busno);
                      }
                   }
 
