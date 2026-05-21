@@ -184,7 +184,7 @@ get_eizo_model_sn_by_report(int fd) {
       result->model[8] = '\0';
       rtrim_in_place(result->sn);
       rtrim_in_place(result->model);
-      free(modelsn);
+      buffer_free(modelsn, __func__);
    }
 
    if (loc)
@@ -409,7 +409,3 @@ void init_usb_edid() {
    RTTI_ADD_FUNC(get_fallback_hiddev_edid);
    RTTI_ADD_FUNC(get_hiddev_edid_with_fallback);
 }
-
-
-
-

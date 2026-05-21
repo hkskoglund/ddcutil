@@ -300,10 +300,9 @@ bool ddcmsg(DDCA_Trace_Group  trace_group,
    bool debug_or_trace = is_tracing(trace_group, filename, funcname);
    if (debug_or_trace || is_report_ddc_errors_enabled()) {
       result = true;
-      char buffer[200];
       va_list args;
       va_start(args, format);
-      vsnprintf(buffer, 200, format, args);
+      char * buffer = g_strdup_vprintf(format, args);
       if (debug_or_trace) {
          // use dbgtrc() for consistent handling of timestamp and thread id prefixes
          dbgtrc(0xff, DBGTRC_OPTIONS_NONE, funcname, lineno, filename, "DDC: %s", buffer);
@@ -316,6 +315,7 @@ bool ddcmsg(DDCA_Trace_Group  trace_group,
             syslog(LOG_WARNING, "%s", buffer);
          }
       }
+      g_free(buffer);
       fflush(fout());
       va_end(args);
    }
@@ -331,11 +331,9 @@ bool logable_msg(DDCA_Syslog_Level log_level,
             ...)
 {
    bool result = true;
-   // char buffer[500];
    va_list args;
    va_start(args, format);
    char * buffer = g_strdup_vprintf(format, args);
-   // vsnprintf(buffer, 500, format, args);
     if (redirect_reports_to_syslog) {
        syslog(LOG_NOTICE, "%s", buffer);
     }
@@ -348,7 +346,7 @@ bool logable_msg(DDCA_Syslog_Level log_level,
    }
    fflush(fout());
    va_end(args);
-   free(buffer);
+   g_free(buffer);
    return result;
 }
 
@@ -674,8 +672,8 @@ static bool vdbgtrc(
             fflush(where);
          }
 
-         free(decorated_msg);
-         free(base_msg);
+         g_free(decorated_msg);
+         g_free(base_msg);
          msg_emitted = true;
       }
    }
@@ -942,7 +940,7 @@ bool dbgtrc_returning_string(
       //    printf("(%s) &args=%p, args=%p\n", __func__, (void*)&args, (void*)args);
       msg_emitted = vdbgtrc(trace_group, options, funcname, lineno, filename, pre_prefix, format, args);
       va_end(args);
-      free(pre_prefix);
+      g_free(pre_prefix);
    }
 
    DBGF(debug, "Done.     Returning %s", sbool(msg_emitted));

@@ -396,7 +396,7 @@ char * find_xdg_data_file(
    char * path = xdg_data_path();
    if (path) {
       result = find_xdg_path_file(path, application, simple_fn);
-      free(path);
+      g_free(path);
    }
 
    if (debug)
@@ -516,4 +516,3 @@ void xdg_tests() {
          find_xdg_cache_file("ddcutil", "capabilities"));
 }
 #endif
-
