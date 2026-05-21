@@ -303,7 +303,14 @@ static void snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_Stat
       }
 
       if (!skip_ddc_probe) {
-         hardware_responsive = i2c_edid_exists(busno);
+         // If we aren't watching laptops, and we know this is a laptop bus from cached info,
+         // we can skip the expensive EDID read.
+         bool skip_laptop_probe = false;
+         if (!watch_laptops && cached_businfo && (cached_businfo->flags & I2C_BUS_LAPTOP)) {
+            skip_laptop_probe = true;
+         }
+         if (!skip_laptop_probe)
+            hardware_responsive = i2c_edid_exists(busno);
       }
    }
 
