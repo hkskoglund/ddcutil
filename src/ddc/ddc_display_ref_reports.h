@@ -16,6 +16,7 @@ void ddc_report_display_by_dref(Display_Ref * dref, int depth);
 int  ddc_report_displays(bool include_invalid_displays, int depth);
 void ddc_dbgrpt_display_ref(Display_Ref * drec, int depth);
 void ddc_dbgrpt_drefs(char * msg, GPtrArray* ptrarray, int depth);
+void ddc_syslog_all_display_refs(const char * msg);
 
 // Initialization
 void init_ddc_display_ref_reports();

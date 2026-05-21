@@ -173,18 +173,19 @@ Display_Ref * dw_remove_display_by_businfo(I2C_Bus_Info * businfo) {
    for (int ndx = 0; ndx < all_display_refs->len; ) {
       Display_Ref * cur_dref = g_ptr_array_index(all_display_refs, ndx);
       if (cur_dref->io_path.io_mode == DDCA_IO_I2C && cur_dref->io_path.path.i2c_busno == busno) {
+         mark_display_ref_removed(cur_dref); // Mark as disconnected
          if (!removed_dref) {
-            mark_display_ref_removed(cur_dref); // Mark as disconnected
             removed_dref = cur_dref; // Keep track of the first one found to return
-            SYSLOG2(DDCA_SYSLOG_NOTICE, "Display on bus %d marked as disconnected", busno);
-            // Keep the reference in the array so it remains resolvable during 
-            // client callback processing.
-            ndx++; 
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "Display on bus %d marked as disconnected and removed from active list", busno);
          } else {
             DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Removing duplicate Display_Ref for bus %d", busno);
-            g_ptr_array_remove_index_fast(all_display_refs, ndx);
-            // Array shrank, ndx now points to the next item
          }
+         // Use steal instead of remove to avoid immediate invocation of the array's
+         // element destroyer (free_display_ref). This ensures that the returned
+         // removed_dref remains valid for use in emitting the disconnection event.
+         // Note: This requires the caller or the event system to handle eventual freeing.
+         g_ptr_array_steal_index_fast(all_display_refs, ndx);
+         // Array shrank, ndx now points to the next item
       } else {
          ndx++; // Move to the next element only if current one was not removed
       }

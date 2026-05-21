@@ -57,6 +57,7 @@
 #include "i2c/i2c_bus_core.h"
 
 #include "ddc/ddc_displays.h"
+#include "ddc/ddc_display_ref_reports.h"
 #include "ddc/ddc_packet_io.h"
 #include "ddc/ddc_vcp.h"
 
@@ -502,6 +503,7 @@ static void apply_transition(int busno,
                   dref->io_path,
                   NULL);
             }
+            ddc_syslog_all_display_refs("After display connected");
          }
       }
    }
@@ -520,6 +522,7 @@ static void apply_transition(int busno,
                removed_dref,
                removed_dref->io_path,
                NULL);
+            ddc_syslog_all_display_refs("After display disconnected");
          }
       }
    }

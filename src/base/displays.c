@@ -38,6 +38,7 @@
 #include "sleep.h"
 #include "rtti.h"
 #include "vcp_version.h"
+#include "ddc/ddc_display_ref_reports.h"
 
 #include "displays.h"
 
@@ -728,6 +729,7 @@ void mark_display_ref_removed(Display_Ref* dref) {
 #endif
    g_mutex_lock(&dref->disconnect_mutex);
    dref->disconnected = true;
+   dref->flags |= DREF_DISCONNECTED;
    dref->detail = NULL;
    g_mutex_unlock(&dref->disconnect_mutex);
    DBGTRC_DONE(debug, DDCA_TRC_CONN, "dref=%s", dref_repr_t(dref));
@@ -1353,9 +1355,12 @@ Display_Ref * get_dref_by_busno_or_connector(
    assert(all_display_refs);
 
    Display_Ref * result = NULL;
+   Display_Ref * disconnected_fallback = NULL;
    int non_removed_ct = 0;
    GHashTable* seen_refs = g_hash_table_new(NULL, NULL);
-   uint64_t highest_non_removed_creation_timestamp = 0;
+   uint64_t highest_active_ts = 0;
+   uint64_t highest_disconnected_ts = 0;
+
    // lock entire function on the extremely rare possibility that recovery
    // will mark a display ref removed
    g_mutex_lock(&all_display_refs_mutex);
@@ -1409,14 +1414,25 @@ Display_Ref * get_dref_by_busno_or_connector(
       if ( (busno >= 0 && cur_dref->io_path.path.i2c_busno == busno) ||
            (connector  && streq(connector, cur_dref->drm_connector) ) )
       {
-         // the match should only happen once, but count matches as check
-         non_removed_ct++;
-         if (cur_dref->creation_timestamp > highest_non_removed_creation_timestamp) {
-            highest_non_removed_creation_timestamp = cur_dref->creation_timestamp;
-            result = cur_dref;
+         if (!cur_dref->disconnected) {
+            non_removed_ct++;
+            if (cur_dref->creation_timestamp > highest_active_ts) {
+               highest_active_ts = cur_dref->creation_timestamp;
+               result = cur_dref;
+            }
+         } else if (!ignore_invalid) {
+            if (cur_dref->creation_timestamp > highest_disconnected_ts) {
+               highest_disconnected_ts = cur_dref->creation_timestamp;
+               disconnected_fallback = cur_dref;
+            }
          }
       }
    }
+
+   if (!result) {
+      result = disconnected_fallback;
+   }
+
    // assert(non_removed_ct <= 1);
    if (non_removed_ct > 1) {
       if (!ignore_invalid) {
@@ -1428,15 +1444,18 @@ Display_Ref * get_dref_by_busno_or_connector(
       SEVEREMSG("Multiple non-removed displays on device %s detected. "
                 "All but the most recent are being marked DREF_DISCONNECTED.",
                 dpath_repr_t(&result->io_path));
+      ddc_syslog_all_display_refs("Multiple non-removed displays detected");
       for (int ndx = 0; ndx < all_display_refs->len; ndx++) {
          Display_Ref * cur_dref = g_ptr_array_index(all_display_refs, ndx);
-         if (cur_dref->io_path.io_mode != DDCA_IO_I2C)
+         if (cur_dref->io_path.io_mode != DDCA_IO_I2C || cur_dref->disconnected)
             continue;
          if ( (busno >= 0 && cur_dref->io_path.path.i2c_busno == busno) ||
               (connector  && streq(connector, cur_dref->drm_connector) ) )
          {
             if (cur_dref != result) {
-               SEVEREMSG("Marking dref %s removed", dref_reprx_t(cur_dref));
+               if (debug) {
+                  SEVEREMSG("Marking redundant dref %s removed", dref_reprx_t(cur_dref));
+               }
                mark_display_ref_removed(cur_dref);
             }
          }

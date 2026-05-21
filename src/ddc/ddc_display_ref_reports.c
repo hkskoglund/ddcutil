@@ -14,10 +14,12 @@
 #include <glib-2.0/glib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <syslog.h>
 
 #include "util/data_structures.h"
 #include "util/report_util.h"
 #include "util/string_util.h"
+#include "util/linux_util.h"
 #include "util/sysfs_util.h"
 
 #include "public/ddcutil_types.h"
@@ -59,6 +61,40 @@ struct Results_Table;
 //
 // Display_Ref reports
 //
+
+/** Writes all current display references to the system log with detailed status.
+ *
+ *  @param msg  Header message for the syslog entry.
+ */
+void ddc_syslog_all_display_refs(const char * msg) {
+   GPtrArray * all_displays = ddc_get_all_display_refs();
+   intmax_t tid = get_thread_id();
+
+   syslog(LOG_DEBUG, "[%6jd] %s - Total Display_Refs: %d", tid, msg, all_displays->len);
+
+   for (int ndx = 0; ndx < all_displays->len; ndx++) {
+      Display_Ref * dref = g_ptr_array_index(all_displays, ndx);
+      if (!dref || memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0) {
+         syslog(LOG_DEBUG, "[%6jd] %2d: (Invalid Display_Ref marker)", tid, ndx);
+         continue;
+      }
+      char * flags_str = interpret_dref_flags_t(dref->flags);
+
+      syslog(LOG_DEBUG, "[%6jd] %2d: %s", tid, ndx, dref_repr_t(dref));
+      syslog(LOG_DEBUG, "[%6jd]     Flags: %s", tid, flags_str);
+
+      if (dref->io_path.io_mode == DDCA_IO_I2C && dref->detail) {
+         I2C_Bus_Info * businfo = (I2C_Bus_Info *)dref->detail;
+         // Verify marker to ensure valid I2C_Bus_Info pointer
+         if (businfo && memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0) {
+            syslog(LOG_DEBUG, "[%6jd]     I2C Bus: %d, Connector: %s (Found by: %d)",
+                   tid, businfo->busno,
+                   businfo->drm_connector_name ? businfo->drm_connector_name : "(none)",
+                   businfo->drm_connector_found_by);
+         }
+      }
+   }
+}
 
 /** Gets the controller firmware version as a string
  *
@@ -770,4 +806,5 @@ void init_ddc_display_ref_reports() {
    RTTI_ADD_FUNC(get_firmware_version_string_t);
    RTTI_ADD_FUNC(record_i2c_edid_use);
    RTTI_ADD_FUNC(report_ambiguous_connector_for_edid);
+   RTTI_ADD_FUNC(ddc_syslog_all_display_refs);
 }
