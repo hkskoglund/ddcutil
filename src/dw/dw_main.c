@@ -178,6 +178,28 @@ resolve_watch_mode(DDC_Watch_Mode initial_mode) {
    return resolved_watch_mode;
 }
 
+/** Ensures that displays are detected and the state machine is synchronized.
+ *  Used to provide a consistent baseline before starting the watch thread.
+ */
+STATIC void
+ensure_initial_detection_and_sync() {
+   g_mutex_lock(&all_display_refs_mutex);
+   if (!all_display_refs || all_display_refs->len == 0) {
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "Performing initial display detection.");
+      i2c_detect_buses();
+
+      if (all_display_refs) {
+          g_ptr_array_free(all_display_refs, TRUE);
+          all_display_refs = NULL;
+      }
+      all_display_refs = ddc_detect_all_displays(&display_open_errors);
+   }
+   g_mutex_unlock(&all_display_refs_mutex);
+
+   g_mutex_lock(&master_dw_mutex);
+   dw_sync_bus_state_machine_with_current_displays();
+   g_mutex_unlock(&master_dw_mutex);
+}
 
 /** Starts thread that watches for changes in display connection status.
  *
@@ -234,28 +256,8 @@ dw_start_watch_displays(DDCA_Display_Event_Class event_classes) {
       }
    }
 
-     // Perform initial display detection if all_display_refs is not yet populated.
-   // This ensures that ddca_get_display_refs() returns actual displays
-   // immediately after initialization, even before the watch thread processes
-   // its first event.
-   g_mutex_lock(&all_display_refs_mutex);
-   if (!all_display_refs || all_display_refs->len == 0) {
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "Performing initial display detection.");
-      // Ensure all_i2c_buses is populated. i2c_detect_buses() handles its own mutex.
-      i2c_detect_buses();
+   ensure_initial_detection_and_sync();
 
-      // If all_display_refs exists but is empty, free it before re-populating.
-      if (all_display_refs) {
-          g_ptr_array_free(all_display_refs, TRUE); // TRUE to free elements
-          all_display_refs = NULL;
-      }
-      all_display_refs = ddc_detect_all_displays(&display_open_errors); // Populates all_display_refs
-   }
-   g_mutex_unlock(&all_display_refs_mutex);
-   g_mutex_lock(&master_dw_mutex);
-   dw_sync_bus_state_machine_with_current_displays(); // Syncs state machine with newly detected displays
-   g_mutex_unlock(&master_dw_mutex);
- 
    DDC_Watch_Mode resolved_watch_mode = resolve_watch_mode(watch_displays_mode);
 #ifdef USE_X11
    XEvent_Data * xevdata  = NULL;
