@@ -190,15 +190,10 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
          if (monitor_poll_fd.revents & POLLIN) {
             struct udev_device *dev;
             int received_ct = 0;
-            // Drain the udev event queue. ppoll() indicates data is available, 
-            // but there may be multiple events buffered in the socket.
-            while (true) {
-               {
-                  g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&udev_monitor_mutex);
-                  dev = mon ? udev_monitor_receive_device(mon) : NULL;
-               }
-               if (!dev)
-                  break;
+
+            g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&udev_monitor_mutex);
+            if (mon) {
+               while ((dev = udev_monitor_receive_device(mon)) != NULL) {
                received_ct++;
 
                Udev_Event_Detail * detail = collect_udev_event_detail(dev);
@@ -264,6 +259,7 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
                SYSLOG2(DDCA_SYSLOG_ERROR,  "Spurious udev wake-up: POLLIN signaled but no device received (errno=%d)", errno);
             }
          }
+      }
          else {
             if (monitor_poll_fd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
                if (is_system_preparing_for_sleep) {

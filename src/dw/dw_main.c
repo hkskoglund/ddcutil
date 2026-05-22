@@ -394,12 +394,10 @@ dw_stop_watch_displays(bool wait, DDCA_Display_Event_Class* enabled_classes_loc)
       if (wait) {
          g_thread_join(watch_thread);
          g_thread_join(recheck_thread);
-         dw_free_watch_displays_data(global_wdd);
       }
       else {
          g_thread_unref(watch_thread);
          g_thread_unref(recheck_thread);
-         // Note: global_wdd is leaked if wait is false, as the thread might still be using it.
       }
       watch_thread = NULL;
       recheck_thread = NULL;

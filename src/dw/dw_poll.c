@@ -408,8 +408,8 @@ gpointer dw_watch_display_connections(gpointer data) {
 
    DBGTRC_DONE(debug, TRACE_GROUP, "Terminating thread.");
 
-   // Note: wdd is managed by dw_main.c to avoid dangling pointers in global_wdd.
-   // The watch loop cleanup here should focus on thread-local resources.
+   // Take ownership of cleanup to prevent leaks in detached stop scenarios.
+   dw_free_watch_displays_data(wdd);
    
    free_current_traced_function_stack();
    return NULL;    // satisfy compiler check that value returned
