@@ -79,6 +79,70 @@ uint64_t post_resume_delay_millisec = DEFAULT_POST_RESUME_DELAY_MILLISEC;
 int  nonudev_poll_loop_millisec = DEFAULT_UDEV_WATCH_LOOP_MILLISEC;
 int  retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLISEC;
 
+/* ============================================================
+ * Internal State Machine Worker (Asynchronous decoupled probing)
+ * ============================================================ */
+
+static GAsyncQueue * dw_update_queue = NULL;
+static GThread *     dw_worker_thread = NULL;
+static _Atomic bool  full_scan_is_queued = false; // Tracks if a full scan (-1) is already in the queue
+
+typedef struct {
+   int target_bus;
+} DW_Update_Task;
+
+/** Worker thread that executes the state machine updates.
+ *  This ensures that slow I2C probes don't block the UDEV/X11 loops.
+ */
+static gpointer dw_state_machine_worker_func(gpointer data) {
+   (void)data;
+   while (!terminate_watch_thread) {
+      DW_Update_Task *task = g_async_queue_pop(dw_update_queue);
+      if (!task || terminate_watch_thread) {
+         free(task);
+         break;
+      }
+
+      // If this was a full scan task, reset the flag as it's now being processed.
+      if (task->target_bus == -1) {
+          atomic_store(&full_scan_is_queued, false);
+      }
+
+      // Execute the actual state machine update with locking
+      invoke_process_screen_change_event(task->target_bus);
+      free(task);
+   }
+   return NULL;
+}
+
+/** Initializes the dedicated state machine worker thread */
+static void init_dw_worker() {
+   if (!dw_update_queue) {
+      dw_update_queue = g_async_queue_new();
+      dw_worker_thread = g_thread_new("dw_worker", dw_state_machine_worker_func, NULL);
+   }
+}
+
+/** Queues a state machine update without blocking the event loop */
+static void queue_process_screen_change_event(int target_bus) {
+   if (!dw_update_queue) {
+      invoke_process_screen_change_event(target_bus); // Fallback to synchronous if worker failed
+      return;
+   }
+
+   // Optimization: If a full scan is requested and one is already queued, ignore the new request.
+   if (target_bus == -1) {
+       if (atomic_load(&full_scan_is_queued)) {
+           // A full scan is already in the queue, no need to add another.
+           return;
+       }
+       atomic_store(&full_scan_is_queued, true);
+   }
+   DW_Update_Task *task = malloc(sizeof(DW_Update_Task));
+   task->target_bus = target_bus;
+   g_async_queue_push(dw_update_queue, task);
+}
+
 /** Updates the bus state machine in response to a screen change event.
  * 
  *  @param  target_bus  The specific bus number to update, or -1 for all.
@@ -187,7 +251,7 @@ static void watch_loop_poll(Watch_Displays_Data *wdd, GArray *deferred_events) {
 
       if (terminate_watch_thread) continue;
 
-      invoke_process_screen_change_event(-1);
+      queue_process_screen_change_event(-1);
    }
 }
 
@@ -220,20 +284,19 @@ static void watch_loop_udev(Watch_Displays_Data *wdd, GArray *deferred_events) {
          }
 
          if (full_scan_requested) {
-            invoke_process_screen_change_event(-1);
+            queue_process_screen_change_event(-1);
          } else {
             for (int i = 0; i < 256; i++) {
                if (bs256_contains(target_buses, i))
-                  invoke_process_screen_change_event(i);
+                  queue_process_screen_change_event(i);
             }
          }
          g_ptr_array_free(events, true);
-         // Debounce delay to let sysfs/drivers settle
-         SLEEP_MILLIS_SIMPLE(100);
+       
       } else if (dw_has_any_transitional_bus_machines()) {
          // If no new udev events, but we have buses in the middle of 
          // stabilization, perform a generic update.
-         invoke_process_screen_change_event(-1);
+         queue_process_screen_change_event(-1);
       }
    }
    dw_udev_stop_monitor();
@@ -270,7 +333,7 @@ static void watch_loop_xevent(Watch_Displays_Data *wdd, GArray *deferred_events)
             continue;
          }
       }
-      invoke_process_screen_change_event(-1);
+      queue_process_screen_change_event(-1);
    }
 }
 #endif
@@ -318,6 +381,8 @@ gpointer dw_watch_display_connections(gpointer data) {
    dw_sync_bus_state_machine_with_current_displays();
    g_mutex_unlock(&master_dw_mutex);
 
+   init_dw_worker();
+
    GArray * deferred_events = NULL;
    bool use_deferred_event_queue = false;
    if (use_deferred_event_queue) {
@@ -331,6 +396,15 @@ gpointer dw_watch_display_connections(gpointer data) {
    dispatch_watch_loop(wdd, deferred_events);
 
    ldbus_unregister_prepare_for_sleep_callback(dw_prepare_for_sleep_callback);
+
+   // Cleanup the worker thread
+   if (dw_update_queue) {
+      g_async_queue_push(dw_update_queue, NULL); // Sentinel to wake and exit
+      if (dw_worker_thread) {
+         g_thread_join(dw_worker_thread);
+         dw_worker_thread = NULL;
+      }
+   }
 
    DBGTRC_DONE(debug, TRACE_GROUP, "Terminating thread.");
 

@@ -551,6 +551,9 @@ void dw_update_bus_state_machine(int target_bus)
    DBGTRC_STARTING(debug, TRACE_GROUP, "target_bus=%d", target_bus);
    uint64_t now = cur_monotonic_nanosec();
 
+   // Debounce delay to let sysfs/drivers settle
+   SLEEP_MILLIS_SIMPLE(100);
+
    if (target_bus == -1) {
       last_bus_scan_nanos = cur_monotonic_nanosec();
    }
