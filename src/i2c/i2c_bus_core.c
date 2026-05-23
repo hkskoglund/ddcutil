@@ -815,96 +815,76 @@ i2c_detect_x37(int fd, char * driver) {
  */
 Error_Info * i2c_check_open_bus_alive(Display_Handle * dh) {
    bool debug = false;
+   
+   // 1. Precondition Assertions
+   assert(dh && dh->dref);
    assert(dh->dref->io_path.io_mode == DDCA_IO_I2C);
+   
    I2C_Bus_Info * businfo = dh->dref->detail;
-   DBGTRC_STARTING(debug, TRACE_GROUP,
-         "dh=%s, busno=%d, businfo=%p", dh_repr(dh), businfo->busno, businfo );
-   assert(businfo && ( memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0) );
-   assert( (businfo->flags & I2C_BUS_EXISTS) &&
-           (businfo->flags & I2C_BUS_PROBED)
-         );
-
-#ifdef REDUNDANT
-   if (current_traced_function_stack_size() > 0) {
-      if (IS_DBGTRC(debug, TRACE_GROUP)) {
-         DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "Traced function stack on entry to i2c_check_open_bus_alive","");
-         // show_backtrace(0);   // all blank lines
-         dbgrpt_current_traced_function_stack(false, true, 0);
-      }
-      syslog(LOG_DEBUG, "Traced function stack on entry to i2c_check_open_bus_alive()");
-      current_traced_function_stack_to_syslog(LOG_DEBUG, /*reverse*/ false);
-   }
-#endif
+   DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%s, busno=%d", dh_repr(dh), businfo->busno);
+   
+   assert(businfo && (memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0));
+   assert((businfo->flags & I2C_BUS_EXISTS) && (businfo->flags & I2C_BUS_PROBED));
 
    Error_Info * err = NULL;
    bool edid_exists = false;
-   int tryctr = 0;
 
+   // 2. Determine Retry Profile (Adjust patience post-resume)
    int max_tries = CHECK_OPEN_BUS_ALIVE_MAX_TRIES;
    int retry_delay_ms = CHECK_OPEN_BUS_ALIVE_RETRY_MILLISEC;
 
-   uint64_t elapsed_since_resume_ms = NANOS2MILLIS(ldbus_elapsed_since_resume_from_sleep_ns());
-   if (elapsed_since_resume_ms < post_resume_delay_millisec) {
-      // System recently resumed from sleep. Hardware (especially DP AUX) may be transiently 
-      // unresponsive. Be more patient to avoid false "disconnected" states.
+   uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
+   uint64_t elapsed_ms = (elapsed_ns == UINT64_MAX) ? UINT64_MAX : NANOS2MILLIS(elapsed_ns);
+   
+   if (elapsed_ms < post_resume_delay_millisec) {
       max_tries = 12;
       retry_delay_ms = 250;
-      DBGTRC(debug, TRACE_GROUP, "Post-resume window (elapsed %"PRIu64" ms). Increasing EDID check patience.", 
-             elapsed_since_resume_ms);
+      DBGTRC(debug, TRACE_GROUP, "Post-resume window (elapsed %" PRIu64 " ms). Increasing patience.", elapsed_ms);
    }
 
-   for (; !edid_exists && tryctr < max_tries; tryctr++) {
+   // 3. Probe EDID Availability Loop
+   int tryctr;
+   for (tryctr = 0; tryctr < max_tries; tryctr++) {
       if (tryctr > 0) {
-         SLEEP_MILLIS_WITH_SYSLOG2(DDCA_SYSLOG_WARNING, retry_delay_ms,
-                          "Retrying i2c_check_edid_exists_by_dh() tryctr=%d/%d, delay=%d ms, dh=%s",
-                          tryctr, max_tries, retry_delay_ms, dh_repr(dh));
+         SLEEP_MILLIS_WITH_SYSLOG2(DDCA_SYSLOG_WARNING, retry_delay_ms, 
+                                   "Retrying EDID check for /dev/i2c-%d (%d/%d)", businfo->busno, tryctr + 1, max_tries);
       }
-#ifdef SYSFS_PROBLEMATIC   // apparently not by driver vfd on Raspberry pi
-      if (businfo->drm_connector_name) {
-         edid_exists = GET_ATTR_EDID(NULL, "/sys/class/drm/", businfo->drm_connector_name, "edid");
-         // edid_exists = i2c_check_bus_responsive_using_drm(businfo->drm_connector_name);  // fails for Nvidia
-      }
-      else {
-         // read edid
-         edid_exists = i2c_check_edid_exists_by_dh(dh);
-      }
-#else
       edid_exists = i2c_check_edid_exists_by_dh(dh);
-#endif
+      if (edid_exists) {
+         break;
+      }
    }
 
+   // 4. Evaluate EDID Results
    if (!edid_exists) {
-      SYSLOG2(DDCA_SYSLOG_ERROR, "/dev/i2c-%d, Checking EDID failed after %d tries (B), since resume: %"PRIu64" ms",
-            businfo->busno, tryctr, elapsed_since_resume_ms);
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "/dev/i2c-%d: Checking EDID failed (A)", businfo->busno);
+      SYSLOG2(DDCA_SYSLOG_ERROR, "/dev/i2c-%d: Checking EDID failed after %d tries", businfo->busno, tryctr);
+      businfo->flags &= ~(I2C_BUS_HAS_EDID | I2C_BUS_ADDR_X37);
       err = ERRINFO_NEW(DDCRC_DISCONNECTED, "Unable to read EDID for /dev/i2c-%d", businfo->busno);
-      businfo->flags &= ~(I2C_BUS_HAS_EDID|I2C_BUS_ADDR_X37);   // ???
-   }
-   else {
-      if (tryctr > 1) {
-         SYSLOG2(DDCA_SYSLOG_WARNING,
-               "/dev/i2c-%d: Checking EDID succeeded after %d tries (G)",
-               businfo->busno, tryctr);
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-               "/dev/i2c-%d: Checking EDID succeeded after %d tries (H)",
-               businfo->busno,tryctr);
-      }
-      char * driver = businfo->driver;
-      int ddcrc = i2c_detect_x37(dh->fd, driver);
-      if (ddcrc){
-         // would DDCRC_DDC_DISABLED, DDCRC_DEAD, DDCRC_UNAVAILBLE be better?
-         err = ERRINFO_NEW(DDCRC_DISCONNECTED,
-               "/dev/i2c-%d: Slave address x37 unresponsive. io status = %s",
-               businfo->busno, psc_desc(ddcrc));
-         businfo->flags &= ~I2C_BUS_ADDR_X37;   // ???
-      }
-   }
-   if (!err) {
-      if (dpms_check_drm_asleep_by_businfo(businfo))
-         err = ERRINFO_NEW(DDCRC_DPMS_ASLEEP,
-               "/dev/i2c-%d", dh->dref->io_path.path.i2c_busno);
+      goto exit_trace;
+   } 
+   
+   if (tryctr > 0) {
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "/dev/i2c-%d: EDID found after %d retries", businfo->busno, tryctr);
    }
 
+   // 5. Check Power/Sleep State (DPMS) 
+   // Checked FIRST because a sleeping monitor will cause x37 to appear unresponsive.
+   if (dpms_check_drm_asleep_by_businfo(businfo)) {
+      err = ERRINFO_NEW(DDCRC_DPMS_ASLEEP, "/dev/i2c-%d is asleep", businfo->busno);
+      goto exit_trace;
+   }
+
+   // 6. Check Slave Address x37 Responsiveness
+   int ddcrc = i2c_detect_x37(dh->fd, businfo->driver);
+   if (ddcrc != 0) {
+      businfo->flags &= ~I2C_BUS_ADDR_X37;
+      // Note: Kept DDCRC_DISCONNECTED per your current implementation choice, 
+      // but change to DDCRC_OTHER if you want to match the function's top docstring.
+      err = ERRINFO_NEW(DDCRC_DISCONNECTED, "/dev/i2c-%d: Slave address x37 unresponsive (%s)", 
+                        businfo->busno, psc_desc(ddcrc));
+   }
+
+exit_trace:
    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "");
    return err;
 }
