@@ -254,6 +254,148 @@ bool in_ddci_open_display() {
 #endif
 
 
+// ----------------------------------------------------------------------
+// Helper: Poll DRM connector status post-resume
+// ----------------------------------------------------------------------
+static Error_Info *
+wait_for_drm_connector(Display_Ref *dref, bool debug)
+{
+   const char * driver_name = dref_get_i2c_driver(dref);
+   DBGTRC_NOPREFIX(false, DDCA_TRC_NONE, "driver_name: %s", driver_name);
+   
+   if (!driver_name || !is_drm_conformant_driver(driver_name) ||
+       !dref->drm_connector || strlen(dref->drm_connector) == 0) {
+      return NULL; // Not applicable, proceed
+   }
+
+   possibly_write_detect_to_status_by_dref(dref);
+   uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
+   uint64_t elapsed_ms = (elapsed_ns == UINT64_MAX) ? UINT64_MAX : NANOS2MILLIS(elapsed_ns);
+   int max_tries = (elapsed_ms < post_resume_delay_millisec) ? 10 : 2;
+
+   for (int tryct = 0; tryct < max_tries; tryct++) {
+      char *status = NULL;
+      RPT_ATTR_TEXT(-1, &status, "/sys/class/drm", dref->drm_connector, "status");
+      bool disconnected = (status && streq(status, "disconnected"));
+      free(status);
+
+      if (!disconnected)
+         return NULL; // Success, monitor is awake
+
+      if (tryct < max_tries - 1) {
+         char *patience_msg = g_strdup_printf("DRM connector %s status disconnected (%s), try %d of %d",
+                                              dref->drm_connector,
+                                              (elapsed_ms < post_resume_delay_millisec) ? "system recently resumed" : "standard check",
+                                              tryct + 1, max_tries);
+         SLEEP_MILLIS_WITH_SYSLOG(1000, "%s", patience_msg);
+         free(patience_msg);
+      } else {
+         DBGTRC_NOPREFIX(debug, TRACE_GROUP, "%s still disconnected", dref_reprx_t(dref));
+         SYSLOG2(DDCA_SYSLOG_WARNING, "%s still disconnected", dref_reprx_t(dref));
+         return ERRINFO_NEW(DDCRC_DISCONNECTED, "Display disconnected");
+      }
+   }
+   return NULL;
+}
+
+// ----------------------------------------------------------------------
+// Helper: I2C initialization & bus validation
+// ----------------------------------------------------------------------
+static Error_Info *
+open_i2c_display(Display_Ref *dref, void *dref_detail, Call_Options callopts, int *out_fd, bool debug)
+{
+   I2C_Bus_Info * businfo = (I2C_Bus_Info *)dref_detail;
+   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "businfo=%p", businfo);
+   TRACED_ASSERT(businfo);
+
+   // Mitigation validation track for historical memory bugs (Issue #556)
+   if (memcmp(businfo, I2C_BUS_INFO_MARKER, 4) != 0) {
+      dbgrpt_current_traced_function_stack(true, false, 0);
+      dbgrpt_published_dref_hash("In ddc_open_display marker mismatch", 0);
+
+      char * msg = g_strdup_printf("dref=%s, businfo->marker = |%.4s| = %s",
+                dref_reprx_t(dref), (char*)businfo, hexstring_t((unsigned char*) businfo->marker, 4));
+      MSG_W_SYSLOG(DDCA_SYSLOG_ERROR, "%s", msg);
+      current_traced_function_stack_to_syslog(LOG_ERR, /*reverse=*/true);
+      published_dref_hash_to_syslog(LOG_ERR, "In ddc_open_display() (3)");
+
+      Error_Info *err = ERRINFO_NEW(DDCRC_INTERNAL_ERROR, "%s", msg);
+      free(msg);
+      return err;
+   }
+
+   if (!businfo->edid) {
+      char * msg = g_strdup_printf("No EDID for device on bus /dev/" I2C "-%d", dref->io_path.path.i2c_busno);
+      MSG_W_SYSLOG(DDCA_SYSLOG_ERROR, "%s", msg);
+      Error_Info *err = ERRINFO_NEW(DDCRC_EDID, "%s", msg);
+      free(msg);
+      return err;
+   }
+
+   DBGMSF(debug, "Calling i2c_open_bus() ...");
+   Error_Info * err2 = i2c_open_bus(dref->io_path.path.i2c_busno, callopts, out_fd);
+   ASSERT_IFF(err2, *out_fd == -1);
+   if (err2) {
+      return errinfo_new_with_cause(err2->status_code, err2, __func__,
+                                   "Opening /dev/i2c-%d", dref->io_path.path.i2c_busno);
+   }
+
+   return NULL;
+}
+
+// ----------------------------------------------------------------------
+// Helper: USB initialization
+// ----------------------------------------------------------------------
+static Error_Info *
+open_usb_display(Display_Ref *dref, Call_Options callopts, int *out_fd, bool debug)
+{
+#ifdef ENABLE_USB
+   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Opening USB device: %s", dref->usb_hiddev_name);
+   TRACED_ASSERT(dref && dref->usb_hiddev_name);
+   
+   *out_fd = usb_open_hiddev_device(dref->usb_hiddev_name, callopts);
+   if (*out_fd < 0) {
+      return ERRINFO_NEW(*out_fd, "Error opening %s", dref->usb_hiddev_name);
+   }
+   return NULL;
+#else
+   PROGRAM_LOGIC_ERROR("ddcutil not built with USB support");
+   return ERRINFO_NEW(DDCRC_INTERNAL_ERROR, "USB not supported");
+#endif
+}
+
+// ----------------------------------------------------------------------
+// Helper: Cache population and handle registration
+// ----------------------------------------------------------------------
+static void
+finalize_display_registration(Display_Handle *dh, Display_Ref *dref, void *dref_detail, bool debug)
+{
+   if (!dref->pedid) {
+      Parsed_Edid *edid_source = NULL;
+      if (dref->io_path.io_mode == DDCA_IO_I2C) {
+         edid_source = ((I2C_Bus_Info *)dref_detail)->edid;
+      }
+#ifdef ENABLE_USB
+      else if (dref->io_path.io_mode == DDCA_IO_USB) {
+         edid_source = usb_get_parsed_edid_by_dh(dh);
+      }
+#endif
+      dref->pedid = copy_parsed_edid(edid_source);
+   }
+   
+   if (!dref->pdd)
+      dref->pdd = pdd_get_per_display_data(dref->io_path, true);
+
+   dref->flags |= DREF_OPEN;
+   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Adding dh=%s to open_displays hash table", dh_repr_p(dh));
+   
+   g_mutex_lock(&open_displays_mutex);
+   g_hash_table_add(open_displays, dh);
+   g_mutex_unlock(&open_displays_mutex);
+   
+   add_open_display_for_current_thread(dh);
+}
+
 /** Opens a DDC display.
  *
  *  \param  dref            display reference
@@ -276,23 +418,20 @@ ddc_open_display(
 {
    bool debug = false;
    assert(dref);
-   // static int ctr = 0;
-   // ctr++;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "dref=%s, callopts=%s, dref->detail=%p, dh_loc=%p",
-                      dref_reprx_t(dref), interpret_call_options_t(callopts),dref->detail, dh_loc);
    TRACED_ASSERT(dh_loc);
-   // TRACED_ASSERT(1==5);    // for testing
+   
+   DBGTRC_STARTING(debug, TRACE_GROUP, "dref=%s, callopts=%s, dref->detail=%p, dh_loc=%p",
+                   dref_reprx_t(dref), interpret_call_options_t(callopts), dref->detail, dh_loc);
 
    Display_Handle * dh = NULL;
    Error_Info * err = NULL;
    int fd = -1;
 
-   g_mutex_lock (&dref->disconnect_mutex);
-   // if (ctr % 8 == 0)
-   //    dref->detail = NULL;
+   g_mutex_lock(&dref->disconnect_mutex);
+
+   // 1. Connection State Validation
    if (dref->disconnected) {
-      char * s = g_strdup_printf("Attempting to open disconnected display reference %s",
-            dref_repr_t(dref));
+      char * s = g_strdup_printf("Attempting to open disconnected display reference %s", dref_repr_t(dref));
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "%s", s);
       SYSLOG2(DDCA_SYSLOG_ERROR, "%s", s);
       err = ERRINFO_NEW(DDCRC_DISCONNECTED, "%s", s);
@@ -300,215 +439,55 @@ ddc_open_display(
       goto bye;
    }
 
-   // make copy here because dref->detail can for some reason become NULL after this point
-   void * dref_detail = dref->detail;   // ignore possibility of USB detail
+   // Local copy ensures validity if structural mutation happens concurrently
+   void * dref_detail = dref->detail;   
    if (!dref_detail) {
-      char * s = g_strdup_printf( "Display_Ref.detail == NULL, but DREF_DISCONNECTED not set, dref=%s",
-            dref_repr_t(dref));
+      char * s = g_strdup_printf("Display_Ref.detail == NULL, but DREF_DISCONNECTED not set, dref=%s", dref_repr_t(dref));
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "%s", s);
-      SYSLOG2(DDCA_SYSLOG_ERROR,"%s", s);
-      // show_backtrace(1);
-      // backtrace_to_syslog(LOG_ERR, 1);
+      SYSLOG2(DDCA_SYSLOG_ERROR, "%s", s);
+      
       dbgrpt_current_traced_function_stack(true, true, 1);
       current_traced_function_stack_to_syslog(LOG_ERR, /*reverse*/ false);
-      // dref->flags |= DREF_DISCONNECTED;
+      
       dref->disconnected = true;
       err = ERRINFO_NEW(DDCRC_DISCONNECTED, "%s", s);
       free(s);
       goto bye;
    }
 
-   const char * driver_name = dref_get_i2c_driver(dref);
-   DBGTRC_NOPREFIX(false, DDCA_TRC_NONE, "driver_name: %s", driver_name);
-   if (driver_name && is_drm_conformant_driver(driver_name) &&
-       dref->drm_connector && strlen(dref->drm_connector) > 0)
-   {
-      possibly_write_detect_to_status_by_dref(dref);
-      char * status = NULL;
-      int tryct = 0;
+   // 2. Post-Sleep System Resume Polling (DRM Driver Handshake)
+   err = wait_for_drm_connector(dref, debug);
+   if (err) goto bye;
 
-      uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
-      // Use a large value if no resume has occurred to avoid overflow in NANOS2MILLIS macro
-      uint64_t elapsed_ms = (elapsed_ns == UINT64_MAX) ? UINT64_MAX : NANOS2MILLIS(elapsed_ns);
-      int max_tries = (elapsed_ms < post_resume_delay_millisec) ? 10 : 2;
-
-   retry_status:
-      RPT_ATTR_TEXT(-1, &status, "/sys/class/drm", dref->drm_connector, "status");
-      if (status && streq(status, "disconnected")) {
-         if (tryct < max_tries - 1) {
-            free(status);
-            char * patience_msg = g_strdup_printf("DRM connector %s status disconnected (%s), try %d of %d",
-                                                  dref->drm_connector,
-                                                  (elapsed_ms < post_resume_delay_millisec) ? "system recently resumed" : "standard check",
-                                                  tryct + 1,
-                                                  max_tries);
-            SLEEP_MILLIS_WITH_SYSLOG(1000, "%s", patience_msg);
-            free(patience_msg);
-            tryct++;
-            goto retry_status;
-         }
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-               "%s still disconnected", dref_reprx_t(dref));
-         SYSLOG2(DDCA_SYSLOG_WARNING,
-               "%s still disconnected", dref_reprx_t(dref));
-         err = ERRINFO_NEW(DDCRC_DISCONNECTED, "Display disconnected");
-      }
-      free(status);
-#ifdef MADE_UNECESSARY_BY_MUTEX
-      // In case dw_remove_display_by_businfo() called during the one second window,
-      // per Charistian Gudrian
-      if (dref->flags & DREF_DISCONNECTED)
-         err = ERRINFO_NEW(DDCRC_DISCONNECTED, "Display disconnected");
-#endif
-      if (err)
-         goto bye;
-   }
-
-#ifdef NO
-    Display_Lock_Flags ddisp_flags = DDISP_NONE;
-   if (callopts & CALLOPT_WAIT)
-      ddisp_flags |= DDISP_WAIT;
-
-   err = lock_display_by_dref(dref, ddisp_flags);
-   if (err)
-      goto bye;
-#endif
-
+   // 3. I/O Medium Bus Initialization
    switch (dref->io_path.io_mode) {
-
-   case DDCA_IO_I2C:
-      {
-         I2C_Bus_Info * businfo = dref_detail;
-
-         // Issue #556, powerdevil bug report, says that businfo == NULL,
-         // which is logically impossible at this point.
-         // Perhaps it was actually the memcmp() on the next line that failed.
-         // Lacking further detail in the bug report for proper diagnosis,
-         // all we can do at this point is return an internal error.
-
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "businfo=%p", businfo);
-         bool reported = false;
-// #define DEBUG_556
-#ifdef DEBUG_556
-         if (in_ddci_open_display()) {
-            dbgrpt_current_traced_function_stack(true, false, 0);
-            dbgrpt_published_dref_hash("In ddc_open_display (1)", 0);
-            reported = true;
-         }
-#endif
-
-         TRACED_ASSERT(businfo);
-         if (memcmp(businfo, I2C_BUS_INFO_MARKER, 4) != 0) {
-            if (!reported) {
-               dbgrpt_current_traced_function_stack(true, false, 0);
-               dbgrpt_published_dref_hash("In ddc_open_display (2)", 0);
-            }
-            char * msg = g_strdup_printf("dref=%s, businfo->marker = |%.4s| = %s",
-                      dref_reprx_t(dref), (char*)businfo, hexstring_t((unsigned char*) businfo->marker, 4));
-            MSG_W_SYSLOG(DDCA_SYSLOG_ERROR, "%s", msg);
-            current_traced_function_stack_to_syslog(LOG_ERR, /*reverse=*/true);
-            published_dref_hash_to_syslog(LOG_ERR, "In ddc_open_display() (3)");
-
-#define RECOVER_556
-#ifndef RECOVER_556
-            free(msg);
-            TRACED_ASSERT(memcmp(businfo, I2C_BUS_INFO_MARKER, 4) == 0);
-#else
-            err = ERRINFO_NEW(DDCRC_INTERNAL_ERROR, "%s", msg);
-            free(msg);
-            goto bye;
-#endif
-         }
-
-         if (!businfo->edid) {
-            // How is this even possible?
-            // 1/2017:  Observed with x260 laptop and Ultradock, See ddcutil user report.
-            //          close(fd) fails
-            char * msg = g_strdup_printf("No EDID for device on bus /dev/"I2C"-%d",
-                                          dref->io_path.path.i2c_busno);
-            MSG_W_SYSLOG(DDCA_SYSLOG_ERROR, "%s", msg);
-            err = ERRINFO_NEW(DDCRC_EDID, "%s", msg);
-            free(msg);
-         }
-
-         if (!err) {
-            DBGMSF(debug, "Calling i2c_open_bus() ...");
-            Error_Info * err2 = i2c_open_bus(dref->io_path.path.i2c_busno, callopts, &fd);
-            ASSERT_IFF(err2, fd == -1);
-            if (err2) {
-               err = errinfo_new_with_cause(err2->status_code, err2, __func__,
-                               "Opening /dev/i2c-%d", dref->io_path.path.i2c_busno);
-            }
-         }
-         if (!err) {
-            dh = create_base_display_handle(fd, dref);
-            if (!dref->pedid)
-               dref->pedid = copy_parsed_edid(businfo->edid);
-            if (!dref->pdd)
-               dref->pdd = pdd_get_per_display_data(dref->io_path, true);
-         }
-      }
-      break;
-
-   case DDCA_IO_USB:
-#ifdef ENABLE_USB
-      {
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Opening USB device: %s", dref->usb_hiddev_name);
-         TRACED_ASSERT(dref && dref->usb_hiddev_name);
-         // if (!dref->usb_hiddev_name) { // HACK
-         //    DBGMSG("HACK FIXUP.  dref->usb_hiddev_name");
-         //    dref->usb_hiddev_name = get_hiddev_devname_by_dref(dref);
-         // }
-         fd = usb_open_hiddev_device(dref->usb_hiddev_name, callopts);
-         if (fd < 0) {
-            err = ERRINFO_NEW(fd, "Error opening %s", dref->usb_hiddev_name);
-         }
-         else {
-            dh = create_base_display_handle(fd, dref);
-            if (!dref->pedid)
-               dref->pedid = copy_parsed_edid(usb_get_parsed_edid_by_dh(dh));
-            if (!dref->pdd)
-               dref->pdd = pdd_get_per_display_data(dref->io_path, true);
-         }
-      }
-#else
-      PROGRAM_LOGIC_ERROR("ddcutil not built with USB support");
-      assert(false);   // avoid coverity error re null dreference
-#endif
-      break;
-   } // switch
-   ASSERT_IFF(!err, dh);
-   if (!err) {
-      assert(dh->dref->pedid);
-      dref->flags |= DREF_OPEN;
-      TRACED_ASSERT(open_displays);
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Adding dh=%s to open_displays hash table", dh_repr_p(dh));
-      g_mutex_lock (&open_displays_mutex);
-      g_hash_table_add(open_displays, dh);
-      g_mutex_unlock(&open_displays_mutex);
+      case DDCA_IO_I2C:
+         err = open_i2c_display(dref, dref_detail, callopts, &fd, debug);
+         break;
+      case DDCA_IO_USB:
+         err = open_usb_display(dref, callopts, &fd, debug);
+         break;
+      default:
+         err = ERRINFO_NEW(DDCRC_INTERNAL_ERROR, "Unknown I/O mode");
+         break;
    }
-   else {
-#ifdef NO
-      Error_Info * err2 = unlock_display_by_dref(dref);
-      if (err2) {
-         PROGRAM_LOGIC_ERROR("unlock_distinct_display() returned %s", errinfo_summary(err));
-         errinfo_free(err2);
-      }
-#endif
-   }
+   if (err) goto bye;
+
+   // 4. Handle Allocation & Thread Cache Update
+   dh = create_base_display_handle(fd, dref);
+   finalize_display_registration(dh, dref, dref_detail, debug);
 
 bye:
-   g_mutex_unlock (&dref->disconnect_mutex);
+   g_mutex_unlock(&dref->disconnect_mutex);
+   
    if (err) {
       COUNT_STATUS_CODE(err->status_code);
    }
-   else {
-      add_open_display_for_current_thread(dh);
-   }
+
    *dh_loc = dh;
-   TRACED_ASSERT_IFF( !err, *dh_loc );
-   // dbgrpt_distinct_display_descriptors(0);
+   TRACED_ASSERT_IFF(!err, *dh_loc);
    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "*dh_loc=%s", dh_repr_p(*dh_loc));
+   
    return err;
 }
 
