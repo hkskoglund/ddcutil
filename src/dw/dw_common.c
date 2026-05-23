@@ -400,7 +400,8 @@ static Bus_Transition step_machine(
    case BUS_ST_ATTACHING:
       if (!snapshot->hardware_present) {
          transition.next_state = BUS_ST_EMPTY;
-      } else if (elapsed_ms >= policy->stabilization_ms) {
+      } else {
+         // Transition to READY fast, assuming the first successful EDID read is sufficient stabilization
          transition.next_state = BUS_ST_READY;
          if (snapshot->businfo && snapshot->businfo->edid) {
             transition.emit_connected = true;

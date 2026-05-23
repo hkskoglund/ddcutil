@@ -232,6 +232,7 @@ gpointer dw_recheck_displays_func(gpointer data) {
          
          // Note: dref->flags DREF_DDC_COMMUNICATION_WORKING is already set by ddc_initial_checks_by_dref
          // called inside dw_recheck_dref(). 
+         // master_dw_mutex is held, protecting global dispno_max
          dref->dispno = ++dispno_max;
          
          dw_emit_or_queue_display_status_event(

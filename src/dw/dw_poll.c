@@ -245,13 +245,24 @@ static void watch_loop_poll(Watch_Displays_Data *wdd, GArray *deferred_events) {
       }
 
       // Skip polling loop sleep if transitional state machines need updates.
-      if (!dw_has_any_transitional_bus_machines()) {
+      bool is_transitional = dw_has_any_transitional_bus_machines();
+      if (!is_transitional) {
          dw_split_sleep(wdd->watch_loop_millisec);
       }
 
       if (terminate_watch_thread) continue;
 
-      queue_process_screen_change_event(-1);
+      if (is_transitional) {
+         // Stabilization phase: update only specific buses to avoid costly full scans.
+         for (int i = 0; i < 256; i++) {
+            if (bus_status_machines[i].state == BUS_ST_ATTACHING ||
+                bus_status_machines[i].state == BUS_ST_DETACHING) {
+               queue_process_screen_change_event(i);
+            }
+         }
+      } else {
+         queue_process_screen_change_event(-1);
+      }
    }
 }
 
@@ -294,9 +305,13 @@ static void watch_loop_udev(Watch_Displays_Data *wdd, GArray *deferred_events) {
          g_ptr_array_free(events, true);
        
       } else if (dw_has_any_transitional_bus_machines()) {
-         // If no new udev events, but we have buses in the middle of 
-         // stabilization, perform a generic update.
-         queue_process_screen_change_event(-1);
+         // If no new udev events, update only the buses that are in the middle of stabilization.
+         for (int i = 0; i < 256; i++) {
+            if (bus_status_machines[i].state == BUS_ST_ATTACHING ||
+                bus_status_machines[i].state == BUS_ST_DETACHING) {
+               queue_process_screen_change_event(i);
+            }
+         }
       }
    }
    dw_udev_stop_monitor();
