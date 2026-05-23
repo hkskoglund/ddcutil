@@ -421,190 +421,89 @@ i2c_open_bus_basic_by_busno(int busno,  Byte callopts, int* fd_loc) {
    return err;
 }
 
-
 /** Open an I2C bus device.
  *
  *  @param busno     bus number
  *  @param callopts  call option flags, controlling failure action
+ *  @param fd_loc    pointer to store the opened file descriptor
  *
- *  @retval >=0     Linux file descriptor
- *  @retval -errno  negative Linux errno if open fails
+ *  @retval >=0     Linux file descriptor (implicitly via fd_loc)
+ *  @retval -errno  negative Linux errno if open fails (via Error_Info)
  *
  *  Call options recognized
  *  - CALLOPT_WAIT
  */
 Error_Info *
-i2c_open_bus(
-      int busno,
-#ifdef ALT_LOCK_RECORD
-      Display_Lock_Record * lockrec,
-#endif
-      Byte callopts,
-      int* fd_loc)
+i2c_open_bus(int busno, Byte callopts, int* fd_loc)
 {
    bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "/dev/i2c-%d, callopts=0x%02x=%s",
-         busno, callopts, interpret_call_options_t(callopts));
+   DBGTRC_STARTING(debug, TRACE_GROUP, "/dev/i2c-%d, callopts=0x%02x", busno, callopts);
    ASSERT_WITH_BACKTRACE(busno >= 0);
-#ifdef ALT_LOCK_REC
-   assert(lockrec);
-#endif
-   bool wait = callopts & CALLOPT_WAIT;
-   // wait = true;  // *** TEMP ***
-
-#ifdef ALT_LOCK_REC
-   I2C_Bus_Info * businfo = i2c_find_bus_info_by_busno(busno);
-   assert(businfo); // !!! fails, all_bus_info not yet set
-#endif
-
-   int open_max_wait_millisec = DEFAULT_OPEN_MAX_WAIT_MILLISEC;
-   int open_wait_interval_millisec = DEFAULT_OPEN_WAIT_INTERVAL_MILLISEC;
-   int total_wait_millisec = 0;
-
-   char filename[20];
-   Error_Info * master_error = NULL;
    assert(fd_loc);
-   *fd_loc = -1;   // ?
+   
+   *fd_loc = -1;
 
-   Display_Lock_Flags ddisp_flags = DDISP_NONE;
-   // if (wait)
-   //   ddisp_flags |= DDISP_WAIT;
-   DDCA_IO_Path dpath;
-   dpath.io_mode = DDCA_IO_I2C;
-   dpath.path.i2c_busno = busno;
-   snprintf(filename, 20, "/dev/"I2C"-%d", busno);
-   int tryctr = 0;
+   bool wait = callopts & CALLOPT_WAIT;
+   int total_wait_millisec = 0;
+   char filename[20];
+   snprintf(filename, sizeof(filename), "/dev/"I2C"-%d", busno);
 
-   while( *fd_loc < 0 && total_wait_millisec <= open_max_wait_millisec) {
-      bool device_locked = false;
-      bool device_flocked = false;
-      bool device_opened = false;
-      tryctr++;
+   DDCA_IO_Path dpath = { .io_mode = DDCA_IO_I2C, .path.i2c_busno = busno };
+   Error_Info * master_error = NULL;
 
-      Error_Info * cur_error = NULL;
+   while (total_wait_millisec <= DEFAULT_OPEN_MAX_WAIT_MILLISEC) {
+      
+      // 1) Lock display within this instance
+      Error_Info * cur_error = lock_display_by_dpath(dpath, DDISP_NONE);
 
-      // 1) lock display within this ddcutil/libddcutil instance
-      cur_error = lock_display_by_dpath(dpath, ddisp_flags);
-      #ifdef ALT_LOCK_REC
-      cur_error = lock_display2(businfo->lock_record, ddisp_flags);
-      #endif
-      if (cur_error) {
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "lock_display_by_dpath(%s) returned %s", filename,
-                         psc_desc(cur_error->status_code));
-      }
-      else {
-         device_locked = true;
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-               "lock_display_by_dpath(%s) succeeded", dpath_repr_t(&dpath));
-      }
-
-      // 2) Open the device
       if (!cur_error) {
+         // 2) Open the device
          cur_error = i2c_open_bus_basic(filename, callopts, fd_loc);
-         if (!cur_error) {
-            device_opened = true;
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "open(%s) succeeded, tryctr=%d",filename,tryctr);
-         }
-         else {
-            if (cur_error->status_code == -EACCES ||
-                cur_error->status_code == -ENOENT) 
-            {
-               // no point in retrying, force loop exit:
-               total_wait_millisec = open_max_wait_millisec + 1;
+
+         // 3) Create cross-instance lock
+         if (!cur_error && cross_instance_locks_enabled) {
+            Status_Errno flockrc = flock_lock_by_fd(*fd_loc, filename, wait);
+            if (flockrc != 0) {
+               cur_error = ERRINFO_NEW(flockrc, "flock_lock_by_fd(%s) returned %s", 
+                                       filename, psc_desc(flockrc));
             }
          }
-      }
 
-      // 3) create cross-instance lock
-      if (!cur_error && cross_instance_locks_enabled) {
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Acquiring cross instance lock for %s", filename);
-         Status_Errno flockrc = flock_lock_by_fd(*fd_loc, filename, wait );
-         if (flockrc != 0) {
-             DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Cross instance locking failed for %s", filename);
-             cur_error = ERRINFO_NEW(flockrc, "flock_lock_by_fd(%s) returned %s",
-                                              filename, psc_desc(flockrc));
-#ifdef EXPERIMENTAL_FLOCK_RECOVREY
-             Buffer * edidbuf = buffer_new(256, "");
-             Status_Errno_DDC rc = i2c_get_raw_edid_by_fd(*fd_loc, edidbuf);
-             bool found_edid = (rc == 0);
-             buffer_free(edidbuf, "");
-             DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "able to read edid directly for /dev/i2c-%d: %s",
-                   busno, sbool(found_edid));
-             // TODO: read attributes
-             // RPT_ATTR_TEXT(1, NULL, "/sys/class/drm", dh->dref->
-#endif
-         }
-         else {
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-                  "Cross instance locking succeeded for %s", filename);
+         // Rollback on failure, or return on success
+         if (cur_error) {
+            if (*fd_loc >= 0) {
+               close(*fd_loc);
+               *fd_loc = -1;
+            }
+            unlock_display_by_dpath(dpath);
+         } else {
+            // Success path: clear old errors and return
+            if (master_error) ERRINFO_FREE(master_error);
+            DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, NULL, "Success fd=%d", *fd_loc);
+            return NULL;
          }
       }
 
-      // operations complete, back out if error
-      if (!cur_error)
-         continue;
-
-      // Something failed.  Release attached resources.
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "something failed, %s, cur_error = %s", filename,
-            errinfo_summary(cur_error));
-
-      assert (!device_flocked);  // it was the last thing attempted
-
-      // 2) close the device if it was opened
-      ASSERT_IFF(*fd_loc >= 0, device_opened);
-      if (*fd_loc >= 0) {
-         close(*fd_loc);
-         *fd_loc = -1;
-      }
-
-      // 1) release the cross-thread lock
-      if (device_locked) {
-          Error_Info * err = unlock_display_by_dpath(dpath);
-          // only error returned is DDCRC_LOCKED, which is impossible in this case, but nonetheless:
-          if (err) {
-             MSG_W_SYSLOG(DDCA_SYSLOG_ERROR,
-                   "unlock_display_by_dpath(%s) returned %d",dpath_repr_t(&dpath),err->status_code);
-             ASSERT_WITH_BACKTRACE(!err);
-          }
-      }
-
-#ifdef OLD
-      if (!master_error)
-         master_error = ERRINFO_NEW(DDCRC_OTHER, "i2c_open_bus() failed");  // need an DDCRC_OPEN
-
-      errinfo_add_cause(master_error, cur_error);
-#endif
-      if (!master_error)
+      // Record the error in the chain
+      if (!master_error) {
          master_error = cur_error;
-      else
+      } else {
          errinfo_add_cause(master_error, cur_error);
-
-      total_wait_millisec += open_wait_interval_millisec;
-
-      if (total_wait_millisec > open_max_wait_millisec)
-       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Total wait %d exceeds max wait %d, tries=%d",
-                                             total_wait_millisec, open_max_wait_millisec, tryctr);
-      else {
-         SLEEP_MILLIS_WITH_SYSLOG(open_wait_interval_millisec, "");
-         // usleep(wait_interval_millisec * 1000);
       }
+
+      // Exit early for unrecoverable permission or existence errors
+      if (cur_error && (cur_error->status_code == -EACCES || cur_error->status_code == -ENOENT)) {
+         break;
+      }
+
+      // Sleep before next retry
+      SLEEP_MILLIS_WITH_SYSLOG(DEFAULT_OPEN_WAIT_INTERVAL_MILLISEC, "");
+      total_wait_millisec += DEFAULT_OPEN_WAIT_INTERVAL_MILLISEC;
    }
 
-   if (*fd_loc >= 0) {
-      ERRINFO_FREE(master_error);
-      master_error = NULL;
-   }
-   else {
-
-      // if all causes have the same status code, replace the status code in the master error
-   }
-
-   ASSERT_IFF(master_error, *fd_loc == -1);
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, master_error,
-      "/dev/i2c-%d, tryctr=%d, Set file descriptor *fd_loc = %d", busno, tryctr, *fd_loc);
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, master_error, "Failed to open /dev/i2c-%d", busno);
    return master_error;
 }
-
 
 /** Close an open /dev/i2c device
  *  @param  busno  /dev/i2c bus number
