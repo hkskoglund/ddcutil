@@ -738,6 +738,73 @@ DDCA_Status ddc_i2c_write_read_raw(
 }
 
 
+/** 
+ * Evaluates a DDC error code to determine if the operation should be retried.
+ * Updates tracking counters for specific error types and outputs debug traces.
+ */
+static bool 
+evaluate_ddc_error(
+    DDCA_Status          psc,
+    Display_Handle *     dh,
+    Byte                 expected_response_type,
+    Byte                 expected_subtype,
+    DDC_Write_Read_Flags flags,
+    int                  ddcrc_null_response_max,
+    int *                ddcrc_null_response_ct,
+    int *                ddcrc_read_all_zero_ct,
+    bool                 debug
+) 
+{
+    DBGMSF(debug, "ddc_write_read() returned %s", psc_desc(psc));
+    COUNT_RETRYABLE_STATUS_CODE(psc);
+
+    bool all_zero_response_ok = flags & Write_Read_Flag_All_Zero_Response_Ok;
+
+    switch (psc) {
+        case DDCRC_NULL_RESPONSE: {
+            assert(!(dh->testing_unsupported_feature_active &&
+                    (dh->dref->flags & DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED)));
+
+            if (!dh->testing_unsupported_feature_active) {
+                bool may_mean_unsupported = 
+                    (expected_response_type == DDC_PACKET_TYPE_QUERY_VCP_RESPONSE &&
+                    (dh->dref->flags & DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED)) ||
+                    (expected_response_type == DDC_PACKET_TYPE_TABLE_READ_RESPONSE);
+
+                if (may_mean_unsupported) {
+                    (*ddcrc_null_response_ct)++;
+                    bool retryable = (*ddcrc_null_response_ct <= ddcrc_null_response_max);
+                    
+                    DBGTRC(debug, DDCA_TRC_NONE,
+                          "DDCRC_NULL_RESPONSE, retryable=%s", sbool(retryable));
+                          
+                    if (!retryable) {
+                        MSG_W_SYSLOG(DDCA_SYSLOG_WARNING,
+                            "Feature 0x%02x, maximum retries (%d) for DDC Null Response exceeded",
+                            expected_subtype, ddcrc_null_response_max);
+                    }
+                    return retryable;
+                }
+            }
+            return true; 
+        }
+
+        case DDCRC_READ_ALL_ZERO:
+            (*ddcrc_read_all_zero_ct)++;
+            return !all_zero_response_ok;
+
+        case -EIO:
+        case -EBADF:
+        case -ENXIO:
+        case -EBUSY:
+            return false;
+
+        default:
+            return true;
+    }
+}
+
+
 /** Writes a DDC request packet to a monitor and provides basic response parsing
  *  based whether the response type is continuous, non-continuous, or table.
  *
@@ -775,10 +842,9 @@ ddc_write_read(
    max_read_bytes++;   //allow for quirk of double 0x6e at start
    Byte * readbuf = calloc(1, max_read_bytes);
    int    bytes_received = max_read_bytes;
-   DDCA_Status    psc;
    *response_packet_ptr_loc = NULL;
 
-   psc = ddc_i2c_write_read_raw(
+   DDCA_Status psc = ddc_i2c_write_read_raw(
             dh,
             request_packet_ptr,
             read_bytewise,
@@ -786,41 +852,51 @@ ddc_write_read(
             readbuf,
             &bytes_received
      );
-   if (psc >= 0) {
-       // readbuf[0] = 0x6e;
-       // hex_dump(readbuf, bytes_received+1);
-       psc = create_ddc_typed_response_packet(
-              readbuf,
-              bytes_received,
-              expected_response_type,
-              expected_subtype,
-              __func__,
-              response_packet_ptr_loc);
-       DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-              "create_ddc_typed_response_packet() returned %s, *response_packet_ptr_loc=%p",
-              ddcrc_desc_t(psc), *response_packet_ptr_loc );
 
-       if (psc == DDCRC_OK && simulate_null_msg_means_unsupported) {
-          DDC_Packet * pkt = *response_packet_ptr_loc;
-          if ( pkt && pkt->type == DDC_PACKET_TYPE_QUERY_VCP_RESPONSE) {
-             Parsed_Nontable_Vcp_Response * resp = pkt->parsed.nontable_response;
-             if (resp->valid_response && !resp->supported_opcode) {
-                DBGMSG("Setting DDCRC_NULL_RESPONSE for unsupported feature 0x%02x",resp->vcp_code);
-                psc = DDCRC_NULL_RESPONSE;
-             }
-          }
-       }
-
-       if (psc != 0 && *response_packet_ptr_loc) {  // paranoid,  should never occur
-          free(*response_packet_ptr_loc);
-          *response_packet_ptr_loc = NULL;
-       }
+   if (psc < 0) {
+      free(readbuf);
+      Error_Info * excp = ERRINFO_NEW(psc, NULL);
+      DBGTRC_RET_ERRINFO_STRUCT(debug, TRACE_GROUP, excp, response_packet_ptr_loc, dbgrpt_packet);
+      return excp;
    }
-   free(readbuf);    // or does response_packet_ptr_loc point into here?
 
-   Error_Info * excp = (psc < 0) ? ERRINFO_NEW(psc,NULL) : NULL;
-   DBGTRC_RET_ERRINFO_STRUCT(debug, TRACE_GROUP, excp, response_packet_ptr_loc, dbgrpt_packet);
-   return excp;
+   psc = create_ddc_typed_response_packet(
+          readbuf,
+          bytes_received,
+          expected_response_type,
+          expected_subtype,
+          __func__,
+          response_packet_ptr_loc);
+          
+   DBGTRC_NOPREFIX(debug, TRACE_GROUP,
+          "create_ddc_typed_response_packet() returned %s, *response_packet_ptr_loc=%p",
+          ddcrc_desc_t(psc), *response_packet_ptr_loc );
+
+   free(readbuf);
+
+   if (psc == DDCRC_OK && simulate_null_msg_means_unsupported) {
+      DDC_Packet * pkt = *response_packet_ptr_loc;
+      if ( pkt && pkt->type == DDC_PACKET_TYPE_QUERY_VCP_RESPONSE) {
+         Parsed_Nontable_Vcp_Response * resp = pkt->parsed.nontable_response;
+         if (resp->valid_response && !resp->supported_opcode) {
+            DBGMSG("Setting DDCRC_NULL_RESPONSE for unsupported feature 0x%02x", resp->vcp_code);
+            psc = DDCRC_NULL_RESPONSE;
+         }
+      }
+   }
+
+   if (psc != DDCRC_OK) {
+      if (*response_packet_ptr_loc) {
+         free(*response_packet_ptr_loc);
+         *response_packet_ptr_loc = NULL;
+      }
+      Error_Info * excp = ERRINFO_NEW(psc, NULL);
+      DBGTRC_RET_ERRINFO_STRUCT(debug, TRACE_GROUP, excp, response_packet_ptr_loc, dbgrpt_packet);
+      return excp;
+   }
+
+   DBGTRC_RET_ERRINFO_STRUCT(debug, TRACE_GROUP, NULL, response_packet_ptr_loc, dbgrpt_packet);
+   return NULL;
 }
 
 
@@ -857,31 +933,31 @@ ddc_write_read_with_retry(
          dh_repr(dh), max_read_bytes, expected_response_type, expected_subtype,
          sbool(all_zero_response_ok), sbool(flags&Write_Read_Flag_All_Zero_Response_Ok) );
    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "dref flags: %s", interpret_dref_flags_t(dh->dref->flags));
+   
    Per_Display_Data * pdd = dh->dref->pdd;
    TRACED_ASSERT(dh->dref->io_path.io_mode != DDCA_IO_USB);
-   // show_backtrace(1);
-   // if (debug)
-   //     dbgrpt_display_ref(dh->dref, 1);
 
-   bool read_bytewise = DDC_Read_Bytewise;   // normally set to DEFAULT_I2C_READ_BYTEWISE
-   DDCA_Status  psc;
-   int  tryctr;
-   bool retryable;
-   int  ddcrc_read_all_zero_ct = 0;
+   bool read_bytewise = DDC_Read_Bytewise; 
    int  ddcrc_null_response_ct = 0;
+   int  ddcrc_read_all_zero_ct = 0;
    int  max_tries = (explicit_max_tries > 0) ? explicit_max_tries
                                              : try_data_get_maxtries2(WRITE_READ_TRIES_OP);
-   int  ddcrc_null_response_max = 3;
-   Error_Info * master_error = NULL;
+   const int ddcrc_null_response_max = 3;
+   
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,"ddcrc_null_response_max=%d, read_bytewise=%s",
                                         ddcrc_null_response_max, sbool(read_bytewise));
+                                        
+   TRACED_ASSERT(max_tries >= 1);
+
+   DDCA_Status psc = -999;
+   bool retryable = true;
+   int actual_tries = 0;
+   Error_Info * master_error = NULL;
    Error_Info * try_errors[MAX_MAX_TRIES] = {NULL};
 
-   TRACED_ASSERT(max_tries >= 1);
-   for (tryctr=0, psc=-999, retryable=true;
-        tryctr < max_tries && psc < 0 && retryable;
-        tryctr++)
-   {
+   for (int tryctr = 1; tryctr <= max_tries; tryctr++) {
+      actual_tries = tryctr;
+      
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
          "Start of try loop, tryctr=%d, max_tries=%d, psc=%s, retryable=%s, "
          "read_bytewise=%s, sleep-multiplier=%5.2f",
@@ -898,206 +974,139 @@ ddc_write_read_with_retry(
                 response_packet_ptr_loc);
 
       ASSERT_IFF(!cur_excp, *response_packet_ptr_loc);
-      // TESTCASES:
-      // if (tryctr < 2)
-      //    cur_excp = ERRINFO_NEW(DDCRC_NULL_RESPONSE, "dummy");
-      // cur_excp = errinfo_new(-EIO, "dummy");
 
       psc = (cur_excp) ? cur_excp->status_code : 0;
-      try_errors[tryctr] = cur_excp;
+      try_errors[tryctr - 1] = cur_excp;
 
-      if (psc == 0 && ddcrc_null_response_ct > 0) {
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP | DDCA_TRC_RETRY,
-               "%s, expected_subtype=0x%02x, sleep-multiplier=%5.2f, ddc_write_read() succeeded"
-               " after %d sleep and retry for DDC Null Response",
-               dh_repr(dh),
-               expected_subtype,
-               pdd_get_adjusted_sleep_multiplier(pdd),
-               ddcrc_null_response_ct);
-         SYSLOG2(DDCA_SYSLOG_DEBUG,
-               "%s, expected_subtype=0x%02x, sleep-multiplier=%5.2f, ddc_write_read() succeeded"
-               " after %d sleep and retry for DDC Null Response",
-               dh_repr(dh),
-               expected_subtype,
-               pdd_get_adjusted_sleep_multiplier(pdd),
-               ddcrc_null_response_ct);
-       }
-
-      bool adjust_remaining_tries_for_null = false;
-
-      if (psc < 0) {     // n. ADL status codes have been modulated
-         DBGMSF(debug, "ddc_write_read() returned %s", psc_desc(psc) );
-         COUNT_RETRYABLE_STATUS_CODE(psc);
-
-         TRACED_ASSERT(dh->dref->io_path.io_mode == DDCA_IO_I2C);
-
-         // The problem: Does NULL response indicate an error condition, or
-         // is the monitor using NULL response to indicate unsupported?
-         // Acer monitor uses NULL response instead of setting the unsupported
-         // flag in a valid response
-         switch (psc) {
-         case DDCRC_NULL_RESPONSE:
-               {
-                  // testing_unsupported_feature_active really is redundant,
-                  // DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED is set upon completion of
-                  // testing for unsupported feature
-                  assert( !(dh->testing_unsupported_feature_active &&
-                            dh->dref->flags & DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED) );
-                  if (!dh->testing_unsupported_feature_active) {
-                     bool may_mean_unsupported_feature =
-                           (expected_response_type == DDC_PACKET_TYPE_QUERY_VCP_RESPONSE &&
-                            (dh->dref->flags & DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED)) ||
-                           expected_response_type == DDC_PACKET_TYPE_TABLE_READ_RESPONSE;
-                     if (may_mean_unsupported_feature) {
-                        adjust_remaining_tries_for_null = true;
-                        retryable = (++ddcrc_null_response_ct <= ddcrc_null_response_max);
-                        DBGTRC(debug, DDCA_TRC_NONE,
-                              "DDCRC_NULL_RESPONSE, retryable=%s", sbool(retryable));
-                        if (!retryable) {
-                           MSG_W_SYSLOG(DDCA_SYSLOG_WARNING,
-                                 "Feature 0x%02x, maximum retries (%d) for DDC Null Response exceeded",
-                                 expected_subtype, ddcrc_null_response_max);
-                        }
-                     }
-                  }
-                  else
-                     retryable = true;
-               }
-               break;
-
-         case (DDCRC_READ_ALL_ZERO):
-              // Sometimes an all-zero response indicates an unsupported feature
-              // instead of an error.  On Dell P2411 and U3011 the all zero response occurs
-              // when reading an unsupported table feature.
-              retryable = (all_zero_response_ok) ? false : true;
-              ddcrc_read_all_zero_ct++;
-              break;
-
-         case (-EIO):
-              retryable = false;     // ??
-              break;
-
-         case (-EBADF):
-              // DBGMSG("EBADF");
-              retryable = false;
-              break;
-
-         case (-ENXIO):    // no such device or address, i915 driver
-              // But have seen success after 7 retries of errors including ENXIO, DDCRC_DATA, make retryable?
-              retryable = false;
-              break;
-
-         case (-EBUSY):
-               retryable = false;
-               break;
-
-         default:
-              retryable = true;     // for now
+      // Success path - exit retry loop
+      if (psc == 0) {
+         if (ddcrc_null_response_ct > 0) {
+            DBGTRC_NOPREFIX(debug, TRACE_GROUP | DDCA_TRC_RETRY,
+                  "%s, expected_subtype=0x%02x, sleep-multiplier=%5.2f, ddc_write_read() succeeded"
+                  " after %d sleep and retry for DDC Null Response",
+                  dh_repr(dh), expected_subtype, pdd_get_adjusted_sleep_multiplier(pdd),
+                  ddcrc_null_response_ct);
+            SYSLOG2(DDCA_SYSLOG_DEBUG,
+                  "%s, expected_subtype=0x%02x, sleep-multiplier=%5.2f, ddc_write_read() succeeded"
+                  " after %d sleep and retry for DDC Null Response",
+                  dh_repr(dh), expected_subtype, pdd_get_adjusted_sleep_multiplier(pdd),
+                  ddcrc_null_response_ct);
          }
+         break; 
+      }
 
-         if ((psc == -EIO || psc == -ENXIO) && execution_mode == MODE_LIBDDCUTIL) {
-            Error_Info * err = i2c_check_open_bus_alive(dh);
-            if (err) {
-               if (err->status_code == DDCRC_DISCONNECTED)
-                  dh->dref->disconnected = true;
-               master_error = err;
-               goto bye;
+      TRACED_ASSERT(dh->dref->io_path.io_mode == DDCA_IO_I2C);
+
+      // Evaluate if we should retry based on the error
+      retryable = evaluate_ddc_error(psc, dh, expected_response_type, expected_subtype, flags, 
+                                     ddcrc_null_response_max, &ddcrc_null_response_ct, 
+                                     &ddcrc_read_all_zero_ct, debug);
+
+      // Handle specific fatal disconnection edge-cases
+      if ((psc == -EIO || psc == -ENXIO) && execution_mode == MODE_LIBDDCUTIL) {
+         Error_Info * err = i2c_check_open_bus_alive(dh);
+         if (err) {
+            if (err->status_code == DDCRC_DISCONNECTED) {
+               dh->dref->disconnected = true;
             }
+            master_error = err;
+            goto bye; 
          }
-
-         // try exponential backoff on all errors, not just SE_DDC_NULL
-         // if (retryable)
-         //    call_dynamic_tuned_sleep_i2c(SE_DDC_NULL, tryctr+1);
-      }    // rc < 0
+      }
 
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
             "Bottom of try loop. psc=%s, tryctr=%d,  ddcrc_null_response_ct=%d, retryable=%s",
             psc_name_code(psc), tryctr, ddcrc_null_response_ct, sbool(retryable));
-      int remaining_tries = (max_tries-1) - tryctr;
-      int adjusted_remaining_tries = remaining_tries;
-      if (adjust_remaining_tries_for_null) {
-         adjusted_remaining_tries =  (ddcrc_null_response_max-1) - tryctr;
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-               "tryctr = %d, unadjusted remaining_tries=%d, adjusted_remaining_tries=%d",
-               tryctr, remaining_tries, adjusted_remaining_tries);
-      }
-      if (psc != 0  && retryable && remaining_tries > 0) {
-         pdd_note_retryable_failure_by_dh(dh, psc, adjusted_remaining_tries);
 
+      if (!retryable) {
+          break;
       }
-   }  // for loop
 
-   // tryctr = number of times through loop, i.e. 1..max_tries
-   assert(tryctr >= 1 && tryctr <= max_tries);
+      // Log and adjust logic for the next retry
+      int remaining_tries = max_tries - tryctr;
+      if (remaining_tries > 0) {
+         int adjusted_remaining = remaining_tries;
+         
+         if (psc == DDCRC_NULL_RESPONSE) {
+            adjusted_remaining = (ddcrc_null_response_max - 1) - ddcrc_null_response_ct;
+            DBGTRC_NOPREFIX(debug, TRACE_GROUP,
+                  "tryctr = %d, unadjusted remaining_tries=%d, adjusted_remaining_tries=%d",
+                  tryctr, remaining_tries, adjusted_remaining);
+         }
+                                   
+         pdd_note_retryable_failure_by_dh(dh, psc, adjusted_remaining);
+      }
+   } // for loop
+
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
          "After try loop. tryctr=%d, psc=%s, ddcrc_null_response_ct=%d, retryable=%s",
-         tryctr, psc_name_code(psc), ddcrc_null_response_ct, sbool(retryable) );
+         actual_tries, psc_name_code(psc), ddcrc_null_response_ct, sbool(retryable) );
 
    bool all_responses_null_meant_unsupported = false;
-   int adjusted_tryctr = tryctr;
+   int adjusted_tryctr = actual_tries;
+   
    if ( ( (dh->dref->flags & DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED) ||
           expected_response_type == DDC_PACKET_TYPE_TABLE_READ_RESPONSE )
          && !(flags & Write_Read_Flag_Capabilities)
-         && ddcrc_null_response_ct == tryctr)
+         && ddcrc_null_response_ct == actual_tries)
    {
       all_responses_null_meant_unsupported = true;
       DBGTRC_NOPREFIX(debug, TRACE_GROUP,
             "DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED or table read and all responses null");
       DBGTRC_NOPREFIX(debug, TRACE_GROUP,
             "adjusting try count passed to pdd_record_final_by_dh() to 1");
-      // don't pollute the stats with try counts that don't reflect real errors
       adjusted_tryctr = 1;
    }
+   
    pdd_record_final_by_dh(dh, psc, adjusted_tryctr);
 
    Error_Info * errors_found[MAX_MAX_TRIES];
    int errct = 0;
    for (int ndx = 0; ndx < MAX_MAX_TRIES; ndx++) {
-      if (try_errors[ndx])
+      if (try_errors[ndx]) {
          errors_found[errct++] = try_errors[ndx];
+      }
    }
+   
    char * s = errinfo_array_summary(errors_found, errct);
    DBGTRC_NOPREFIX(debug, TRACE_GROUP | DDCA_TRC_RETRY,
                    "%s,%s after %d error(s): %s",
-                   dh_repr(dh),
-                   (psc == 0) ? "Succeeded" : "Failed",
+                   dh_repr(dh), (psc == 0) ? "Succeeded" : "Failed",
                    errct, s);
    free(s);
 
    if (psc < 0) {
-      // int last_try_index = tryctr-1;
       DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-                      "After try loop. tryctr=%d, retryable=%s", tryctr, sbool(retryable));
+                      "After try loop. tryctr=%d, retryable=%s", actual_tries, sbool(retryable));
 
-      if (retryable)
+      if (retryable) {
          psc = DDCRC_RETRIES;
-      else if (ddcrc_read_all_zero_ct == max_tries)
+      } else if (ddcrc_read_all_zero_ct == max_tries) {
          psc = DDCRC_ALL_TRIES_ZERO;
-      else if (all_responses_null_meant_unsupported) {
+      } else if (all_responses_null_meant_unsupported) {
          DBGTRC_NOPREFIX(debug, TRACE_GROUP,
                "Converting DDCRC_ALL_RESPONSES_NULL to DDCRC_DETERMINED_UNSUPPORTED");
          psc = DDCRC_DETERMINED_UNSUPPORTED;
-      }
-      else if (ddcrc_null_response_ct > ddcrc_null_response_max) {
+      } else if (ddcrc_null_response_ct > ddcrc_null_response_max) {
          psc = DDCRC_ALL_RESPONSES_NULL;
       }
 
       master_error = errinfo_new_with_causes(psc, errors_found, errct, __func__, NULL);
 
-      if (psc != try_errors[tryctr-1]->status_code)
-         COUNT_STATUS_CODE(psc);     // new status code, count it
-   }
-   else {
-      for (int ndx = 0; ndx < tryctr-1; ndx++) {
+      if (psc != try_errors[actual_tries - 1]->status_code) {
+         COUNT_STATUS_CODE(psc);     
+      }
+   } else {
+      for (int ndx = 0; ndx < actual_tries - 1; ndx++) {
          BASE_ERRINFO_FREE_WITH_REPORT(try_errors[ndx], IS_DBGTRC(debug, TRACE_GROUP));
       }
    }
 
-   try_data_record_tries2(dh, WRITE_READ_TRIES_OP, psc, tryctr);
+   try_data_record_tries2(dh, WRITE_READ_TRIES_OP, psc, actual_tries);
 
 bye:
    DBGTRC_DONE(debug, TRACE_GROUP, "Total Tries (tryctr): %d. *response_packet_pointer_loc=%p,  Returning: %s",
-                                   tryctr, *response_packet_ptr_loc, errinfo_summary(master_error));
+                                   actual_tries, *response_packet_ptr_loc, errinfo_summary(master_error));
    ASSERT_IFF(!master_error, *response_packet_ptr_loc);
    return master_error;
 }
