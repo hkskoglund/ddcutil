@@ -24,6 +24,10 @@
 
 #include "public/ddcutil_types.h"
 
+#ifdef WATCH_DISPLAYS
+#include "dw/dw_common.h"
+#endif
+
 #include "base/core.h"
 #include "base/dsa2.h"
 #include "base/monitor_model_key.h"
@@ -69,15 +73,36 @@ struct Results_Table;
 void ddc_syslog_all_display_refs(const char * msg) {
    GPtrArray * all_displays = ddc_get_all_display_refs();
    intmax_t tid = get_thread_id();
-
-   syslog(LOG_DEBUG, "[%6jd] %s - Total Display_Refs: %d", tid, msg, all_displays->len);
+   int laptop_ct = 0;
+   int external_ct = 0;
 
    for (int ndx = 0; ndx < all_displays->len; ndx++) {
       Display_Ref * dref = g_ptr_array_index(all_displays, ndx);
+
       if (!dref || memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0) {
          syslog(LOG_DEBUG, "[%6jd] %2d: (Invalid Display_Ref marker)", tid, ndx);
          continue;
       }
+
+      bool is_laptop = false;
+      if (dref->io_path.io_mode == DDCA_IO_I2C && dref->detail) {
+         I2C_Bus_Info * businfo = (I2C_Bus_Info *)dref->detail;
+         if (businfo && memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0) {
+            if (businfo->flags & I2C_BUS_LAPTOP) {
+               is_laptop = true;
+            }
+         }
+      }
+
+      if (is_laptop) laptop_ct++;
+      else external_ct++;
+
+#ifdef WATCH_DISPLAYS
+      if (!watch_laptops && is_laptop) {
+         continue;
+      }
+#endif
+
       char * flags_str = interpret_dref_flags_t(dref->flags);
 
       syslog(LOG_DEBUG, "[%6jd] %2d: %s", tid, ndx, dref_repr_t(dref));
@@ -94,6 +119,9 @@ void ddc_syslog_all_display_refs(const char * msg) {
          }
       }
    }
+
+   syslog(LOG_DEBUG, "[%6jd] %s - Total Display_Refs: %d (External: %d, Laptop: %d)",
+          tid, msg, all_displays->len, external_ct, laptop_ct);
 }
 
 /** Gets the controller firmware version as a string

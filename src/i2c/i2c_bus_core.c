@@ -1538,6 +1538,7 @@ bool is_laptop_for_businfo(I2C_Bus_Info * businfo) {
    // Fallback to EDID analysis if not identified by connector name
    if (!is_laptop && businfo->edid) {
       if (is_laptop_parsed_edid(businfo->edid)) {
+         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "/dev/i2c-%d identified as laptop display via EDID analysis.", businfo->busno);
          businfo->flags |= I2C_BUS_APPARENT_LAPTOP;
          is_laptop = true;
       }
