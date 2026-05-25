@@ -133,31 +133,18 @@ bool dw_detect_xevent_screen_change(XEvent_Data *evdata, int poll_interval) {
    bool found = false;
    int flushct = 0;
    XEvent event;
-   while (true) {
-      if (terminate_watch_thread)
-         break;
-      found = XCheckTypedEvent(evdata->dpy, evdata->screen_change_eventno, &event);
-      if (found) {
-         if (debug)
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Received event type %d", event.type);
-         XAnyEvent *e = (XAnyEvent*) &event;
-         if (debug)
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-                  "windows change event  serial %ld, synthetic %s, window %ju,",
-                  e->serial, sbool(e->send_event), (uintmax_t)e->window);
-         bool more = true;
-         while (more) {
-            more = XCheckTypedEvent(evdata->dpy, evdata->screen_change_eventno, &event);
-            flushct++;
-         }
-         if (debug)
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Flushed %d events", flushct);
-         break;
-      } else {
-         // if (debug)
-         //    printf(".");
-         SLEEP_MILLIS_SIMPLE(poll_interval);
+
+   found = XCheckTypedEvent(evdata->dpy, evdata->screen_change_eventno, &event);
+   if (found) {
+      if (debug)
+         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Received event type %d", event.type);
+      bool more = true;
+      while (more) {
+         more = XCheckTypedEvent(evdata->dpy, evdata->screen_change_eventno, &event);
+         flushct++;
       }
+      if (debug)
+         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Flushed %d events", flushct);
    }
 
    DBGTRC_RET_BOOL(debug, TRACE_GROUP, found, "Flushed %d events", flushct);

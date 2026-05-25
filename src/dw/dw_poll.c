@@ -228,9 +228,13 @@ static bool check_resume_recovery(Watch_Displays_Data *wdd) {
             dw_udev_setup_monitor();
          }
          g_mutex_lock(&master_dw_mutex);
+         // Sync known displays into READY state to avoid redundant stabilization delays.
          dw_sync_bus_state_machine_with_current_displays();
-         process_screen_change_event(-1);
          g_mutex_unlock(&master_dw_mutex);
+
+         // Trigger full discovery scan via worker pool. 
+         // This avoids deadlock as workers handle their own locking.
+         queue_process_screen_change_event(-1);
          return true;
       }
    }
@@ -250,6 +254,8 @@ static void watch_loop_poll(Watch_Displays_Data *wdd, GArray *deferred_events) {
       bool is_transitional = dw_has_any_transitional_bus_machines();
       if (!is_transitional) {
          dw_split_sleep(wdd->watch_loop_millisec);
+      } else {
+         dw_split_sleep(100); // Rapid updates during stabilization
       }
 
       if (terminate_watch_thread) continue;
@@ -332,27 +338,35 @@ static void watch_loop_xevent(Watch_Displays_Data *wdd, GArray *deferred_events)
          dw_emit_deferred_events(deferred_events);
       }
 
-      if (terminate_watch_thread) continue;
-
       bool event_found = false;
-      if (terminate_using_x11_event) {
-         event_found = dw_next_X11_event_of_interest(wdd->evdata);
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "event_found=%s", sbool(event_found));
-         if (!event_found) {
-            terminate_watch_thread = true;
-            continue;
-         }
-         SLEEP_MILLIS_SIMPLE(100);
-      } else {
+      if (!terminate_using_x11_event) {
          event_found = dw_detect_xevent_screen_change(wdd->evdata, wdd->watch_loop_millisec);
          if (event_found) {
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Screen change event occurred");
+            DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Screen change event occurred");
+            queue_process_screen_change_event(-1);
             SLEEP_MILLIS_SIMPLE(100);
-         } else {
-            continue;
          }
       }
-      queue_process_screen_change_event(-1);
+
+      // Ensure transitional machines are updated even if no X11 event is pending
+      bool is_transitional = dw_has_any_transitional_bus_machines();
+      if (is_transitional) {
+         for (int i = 0; i < 256; i++) {
+            if (bus_status_machines[i].state == BUS_ST_ATTACHING ||
+                bus_status_machines[i].state == BUS_ST_DETACHING ||
+                bus_status_machines[i].state == BUS_ST_RECHECKING) {
+               queue_process_screen_change_event(i);
+            }
+         }
+      }
+
+      if (terminate_watch_thread) continue;
+
+      if (!is_transitional && !event_found) {
+         dw_split_sleep(wdd->watch_loop_millisec);
+      } else {
+         dw_split_sleep(100); // Rapid updates during stabilization
+      }
    }
 }
 #endif

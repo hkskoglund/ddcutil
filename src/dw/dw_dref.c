@@ -162,8 +162,8 @@ Display_Ref * dw_remove_display_by_businfo(I2C_Bus_Info * businfo) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "businfo=%p, busno=%d", businfo, businfo->busno);
 
-   i2c_reset_bus_info(businfo);
    int busno = businfo->busno;
+   i2c_reset_bus_info(businfo);
 
    Display_Ref * removed_dref = NULL;
    g_mutex_lock(&all_display_refs_mutex);
