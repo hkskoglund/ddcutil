@@ -1,6 +1,6 @@
 /** @file dw_poll.c
  *
- *  Watch for display changes without using UDEV
+ * Watch for display changes
  */
 
 // Copyright (C) 2018-2026 Sanford Rockowitz <rockowitz@minsoft.com>
@@ -53,9 +53,7 @@
 
 #include "sysfs/sysfs_dpms.h"
 #include "sysfs/sysfs_sys_drm_connector.h"
-
 #include "i2c/i2c_bus_core.h"
-
 #include "ddc/ddc_displays.h"
 #include "ddc/ddc_packet_io.h"
 #include "ddc/ddc_vcp.h"
@@ -70,7 +68,6 @@
 
 #include "dw_poll.h"
 
-
 // Trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 
@@ -83,7 +80,7 @@ int  retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLIS
  * ============================================================ */
 
 static GThreadPool * dw_prober_pool = NULL;
-static _Atomic bool  full_scan_is_queued = false; // Tracks if a full scan (-1) is already in the queue
+static _Atomic bool  full_scan_is_queued = false; 
 static GMutex        prober_pool_mutex;
 
 typedef struct {
@@ -94,17 +91,11 @@ typedef struct {
 static void dw_prober_worker(gpointer data, gpointer user_data) {
     DW_Update_Task *task = (DW_Update_Task *)data;
     if (!task) return;
-    if (terminate_watch_thread) {
-        free(task);
-        return;
+    
+    if (!terminate_watch_thread) {
+        // invoke_process_screen_change_event handles master_dw_mutex synchronization
+        invoke_process_screen_change_event(task->target_bus);
     }
-
-    if (task->target_bus == -1) {
-        atomic_store(&full_scan_is_queued, false);
-    }
-
-    // invoke_process_screen_change_event handles master_dw_mutex synchronization
-    invoke_process_screen_change_event(task->target_bus);
     free(task);
 }
 
@@ -112,11 +103,18 @@ static void init_dw_worker() {
     g_mutex_lock(&prober_pool_mutex);
     if (!dw_prober_pool) {
         GError *err = NULL;
-        // Use a pool size of 4. Most systems have 1-3 GPUs. 
-        // Parallel probing across different GPUs/adapters is safe and efficient.
         dw_prober_pool = g_thread_pool_new(dw_prober_worker, NULL, 4, FALSE, &err);
     }
     g_mutex_unlock(&prober_pool_mutex);
+}
+
+/** Helper to allocate and push a single task to the worker pool */
+static void push_bus_task(int bus) {
+    DW_Update_Task *task = malloc(sizeof(DW_Update_Task));
+    if (task) {
+        task->target_bus = bus;
+        g_thread_pool_push(dw_prober_pool, task, NULL);
+    }
 }
 
 static void queue_process_screen_change_event(int target_bus) {
@@ -128,50 +126,41 @@ static void queue_process_screen_change_event(int target_bus) {
     }
 
    if (target_bus == -1) {
-       if (atomic_load(&full_scan_is_queued)) {
-           // A full scan is already in the queue, no need to add another.
-         g_mutex_unlock(&prober_pool_mutex);
-         return;
-       }
-       atomic_store(&full_scan_is_queued, true);
-          // Explode full scan into individual parallel tasks
-       for (int i = 0; i < 256; i++) {
-           if (i2c_device_exists(i) || bus_status_machines[i].state != BUS_ST_EMPTY) {
-               DW_Update_Task *st = malloc(sizeof(DW_Update_Task));
-               st->target_bus = i;
-               g_thread_pool_push(dw_prober_pool, st, NULL);
+       // Explode full scan into individual parallel tasks, but prevent redundant queue pileups
+       if (!atomic_exchange(&full_scan_is_queued, true)) {
+           for (int i = 0; i < 256; i++) {
+               if (i2c_device_exists(i) || bus_status_machines[i].state != BUS_ST_EMPTY) {
+                   push_bus_task(i);
+               }
            }
+           atomic_store(&full_scan_is_queued, false); // Safe to queue a new wave now
        }
-       g_mutex_unlock(&prober_pool_mutex);
-       return;
-
+   } else {
+       push_bus_task(target_bus);
    }
-   DW_Update_Task *task = malloc(sizeof(DW_Update_Task));
-   task->target_bus = target_bus;
-   g_thread_pool_push(dw_prober_pool, task, NULL);
    g_mutex_unlock(&prober_pool_mutex);
 }
 
-/** Updates the bus state machine in response to a screen change event.
- * 
- *  @param  target_bus  The specific bus number to update, or -1 for all.
- */
-void process_screen_change_event(int target_bus)
-{
+/** Queues background updates for any bus currently in a transitional state. */
+static void queue_transitional_buses() {
+   for (int i = 0; i < 256; i++) {
+      Bus_Status_State state = bus_status_machines[i].state;
+      if (state == BUS_ST_ATTACHING || state == BUS_ST_DETACHING || state == BUS_ST_RECHECKING) {
+         queue_process_screen_change_event(i);
+      }
+   }
+}
+
+/** Updates the bus state machine in response to a screen change event. */
+void process_screen_change_event(int target_bus) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "target_bus=%d", target_bus);
    dw_update_bus_state_machine(target_bus);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
-/** Orchestrates the processing of a screen change event with proper locking.
- * 
- *  Ensures the system isn't preparing for sleep before acquiring the master 
- *  display watch mutex and invoking the state machine update.
- *  @param  target_bus  Passed to the underlying state machine update.
- */
-void invoke_process_screen_change_event(int target_bus)
-{
+/** Orchestrates the processing of a screen change event with proper locking. */
+void invoke_process_screen_change_event(int target_bus) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "target_bus=%d", target_bus);
 
@@ -181,25 +170,16 @@ void invoke_process_screen_change_event(int target_bus)
       return;
    }
    
-   // dw_update_bus_state_machine (via process_screen_change_event) now handles 
-   // fine-grained locking internally to allow parallel discovery and DDC probes.
    process_screen_change_event(target_bus);
-
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "");
 }
 
-/** Callback function to update the is_system_preparing_for_sleep flag.
- *  Registered with the DBus sleep watch thread.
- */
+/** Callback function to update the is_system_preparing_for_sleep flag. */
 static void dw_prepare_for_sleep_callback(bool preparing) {
    if (preparing) {
       is_system_preparing_for_sleep = true;
-      // Stop the udev monitor if active. This ensures that no events generated 
-      // during the hardware power-down phase are buffered.
       dw_udev_stop_monitor();
       
-      // Reset the state machine to EMPTY. Avoids ghost events from hardware
-      // vanishing during power-down.
       g_mutex_lock(&master_dw_mutex);
       dw_clear_bus_state_machine();
       g_mutex_unlock(&master_dw_mutex);
@@ -207,39 +187,37 @@ static void dw_prepare_for_sleep_callback(bool preparing) {
       dw_resume_scan_needed = false;
    } else {
       is_system_preparing_for_sleep = false;
-      // Trigger full scan logic when stabilization period ends
       dw_resume_scan_needed = true;
    }
    SYSLOG2(DDCA_SYSLOG_NOTICE, "System is %s for sleep. is_system_preparing_for_sleep = %s",
            preparing ? "preparing" : "resuming", sbool(is_system_preparing_for_sleep));
 }
 
-
-/** Checks if a recovery scan is needed after resume from sleep.
- *  @return true if a recovery scan was performed, signaling the caller to restart its loop.
- */
+/** Checks if a recovery scan is needed after resume from sleep. */
 static bool check_resume_recovery(Watch_Displays_Data *wdd) {
    if (dw_resume_scan_needed && !is_system_preparing_for_sleep) {
       uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
       if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
          dw_resume_scan_needed = false;
          SYSLOG2(DDCA_SYSLOG_NOTICE, "Resume stabilization period ended. Performing recovery scan.");
+         
          if (wdd->watch_mode == Watch_Mode_Udev) {
             dw_udev_setup_monitor();
          }
          g_mutex_lock(&master_dw_mutex);
-         // Sync known displays into READY state to avoid redundant stabilization delays.
          dw_sync_bus_state_machine_with_current_displays();
          g_mutex_unlock(&master_dw_mutex);
 
-         // Trigger full discovery scan via worker pool. 
-         // This avoids deadlock as workers handle their own locking.
          queue_process_screen_change_event(-1);
          return true;
       }
    }
    return false;
 }
+
+/* ============================================================
+ * Watch Loops
+ * ============================================================ */
 
 /** Polling loop for Watch_Mode_Poll. */
 static void watch_loop_poll(Watch_Displays_Data *wdd, GArray *deferred_events) {
@@ -250,25 +228,13 @@ static void watch_loop_poll(Watch_Displays_Data *wdd, GArray *deferred_events) {
          dw_emit_deferred_events(deferred_events);
       }
 
-      // Skip polling loop sleep if transitional state machines need updates.
       bool is_transitional = dw_has_any_transitional_bus_machines();
-      if (!is_transitional) {
-         dw_split_sleep(wdd->watch_loop_millisec);
-      } else {
-         dw_split_sleep(100); // Rapid updates during stabilization
-      }
+      dw_split_sleep(is_transitional ? 100 : wdd->watch_loop_millisec);
 
       if (terminate_watch_thread) continue;
 
       if (is_transitional) {
-         // Stabilization phase: update only specific buses to avoid costly full scans.
-         for (int i = 0; i < 256; i++) {
-            if (bus_status_machines[i].state == BUS_ST_ATTACHING ||
-                bus_status_machines[i].state == BUS_ST_DETACHING ||
-                bus_status_machines[i].state == BUS_ST_RECHECKING) {
-               queue_process_screen_change_event(i);
-            }
-         }
+         queue_transitional_buses();
       } else {
          queue_process_screen_change_event(-1);
       }
@@ -285,7 +251,7 @@ static void watch_loop_udev(Watch_Displays_Data *wdd, GArray *deferred_events) {
          dw_emit_deferred_events(deferred_events);
       }
 
-      GPtrArray * events = dw_udev_watch(wdd->watch_loop_millisec);
+      GPtrArray *events = dw_udev_watch(wdd->watch_loop_millisec);
       if (terminate_watch_thread) {
          if (events) g_ptr_array_free(events, true);
          continue;
@@ -293,35 +259,19 @@ static void watch_loop_udev(Watch_Displays_Data *wdd, GArray *deferred_events) {
 
       if (events) {
          bool full_scan_requested = false;
-         Bit_Set_256 target_buses = EMPTY_BIT_SET_256;
-
          for (int i = 0; i < events->len; i++) {
             Udev_Event_Result *res = g_ptr_array_index(events, i);
-            if (res->busno == -1)
-               full_scan_requested = true;
-            else
-               target_buses = bs256_insert(target_buses, res->busno);
+            if (res->busno == -1) full_scan_requested = true;
+            else queue_process_screen_change_event(res->busno);
          }
 
          if (full_scan_requested) {
             queue_process_screen_change_event(-1);
-         } else {
-            for (int i = 0; i < 256; i++) {
-               if (bs256_contains(target_buses, i))
-                  queue_process_screen_change_event(i);
-            }
          }
          g_ptr_array_free(events, true);
        
       } else if (dw_has_any_transitional_bus_machines()) {
-         // If no new udev events, update only the buses that are in the middle of stabilization.
-         for (int i = 0; i < 256; i++) {
-            if (bus_status_machines[i].state == BUS_ST_ATTACHING ||
-                bus_status_machines[i].state == BUS_ST_DETACHING ||
-                bus_status_machines[i].state == BUS_ST_RECHECKING) {
-               queue_process_screen_change_event(i);
-            }
-         }
+         queue_transitional_buses();
       }
    }
    dw_udev_stop_monitor();
@@ -348,25 +298,14 @@ static void watch_loop_xevent(Watch_Displays_Data *wdd, GArray *deferred_events)
          }
       }
 
-      // Ensure transitional machines are updated even if no X11 event is pending
       bool is_transitional = dw_has_any_transitional_bus_machines();
       if (is_transitional) {
-         for (int i = 0; i < 256; i++) {
-            if (bus_status_machines[i].state == BUS_ST_ATTACHING ||
-                bus_status_machines[i].state == BUS_ST_DETACHING ||
-                bus_status_machines[i].state == BUS_ST_RECHECKING) {
-               queue_process_screen_change_event(i);
-            }
-         }
+         queue_transitional_buses();
       }
 
       if (terminate_watch_thread) continue;
 
-      if (!is_transitional && !event_found) {
-         dw_split_sleep(wdd->watch_loop_millisec);
-      } else {
-         dw_split_sleep(100); // Rapid updates during stabilization
-      }
+      dw_split_sleep((!is_transitional && !event_found) ? wdd->watch_loop_millisec : 100);
    }
 }
 #endif
@@ -382,10 +321,7 @@ static void dispatch_watch_loop(Watch_Displays_Data *wdd, GArray *deferred_event
    }
 }
 
-/** Function that executes in the display watch thread.
- *
- *  @param   data  pointer to a #Watch_Displays_Data struct
- */
+/** Function that executes in the display watch thread. */
 gpointer dw_watch_display_connections(gpointer data) {
    bool debug = false;
    Watch_Displays_Data * wdd = data;
@@ -407,9 +343,6 @@ gpointer dw_watch_display_connections(gpointer data) {
           sbool(wdd->event_classes & DDCA_EVENT_CLASS_DPMS));
 #endif
 
-   // Sync the state machine with existing displays. This ensures that we start 
-   // in BUS_ST_READY for hardware already known to the library, avoiding
-   // redundant stabilization delays on startup or resume.
    g_mutex_lock(&master_dw_mutex);
    dw_sync_bus_state_machine_with_current_displays();
    g_mutex_unlock(&master_dw_mutex);
@@ -419,9 +352,7 @@ gpointer dw_watch_display_connections(gpointer data) {
    GArray * deferred_events = NULL;
    bool use_deferred_event_queue = false;
    if (use_deferred_event_queue) {
-      deferred_events = g_array_new(false,      // zero_terminated
-                                    false,      // clear
-                                    sizeof(DDCA_Display_Status_Event));
+      deferred_events = g_array_new(false, false, sizeof(DDCA_Display_Status_Event));
    }
 
    ldbus_register_prepare_for_sleep_callback(dw_prepare_for_sleep_callback);
@@ -430,7 +361,6 @@ gpointer dw_watch_display_connections(gpointer data) {
 
    ldbus_unregister_prepare_for_sleep_callback(dw_prepare_for_sleep_callback);
 
-   // Cleanup the prober pool
    g_mutex_lock(&prober_pool_mutex);
    if (dw_prober_pool) {
        g_thread_pool_free(dw_prober_pool, TRUE, TRUE);
@@ -440,15 +370,12 @@ gpointer dw_watch_display_connections(gpointer data) {
 
    DBGTRC_DONE(debug, TRACE_GROUP, "Terminating thread.");
 
-   // Take ownership of cleanup to prevent leaks in detached stop scenarios.
    dw_free_watch_displays_data(wdd);
-   
    free_current_traced_function_stack();
-   return NULL;    // satisfy compiler check that value returned
+   return NULL;
 }
 
-/** Initializes RTTI for the polling-related functions.
- */
+/** Initializes RTTI for the polling-related functions. */
 void init_dw_poll() {
    RTTI_ADD_FUNC(dw_watch_display_connections);
    RTTI_ADD_FUNC(invoke_process_screen_change_event);
