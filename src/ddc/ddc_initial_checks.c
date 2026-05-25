@@ -447,10 +447,10 @@ ddc_initial_checks_by_dh(Display_Handle * dh, bool newly_added) {
    DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%s, newly_added=%s", dh_repr(dh), sbool(newly_added));
    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Initial flags: %s",interpret_dref_flags_t(dh->dref->flags));
 
+   bool iomode_is_i2c = dh->dref->io_path.io_mode == DDCA_IO_I2C;
    Display_Ref * dref = dh->dref;
-   I2C_Bus_Info * businfo = dref->detail;
+   I2C_Bus_Info * businfo = iomode_is_i2c ? (I2C_Bus_Info *)dref->detail : NULL;
    Per_Display_Data * pdd = dref->pdd;
-   // bool iomode_is_i2c = dh->dref->io_path.io_mode == DDCA_IO_I2C;
 
    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "adjusted sleep-multiplier = %5.2f",
                                        pdd_get_adjusted_sleep_multiplier(pdd));
@@ -458,14 +458,9 @@ ddc_initial_checks_by_dh(Display_Handle * dh, bool newly_added) {
 
    bool saved_dynamic_sleep_active = pdd_is_dynamic_sleep_active(pdd);
 
-   if (!(dref->flags & DREF_DDC_COMMUNICATION_CHECKED)) {
-      // assert(businfo->flags & I2C_BUS_DRM_CONNECTOR_CHECKED);
-      assert(businfo->drm_connector_found_by != DRM_CONNECTOR_NOT_CHECKED);
-      // if (!(businfo->flags & I2C_BUS_DRM_CONNECTOR_CHECKED)) {
-      //    i2c_check_businfo_connector(businfo);
-      // }
-
-      if (businfo && businfo->drm_connector_name) {
+   if (iomode_is_i2c && !(dref->flags & DREF_DDC_COMMUNICATION_CHECKED)) {
+      assert(businfo && businfo->drm_connector_found_by != DRM_CONNECTOR_NOT_CHECKED);
+      if (businfo->drm_connector_name) {
          int depth = IS_DBGTRC(debug, DDCA_TRC_NONE) ? 1 : -1;
          possibly_write_detect_to_status_by_connector_name(businfo->drm_connector_name);
          if (depth > 0)
