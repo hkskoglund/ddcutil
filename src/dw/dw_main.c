@@ -50,7 +50,6 @@
 #include "dw_status_events.h"
 #include "dw_common.h"
 #include "dw_udev2.h"
-#include "dw_recheck.h"
 #include "dw_poll.h"
 #ifdef USE_X11
 #include "dw_xevent.h"
@@ -68,7 +67,6 @@ bool            enable_dw_start_check_dev_i2c_devices_rw = true;
 int             dw_start_watch_delay_ms = 0;
 
 static GThread * watch_thread = NULL;
-static GThread * recheck_thread = NULL;
 // static GThread * callback_thread;
 static GMutex    watch_thread_mutex;
 static DDCA_Display_Event_Class active_watch_displays_classes = DDCA_EVENT_CLASS_NONE;
@@ -290,15 +288,6 @@ dw_start_watch_displays(DDCA_Display_Event_Class event_classes) {
    else {
       terminate_watch_thread = false;
 
-      // Start recheck thread
-      Recheck_Displays_Data * rdd = calloc(1, sizeof(Recheck_Displays_Data));
-      memcpy(rdd->marker, RECHECK_DISPLAYS_DATA_MARKER,4);
-      recheck_thread = g_thread_new("display_recheck_thread",             // optional thread name
-                                    dw_recheck_displays_func,
-                                    rdd);
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Started recheck_thread = %p", recheck_thread);
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "libddcutil recheck thread %p started", recheck_thread);
-
       // Start watch thread
       Watch_Displays_Data * wdd = calloc(1, sizeof(Watch_Displays_Data));
       memcpy(wdd->marker, WATCH_DISPLAYS_DATA_MARKER, 4);
@@ -395,14 +384,11 @@ dw_stop_watch_displays(bool wait, DDCA_Display_Event_Class* enabled_classes_loc)
       // usleep(4000*1000);  // greater than the sleep in watch_displays_using_poll()
       if (wait) {
          g_thread_join(watch_thread);
-         g_thread_join(recheck_thread);
       }
       else {
          g_thread_unref(watch_thread);
-         g_thread_unref(recheck_thread);
       }
       watch_thread = NULL;
-      recheck_thread = NULL;
       global_wdd = NULL;
       if (enabled_classes_loc)
          *enabled_classes_loc = active_watch_displays_classes;
@@ -479,18 +465,6 @@ dw_redetect_displays() {
       if (stop_watch_rc != DDCRC_OK)
          MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "ddc_stop_watch_displays() returned %s",
                                       psc_name(stop_watch_rc));
-   }
-
-   // Clear the recheck queue before discarding Display_Refs.
-   // This prevents Recheck_Queue_Entrys from holding dangling pointers
-   // to Display_Refs that are about to be freed.
-   if (recheck_queue) {
-      Recheck_Queue_Entry * rqe_to_flush;
-      while ((rqe_to_flush = g_async_queue_try_pop(recheck_queue)) != NULL) {
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Flushing recheck queue entry for bus %d (%s) during redetection",
-                 rqe_to_flush->busno, rqe_to_flush->drm_connector_name);
-         dw_free_recheck_queue_entry(rqe_to_flush);
-      }
    }
 
    ddc_discard_detected_displays();

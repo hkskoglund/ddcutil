@@ -51,17 +51,6 @@ typedef struct {
 
 void dw_free_watch_displays_data(Watch_Displays_Data * wdd);
 
-
-#define RECHECK_DISPLAYS_DATA_MARKER "RDDM"
-typedef struct {
-   char                     marker[4];
-   pid_t                    main_process_id;  //?
-   pid_t                    main_thread_id;   //?
-  } Recheck_Displays_Data;
-
-void dw_free_recheck_displays_data(Recheck_Displays_Data * rdd);
-
-
 #define CALLBACK_DISPLAYS_DATA_MARKER "CDDM"
 typedef struct {
    char                     marker[4];
@@ -95,6 +84,7 @@ typedef enum {
    BUS_ST_ATTACHING,
    BUS_ST_READY,
    BUS_ST_DETACHING,
+   BUS_ST_RECHECKING, // Integrated DDC health/retry state
 } Bus_Status_State;
 
 const char * bus_status_state_name(Bus_Status_State state);
@@ -102,6 +92,7 @@ const char * bus_status_state_name(Bus_Status_State state);
 typedef struct {
    Bus_Status_State state;
    uint64_t         state_start_nanos;
+   uint64_t         last_recheck_nanos;
    bool             unstable_bus;
    char *           sysfs_status;
    char *           sysfs_dpms;

@@ -58,12 +58,12 @@
 
 #include "ddc/ddc_displays.h"
 #include "ddc/ddc_display_ref_reports.h"
+#include "ddc/ddc_initial_checks.h"
 #include "ddc/ddc_packet_io.h"
 #include "ddc/ddc_vcp.h"
 
 #include "dw_status_events.h"
 #include "dw_dref.h"
-#include "dw_recheck.h" // For dw_put_recheck_queue
 #ifdef USE_X11
 #include "dw_xevent.h"
 #endif
@@ -97,7 +97,7 @@ GMutex master_dw_mutex;
 bool watch_laptops = false;
 
 #define STABILIZATION_MS 3000       // for unstable/slow buses
-#define STABILIZATION_MS_FAST 1500  // for typical buses
+#define STABILIZATION_MS_FAST 1000  // for typical buses
 
 /* =========================
  * Utilities
@@ -115,6 +115,7 @@ const char *bus_status_state_name(Bus_Status_State state) {
    case BUS_ST_ATTACHING: name = "BUS_ST_ATTACHING"; break;
    case BUS_ST_READY:     name = "BUS_ST_READY";     break;
    case BUS_ST_DETACHING: name = "BUS_ST_DETACHING"; break;
+   case BUS_ST_RECHECKING: name = "BUS_ST_RECHECKING"; break;
    }
    return name;
 }
@@ -177,17 +178,6 @@ void dw_free_watch_displays_data(Watch_Displays_Data *wdd) {
    }
 }
 
-/** Frees a Recheck_Displays_Data structure.
- *  @param rdd Pointer to the structure to free.
- */
-void dw_free_recheck_displays_data(Recheck_Displays_Data *rdd) {
-   if (rdd) {
-      assert(memcmp(rdd->marker, RECHECK_DISPLAYS_DATA_MARKER, 4) == 0);
-      rdd->marker[3] = 'x';
-      free(rdd);
-   }
-}
-
 /** Allocates and initializes a new Callback_Displays_Data structure.
  *  @return Pointer to the new structure.
  */
@@ -237,6 +227,7 @@ typedef struct {
    I2C_Bus_Info *businfo;
    bool is_laptop;
    bool dref_exists;
+   bool ddc_working;
    char *drm_status;
    char *drm_dpms;
 } Bus_Snapshot;
@@ -276,6 +267,10 @@ static void snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_Stat
       bool skip_ddc_probe = false;
 
       if (cached_businfo && cached_businfo->drm_connector_name) {
+         if (force_ddc_probe) {
+            // Force the DRM driver to re-evaluate physical connectivity.
+            possibly_write_detect_to_status_by_businfo(cached_businfo);
+         }
          snapshot->drm_status = I2C_GET_DRM_STATUS(cached_businfo);
          snapshot->drm_dpms = I2C_GET_DRM_DPMS(cached_businfo);
 
@@ -315,14 +310,21 @@ static void snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_Stat
       }
    }
 
-   snapshot->hardware_present = hardware_exists && hardware_responsive;
-   snapshot->businfo = snapshot->hardware_present ? i2c_get_and_check_bus_info(busno) : i2c_find_bus_info_by_busno(busno);
+   if (hardware_exists && hardware_responsive) {
+      snapshot->businfo = i2c_get_and_check_bus_info(busno);
+      // Ensure presence is confirmed against the refreshed record (e.g. EDID read didn't fail)
+      snapshot->hardware_present = (snapshot->businfo && snapshot->businfo->edid != NULL);
+   } else {
+      snapshot->businfo = i2c_find_bus_info_by_busno(busno);
+      snapshot->hardware_present = false;
+   }
    snapshot->is_laptop = (snapshot->businfo && (snapshot->businfo->flags & I2C_BUS_LAPTOP));
 
    // Check if an active (non-disconnected) Display_Ref already exists for this bus.
    // Use ignore_invalid=false to find displays even if DDC is not yet verified (dispno == -1).
    Display_Ref * dref = GET_DREF_BY_BUSNO(busno, false);
    snapshot->dref_exists = (dref && !dref->disconnected);
+   snapshot->ddc_working = (dref && (dref->flags & DREF_DDC_COMMUNICATION_WORKING));
 }
 
 /* ============================================================
@@ -352,7 +354,6 @@ static Bus_Policy policy_eval(int busno, const Bus_Snapshot *snapshot, bool unst
 
    policy.stabilization_ms =
       unstable_bus ? STABILIZATION_MS : STABILIZATION_MS_FAST;
-
 
    return policy;
 }
@@ -393,21 +394,42 @@ static Bus_Transition step_machine(
 
    case BUS_ST_EMPTY:
       if (snapshot->hardware_present) {
-         transition.next_state = BUS_ST_ATTACHING;
+         if (snapshot->ddc_working || snapshot->is_laptop) {
+            transition.next_state = BUS_ST_READY;
+            transition.emit_connected = true;
+         } else {
+            transition.next_state = BUS_ST_ATTACHING;
+         }
       }
       break;
 
    case BUS_ST_ATTACHING:
       if (!snapshot->hardware_present) {
          transition.next_state = BUS_ST_EMPTY;
-      } else {
-         // Transition to READY fast, assuming the first successful EDID read is sufficient stabilization
+      } else if (snapshot->ddc_working || snapshot->is_laptop) {
          transition.next_state = BUS_ST_READY;
-         if (snapshot->businfo && snapshot->businfo->edid) {
-            transition.emit_connected = true;
-         }
+         transition.emit_connected = true;
+      } else {
+         // Move to rechecking phase to handle DDC verification and stabilization
+         transition.next_state = BUS_ST_RECHECKING;
       }
       break;
+
+   case BUS_ST_RECHECKING:
+       if (!snapshot->hardware_present) {
+           transition.next_state = BUS_ST_DETACHING;
+       } else {
+          if (snapshot->ddc_working) {
+              transition.next_state = BUS_ST_READY;
+              transition.emit_connected = true;
+          } else if (elapsed_ms >= policy->stabilization_ms) {
+              // Stabilization timeout exceeded. Move to READY state even if DDC 
+              // communication is not working (e.g. DDC/CI disabled in monitor OSD).
+              transition.next_state = BUS_ST_READY;
+              transition.emit_connected = true;
+          }
+       }
+       break;
 
    case BUS_ST_READY:
       if (!snapshot->hardware_present)
@@ -449,8 +471,6 @@ static void apply_transition(int busno,
    bool debug = false;
    uint64_t now = cur_monotonic_nanosec();
 
-   Display_Ref *dref = NULL;
-
    if (transition->next_state != ctx->state) {
       DBGTRC(debug, TRACE_GROUP,
             "Bus %d: state machine transition %s -> %s",
@@ -463,6 +483,7 @@ static void apply_transition(int busno,
               bus_status_state_name(transition->next_state));
       ctx->state = transition->next_state;
       ctx->state_start_nanos = now;
+      ctx->last_recheck_nanos = 0;
    }
 
    if (snapshot->drm_status || snapshot->drm_dpms) {
@@ -472,51 +493,58 @@ static void apply_transition(int busno,
       ctx->sysfs_dpms = g_strdup(snapshot->drm_dpms);
    }
 
-   if (ctx->state == BUS_ST_ATTACHING || ctx->state == BUS_ST_DETACHING) {
+   if (ctx->state == BUS_ST_RECHECKING) {
        uint32_t elapsed_ms = NANOS2MILLIS(now - ctx->state_start_nanos);
-       DBGTRC(debug, TRACE_GROUP, "Bus %d: current elapsed %u ms, stabilization target %d ms",
-                  busno, elapsed_ms, policy->stabilization_ms);
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: current elapsed %u ms, stabilization target %d ms",
-                  busno, elapsed_ms, policy->stabilization_ms);
+       // Rate limit DDC probes to 1 second intervals (matching previous dw_recheck.c logic)
+       if (now - ctx->last_recheck_nanos >= MILLIS2NANOS(1000)) {
+           ctx->last_recheck_nanos = now;
+           Display_Ref * dref = GET_DREF_BY_BUSNO(busno, false);
+           if (!dref && snapshot->businfo) {
+               dref = dw_add_display_by_businfo(snapshot->businfo);
+           }
+           
+           if (dref && !snapshot->ddc_working) {
+              DBGTRC(debug, TRACE_GROUP, "Bus %d: triggering DDC probe (elapsed %u ms)", busno, elapsed_ms);
+              // Release global lock for slow DDC probe to enable parallel health checks
+              g_mutex_unlock(&master_dw_mutex);
+              dref_lock(dref);
+              dref->flags &= ~(DREF_DDC_COMMUNICATION_WORKING | DREF_DDC_COMMUNICATION_CHECKED | DREF_DDC_BUSY);
+              Error_Info * err = ddc_initial_checks_by_dref(dref, false);
+              dref_unlock(dref);
+              g_mutex_lock(&master_dw_mutex);
+              ERRINFO_FREE_WITH_REPORT(err, is_report_ddc_errors_enabled());
+           }
+       }
    }
 
-   if (transition->emit_connected && snapshot->businfo) {
-      dref = dw_add_display_by_businfo(snapshot->businfo);
+   if (transition->emit_connected) {
+      Display_Ref * dref = GET_DREF_BY_BUSNO(busno, false);
       if (dref) {
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d CONNECTED (drm_connector: %s, model_name: %s, status: %s, dpms: %s)",
-                 busno,
-                 dref->drm_connector ? dref->drm_connector : "N/A",
-                 dref->pedid ? dref->pedid->model_name : "N/A",
-                 ctx->sysfs_status ? ctx->sysfs_status : "N/A",
-                 ctx->sysfs_dpms ? ctx->sysfs_dpms : "N/A");
-
-         
-         bool ddc_working = (dref->flags & DREF_DDC_COMMUNICATION_WORKING);
-         bool ddc_expected = (snapshot->businfo->flags & I2C_BUS_ADDR_X37);
-
-         if (!ddc_working && ddc_expected) {
-            SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d queued for DDC recheck", busno);
-            dw_put_recheck_queue(dref);
-         } else {
-            dw_emit_or_queue_display_status_event(
-               DDCA_EVENT_DISPLAY_CONNECTED,
-               snapshot->businfo->drm_connector_name,
-               dref,
-               dref->io_path,
-               NULL);
-            if (ddc_working) {
-               dw_emit_or_queue_display_status_event(
-                  DDCA_EVENT_DDC_ENABLED,
-                  snapshot->businfo->drm_connector_name,
-                  dref,
-                  dref->io_path,
-                  NULL);
-            }
-            ddc_syslog_all_display_refs("After display connected");
-         }
+          bool ddc_working = (dref->flags & DREF_DDC_COMMUNICATION_WORKING);
+          SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d CONNECTED (model: %s, ddc_working: %s)",
+                  busno, dref->pedid ? dref->pedid->model_name : "N/A", sbool(ddc_working));
+          
+          if (ddc_working) {
+              dref->dispno = ++dispno_max;
+          }
+          
+          dw_emit_or_queue_display_status_event(
+             DDCA_EVENT_DISPLAY_CONNECTED,
+             dref->drm_connector,
+             dref,
+             dref->io_path,
+             NULL);
+          if (ddc_working) {
+             dw_emit_or_queue_display_status_event(
+                DDCA_EVENT_DDC_ENABLED,
+                dref->drm_connector,
+                dref,
+                dref->io_path,
+                NULL);
+          }
+          ddc_syslog_all_display_refs("After display connected");
       }
    }
-
    if (transition->emit_disconnected) {
       I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(busno);
       if (businfo) {
@@ -549,13 +577,12 @@ static void apply_transition(int busno,
 void dw_update_bus_state_machine(int target_bus)
 {
    bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "target_bus=%d", target_bus);
+   DBGTRC_STARTING(debug, TRACE_GROUP, "target_bus=%d, thread_id="PRItid, target_bus, TID());
    uint64_t now = cur_monotonic_nanosec();
 
-   // Debounce delay to let sysfs/drivers settle
-   SLEEP_MILLIS_SIMPLE(100);
-
    if (target_bus == -1) {
+      // Debounce delay to let sysfs/drivers settle during full discovery
+      SLEEP_MILLIS_SIMPLE(100);
       last_bus_scan_nanos = cur_monotonic_nanosec();
    }
 
@@ -564,11 +591,18 @@ void dw_update_bus_state_machine(int target_bus)
    int end   = (target_bus >= 0) ? target_bus + 1 : 256;
 
    for (int i = start; i < end; i++) {
-
       if (terminate_watch_thread)
          break;
 
       Bus_Machine_Context *ctx = &bus_status_machines[i];
+      Bus_Status_State current_state;
+      bool unstable_bus;
+
+      // Access shared context state under lock
+      g_mutex_lock(&master_dw_mutex);
+      current_state = ctx->state;
+      unstable_bus = ctx->unstable_bus;
+      g_mutex_unlock(&master_dw_mutex);
 
       // If we're not watching laptops, and this is a known laptop bus, skip it.
       if (!watch_laptops) {
@@ -578,10 +612,11 @@ void dw_update_bus_state_machine(int target_bus)
       }
 
       Bus_Snapshot snapshot;
-      snapshot_hardware(i, &snapshot, ctx->state, targeted_scan);
+      // Slow I/O (Identity Verification via EDID) performed outside global lock
+      snapshot_hardware(i, &snapshot, current_state, targeted_scan);
 
+      g_mutex_lock(&master_dw_mutex);
       // Determine instability status once if not already known.
-      // This avoids redundant sysfs reads in the polling loop.
       if (snapshot.hardware_present && ctx->state == BUS_ST_EMPTY) {
          char fn[64];
          g_snprintf(fn, sizeof(fn), "/sys/bus/i2c/devices/i2c-%d/name", i);
@@ -589,19 +624,17 @@ void dw_update_bus_state_machine(int target_bus)
          ctx->unstable_bus = is_unstable_i2c_bus(i, bus_name);
          SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d (%s): Detected unstable_bus = %s", i, bus_name ? bus_name : "unknown", sbool(ctx->unstable_bus));
          free(bus_name);
+         unstable_bus = ctx->unstable_bus;
       }
 
-      Bus_Policy policy = policy_eval(i, &snapshot, ctx->unstable_bus);
-
+      Bus_Policy policy = policy_eval(i, &snapshot, unstable_bus);
       uint32_t elapsed_ms = NANOS2MILLIS(now - ctx->state_start_nanos);
 
-      Bus_Transition transition =
-         step_machine(ctx->state,
-                      elapsed_ms,
-                      &snapshot,
-                      &policy);
+      Bus_Transition transition = step_machine(ctx->state, elapsed_ms, &snapshot, &policy);
 
+      // State transition and result application (side effects) under global lock
       apply_transition(i, ctx, &transition, &snapshot, &policy);
+      g_mutex_unlock(&master_dw_mutex);
 
       // Cleanup strings allocated in snapshot_hardware
       g_free(snapshot.drm_status);
@@ -729,7 +762,6 @@ void init_dw_common() {
    RTTI_ADD_FUNC(dw_calc_watch_loop_millisec);
    RTTI_ADD_FUNC(dw_split_sleep);
    RTTI_ADD_FUNC(dw_free_watch_displays_data);
-   RTTI_ADD_FUNC(dw_free_recheck_displays_data);
    RTTI_ADD_FUNC(dw_new_callback_displays_data);
    RTTI_ADD_FUNC(dw_free_callback_displays_data);
    RTTI_ADD_FUNC(dw_emit_deferred_events);
@@ -762,7 +794,8 @@ bool dw_has_any_transitional_bus_machines()
 {
    for (int i = 0; i < 256; i++) {
       if (bus_status_machines[i].state == BUS_ST_ATTACHING ||
-          bus_status_machines[i].state == BUS_ST_DETACHING)
+          bus_status_machines[i].state == BUS_ST_DETACHING ||
+          bus_status_machines[i].state == BUS_ST_RECHECKING)
          return true;
    }
    return false;
@@ -803,5 +836,6 @@ void dw_clear_bus_state_machine()
       bus_status_machines[i].sysfs_dpms = NULL;
       bus_status_machines[i].state = BUS_ST_EMPTY;
       bus_status_machines[i].state_start_nanos = 0;
+      bus_status_machines[i].last_recheck_nanos = 0;
    }
 }

@@ -14,7 +14,6 @@
 #include "dw/dw_dref.h"
 #include "dw/dw_main.h"
 #include "dw/dw_poll.h"
-#include "dw/dw_recheck.h"
 #include "dw/dw_status_events.h"
 #include "dw/dw_udev2.h"
 #ifdef USE_X11
@@ -33,7 +32,6 @@ void init_dw_services() {
    init_dw_dref();
    init_dw_main();
    init_dw_poll();
-   init_dw_recheck();
    init_dw_status_events();
    init_dw_udev2();
 #ifdef USE_X11
