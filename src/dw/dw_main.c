@@ -67,7 +67,6 @@ bool            enable_dw_start_check_dev_i2c_devices_rw = true;
 int             dw_start_watch_delay_ms = 0;
 
 static GThread * watch_thread = NULL;
-// static GThread * callback_thread;
 static GMutex    watch_thread_mutex;
 static DDCA_Display_Event_Class active_watch_displays_classes = DDCA_EVENT_CLASS_NONE;
 static bool is_running_under_powerdevil = false;
@@ -302,17 +301,6 @@ dw_start_watch_displays(DDCA_Display_Event_Class event_classes) {
          wdd->evdata = xevdata;
 #endif
       global_wdd = wdd;   // so that it's available to ddc_stop_watch_displays() 
-
-#ifdef CALLBACK_DISPLAYS_THREAD
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling g_thread_new()...");
-      Callback_Displays_Data * cdd = dw_new_callback_displays_data();
-      callback_thread = g_thread_new(
-                       "callback_displays_thread",             // optional thread name
-                       dw_callback_displays_func,
-                       cdd);
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Started callback_thread = %p", callback_thread);
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "libddcutil callback thread %p started", callback_thread);
-#endif
 
       GThreadFunc watch_thread_func = dw_watch_display_connections;
 

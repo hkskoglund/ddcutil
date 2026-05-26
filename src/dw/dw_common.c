@@ -175,28 +175,6 @@ void dw_free_watch_displays_data(Watch_Displays_Data *wdd) {
    }
 }
 
-/** Allocates and initializes a new Callback_Displays_Data structure.
- * @return Pointer to the new structure.
- */
-Callback_Displays_Data *dw_new_callback_displays_data() {
-   Callback_Displays_Data *cdd = calloc(1, sizeof(Callback_Displays_Data));
-   assert(cdd);
-   memcpy(cdd->marker, CALLBACK_DISPLAYS_DATA_MARKER, 4);
-   cdd->main_process_id = PID();
-   return cdd;
-}
-
-/** Frees a Callback_Displays_Data structure.
- * @param cdd Pointer to the structure to free.
- */
-void dw_free_callback_displays_data(Callback_Displays_Data *cdd) {
-   if (cdd) {
-      assert(memcmp(cdd->marker, CALLBACK_DISPLAYS_DATA_MARKER, 4) == 0);
-      cdd->marker[3] = 'x';
-      free(cdd);
-   }
-}
-
 /** Emits all status events currently stored in a deferred queue.
  * * @param  deferred_events  GArray containing DDCA_Display_Status_Event items.
  */
@@ -667,8 +645,6 @@ void init_dw_common() {
    RTTI_ADD_FUNC(dw_calc_watch_loop_millisec);
    RTTI_ADD_FUNC(dw_split_sleep);
    RTTI_ADD_FUNC(dw_free_watch_displays_data);
-   RTTI_ADD_FUNC(dw_new_callback_displays_data);
-   RTTI_ADD_FUNC(dw_free_callback_displays_data);
    RTTI_ADD_FUNC(dw_emit_deferred_events);
 
    RTTI_ADD_FUNC(dw_update_bus_state_machine);
@@ -678,7 +654,6 @@ void init_dw_common() {
 
    RTTI_ADD_FUNC(record_active_callback_thread);
    RTTI_ADD_FUNC(remove_active_callback_thread);
-   RTTI_ADD_FUNC(active_callback_thread_ct);
 
    g_mutex_init(&master_dw_mutex);
    g_mutex_init(&active_callback_threads_mutex);
@@ -697,26 +672,6 @@ bool dw_has_any_transitional_bus_machines()
          return true;
    }
    return false;
-}
-
-bool dw_has_any_invalid_active_nonlaptop_displays()
-{
-   bool result = false;
-   g_mutex_lock(&all_display_refs_mutex);
-   if (all_display_refs) {
-      for (int i = 0; i < all_display_refs->len; i++) {
-         Display_Ref * dref = g_ptr_array_index(all_display_refs, i);
-         if (dref && !dref->disconnected && dref->dispno <= 0) {
-            I2C_Bus_Info * businfo = dref->detail;
-            if (businfo && !(businfo->flags & I2C_BUS_LAPTOP)) {
-               result = true;
-               break;
-            }
-         }
-      }
-   }
-   g_mutex_unlock(&all_display_refs_mutex);
-   return result;
 }
 
 void dw_clear_bus_state_machine()

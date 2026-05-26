@@ -51,17 +51,6 @@ typedef struct {
 
 void dw_free_watch_displays_data(Watch_Displays_Data * wdd);
 
-#define CALLBACK_DISPLAYS_DATA_MARKER "CDDM"
-typedef struct {
-   char                     marker[4];
-   pid_t                    main_process_id;  //?
-// pid_t                    main_thread_id;   //?
-  } Callback_Displays_Data;
-
-Callback_Displays_Data * dw_new_callback_displays_data();
-void dw_free_callback_displays_data(Callback_Displays_Data * cdd);
-
-
 #ifdef UNUSED
 typedef struct {
    Bit_Set_256 all_displays;
@@ -102,7 +91,6 @@ extern Bus_Machine_Context bus_status_machines[256];
 
 void dw_update_bus_state_machine(int target_bus);
 bool dw_has_any_transitional_bus_machines();
-bool dw_has_any_invalid_active_nonlaptop_displays();
 void dw_clear_bus_state_machine();
 void dw_sync_bus_state_machine_with_current_displays();
 void record_active_callback_thread(GThread* thread);
