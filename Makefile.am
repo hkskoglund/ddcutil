@@ -88,6 +88,8 @@ show:
 	@echo "Set by PKG_CHECK_MODULES:"
 	@echo "  GLIB_CFLAGS             = $(GLIB_CFLAGS) "
 	@echo "  GLIB_LIBS               = $(GLIB_LIBS)"
+	@echo "  GIO_CFLAGS              = $(GIO_CFLAGS) "
+	@echo "  GIO_LIBS                = $(GIO_LIBS)"
 	@echo "  JANSSON_LIBS            = $(JANSSON_LIBS)"
 	@echo "  JANSSON_CFLAGS          = $(JANSSON_CFLAGS)"
 	@echo "  ACL_CFLAGS              = $(ACL_CFLAGS)"

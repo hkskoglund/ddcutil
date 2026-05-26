@@ -624,8 +624,8 @@ dnl 1) appends to xxx_CFLAGS and xxx_LIBS the output of pkg-config --cflags|--li
 dnl 2) if no action-if-false branch defined, pkg_check_modules terminates execution if not found
 
 dnl 9/2017: need >= 2.32 for g_thread_...() functions
-PKG_CHECK_MODULES(GLIB,  glib-2.0 >= 2.40) 
-required_packages="$required_packages glib-2.0 >= 2.40"
+PKG_CHECK_MODULES(GLIB,  glib-2.0 >= 2.40 gio-2.0 gobject-2.0) 
+required_packages="$required_packages glib-2.0 >= 2.40 gio-2.0 gobject-2.0"
 PKG_CHECK_MODULES(JANSSON, jansson >= 2.0)
 required_packages="$required_packages jansson >= 2.0"
 PKG_CHECK_MODULES(ACL, libacl)
@@ -704,13 +704,16 @@ AS_IF( [test 0$DBG -ne 0],
 
 
 AS_IF([test "x$enable_dbus" = "xyes"],
-         [ PKG_CHECK_MODULES(DBUS, dbus-1, 
+         [ PKG_CHECK_MODULES(GIO, [gio-2.0 gobject-2.0], [libgio_found=yes], [libgio_found=no])
+           dnl Since dbus_util.c now uses GDBus, ensure DBUS_LIBS contains GIO/GObject flags
+           PKG_CHECK_MODULES(DBUS, [gio-2.0 gobject-2.0], 
              [libdbus_found=yes], 
              [libdbus_found=no
-              AC_MSG_WARN( [dbus-1 not found.])
+              AC_MSG_WARN( [gio-2.0 or gobject-2.0 not found.])
               enable_dbus=no
              ]
-           ) 
+           )
+           required_packages="$required_packages gio-2.0 gobject-2.0"
          ],
          [ AC_MSG_NOTICE( [dbus disabled, not checking for libdbus] ) ]
      )

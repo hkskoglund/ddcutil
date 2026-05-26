@@ -192,7 +192,7 @@ char * ddcrc_desc_t(int rc) {
 bool ddc_error_name_to_number(const char * error_name, Status_DDC * errnum_loc) {
    bool debug = false;
    DBGF(debug, "Starting. error_name=%s", error_name);
-   int found = false;
+   bool found = false;
    *errnum_loc = 0;
    for (int ndx = 0; ndx < ddcrc_desc_ct; ndx++) {
        if ( streq(ddcrc_info[ndx].name, error_name) ) {
@@ -204,4 +204,3 @@ bool ddc_error_name_to_number(const char * error_name, Status_DDC * errnum_loc) 
    DBGF(debug, "Done.     Returning: %s, *errnum_loc = %d", SBOOL(found), *errnum_loc);
    return found;
 }
-

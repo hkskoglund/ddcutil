@@ -1,7 +1,6 @@
 # src/util/Makefile.am
 
 AM_CPPFLAGS =        \
-   $(DBUS_CFLAGS)     \
    $(LIBDRM_CFLAGS)  \
    $(GLIB_CFLAGS)
 

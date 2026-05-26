@@ -8,10 +8,11 @@
 
 /** \cond */
 #include <assert.h>
-#include <dbus-1.0/dbus/dbus.h>
+#include <gio/gio.h>
 #include <stdatomic.h>
 #include <errno.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
+#include <glib-object.h>
 #include <inttypes.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -33,18 +34,29 @@
 
 
 static GPtrArray * prepare_for_sleep_callbacks = NULL;
+static GMutex      sleep_callback_mutex;
+
+// GDBus state
+static GDBusConnection * dbus_conn = NULL;
+static guint             sleep_signal_id = 0;
+static GMutex            dbus_state_mutex;
 
 
 void ldbus_register_prepare_for_sleep_callback(PREPARE_FOR_SLEEP_CALLBACK func) {
+   g_mutex_lock(&sleep_callback_mutex);
    generic_register_callback(&prepare_for_sleep_callbacks, func);
+   g_mutex_unlock(&sleep_callback_mutex);
 }
 
 
 void ldbus_unregister_prepare_for_sleep_callback(PREPARE_FOR_SLEEP_CALLBACK func) {
+   g_mutex_lock(&sleep_callback_mutex);
    generic_unregister_callback(prepare_for_sleep_callbacks, func);
+   g_mutex_unlock(&sleep_callback_mutex);
 }
 
 void invoke_prepare_for_sleep_callbacks(bool preparing) {
+   g_mutex_lock(&sleep_callback_mutex);
    if (prepare_for_sleep_callbacks) {
       for (int ndx = 0; ndx < prepare_for_sleep_callbacks->len; ndx++) {
          PREPARE_FOR_SLEEP_CALLBACK func =
@@ -52,43 +64,19 @@ void invoke_prepare_for_sleep_callbacks(bool preparing) {
          func(preparing);
       }
    }
+   g_mutex_unlock(&sleep_callback_mutex);
 }
 
-
-// libsdbus
-
-void dbus_error_emit(
-      DBusError    error,
-      const char * funcname,
-      int          lineno,
-      const char * filename)
-{
-   char * msg = g_strdup_printf("dbus error %s:%s in %s near line %d in file %s",
-         error.name, error.message, funcname, lineno, filename);
-   fprintf(stderr, "%s", msg);
-   syslog(LOG_ERR, "%s", msg);
-   free(msg);
-}
-
-#define DBUS_ERROR_EMIT(_error) \
-   dbus_error_emit(_error, __func__, __LINE__, __FILE__)
-
-
-void dbgrpt_DBusMessage(DBusMessage* msg, int depth) {
+void dbgrpt_GDBusMessage(GDBusMessage* msg, int depth) {
    int d0 = depth;
    int d1 = depth+1;
-   rpt_vstring(d0,"Message type: %d", dbus_message_get_type(msg));   // SIGNAL, METHOD_CALL, etc
-   rpt_vstring(d1,"sender:    %s", dbus_message_get_sender(msg));    // org.freedesktop.login1
-   rpt_vstring(d1,"interface: %s", dbus_message_get_interface(msg)); // org.freedesktop.login1.Manager
-   rpt_vstring(d1,"member:    %s", dbus_message_get_member(msg));    // PrepareForSleep
-   rpt_vstring(d1,"path:      %s", dbus_message_get_path(msg));      // /org/freedesktop/login1
+   rpt_vstring(d0,"Message type: %d", g_dbus_message_get_message_type(msg));   // SIGNAL, METHOD_CALL, etc
+   rpt_vstring(d1,"sender:    %s", g_dbus_message_get_sender(msg));    // org.freedesktop.login1
+   rpt_vstring(d1,"interface: %s", g_dbus_message_get_interface(msg)); // org.freedesktop.login1.Manager
+   rpt_vstring(d1,"member:    %s", g_dbus_message_get_member(msg));    // PrepareForSleep
+   rpt_vstring(d1,"path:      %s", g_dbus_message_get_path(msg));      // /org/freedesktop/login1
 }
 
-
-// static void sigint_handler(int sig) {
-//     quit_sleep_watch_thread = 1;
-// }
-static GThread * sleep_watch_thread = NULL;
 static _Atomic bool quit_sleep_watch_thread = false;
 static _Atomic uint64_t last_prepare_for_sleep_ns = 0;
 static _Atomic uint64_t last_resume_from_sleep_ns = 0;
@@ -127,140 +115,85 @@ uint64_t ldbus_elapsed_since_resume_from_sleep_ns() {
    return elapsed_ns;
 }
 
-
-static DBusHandlerResult
-ldbus_handle_message(DBusConnection *conn, DBusMessage *msg, void *user_data)
+/** GDBus Signal Callback for PrepareForSleep */
+static void
+on_prepare_for_sleep(GDBusConnection *connection,
+                     const gchar     *sender_name,
+                     const gchar     *object_path,
+                     const gchar     *interface_name,
+                     const gchar     *signal_name,
+                     GVariant        *parameters,
+                     gpointer         user_data)
 {
+   (void)connection;
+   (void)sender_name;
+   (void)object_path;
+   (void)interface_name;
+   (void)signal_name;
+   (void)user_data;
    bool debug = false;
-   DBGF(debug,"Starting.");
-   DBusError err;
-   dbus_error_init(&err);
-   if (debug)
-      dbgrpt_DBusMessage(msg, 1);
-   if (dbus_message_is_signal(msg, "org.freedesktop.login1.Manager", "PrepareForSleep")) {
-       dbus_bool_t preparing;
-       if (dbus_message_get_args(
-              msg,
-              &err,
-              DBUS_TYPE_BOOLEAN, &preparing,
-              DBUS_TYPE_INVALID)) {
-          DBGF(debug, "PrepareForSleep: %s", preparing ? "true (prepare)" : "false (resume)");
-          uint64_t mono_ns = cur_monotonic_nanosec();
-          if (preparing) {
-             last_prepare_for_sleep_ns = mono_ns;
-             last_resume_from_sleep_ns = 0;   // Invalidate stale resume timestamp
-          }
-          else {
-             last_resume_from_sleep_ns = mono_ns;
-             last_prepare_for_sleep_ns = 0;   // Sleep cycle complete
-          }
-          char * s = g_strdup_printf(
-                  "Set %s = %"PRIu64" millisec", (preparing) ? "true (prepare)" : "false (resume)",
-                  NANOS2MILLIS(mono_ns));
-          DBGF(debug, "%s", s);
-          syslog(LOG_INFO, "%s", s);  // violates layering, should really use callback funct
-          free(s);
-          invoke_prepare_for_sleep_callbacks(preparing);
-       }
-       else {
-          DBUS_ERROR_EMIT(err);
-          dbus_error_free(&err);
-       }
-       fflush(stdout);
-    }
-    else
-       DBGF(debug,"Not for us");
+   gboolean preparing;
 
-    DBusHandlerResult result = DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
-    DBGF(debug,"Done.  returning %d", result);
-    return result;
-}
+   g_variant_get(parameters, "(b)", &preparing);
+   DBGF(debug, "PrepareForSleep: %s", preparing ? "true (prepare)" : "false (resume)");
 
-
-typedef struct {
-   DBusConnection * conn;
-} Dbus_Connection_Data;
-
-
-gpointer ldbus_watch_sleep_events_thread(gpointer data) {
-   bool debug = false;
-
-   Dbus_Connection_Data * dcd = (Dbus_Connection_Data*) data;
-   DBGF(debug,"Listening for PrepareForSleep...");
-
-   ldbus_elapsed_since_resume_from_sleep_mark_start();
-   int timeout_ms = 500;    // - = never
-   while (!quit_sleep_watch_thread) {
-       dbus_connection_read_write_dispatch(dcd->conn, timeout_ms);
+   uint64_t mono_ns = cur_monotonic_nanosec();
+   if (preparing) {
+      last_prepare_for_sleep_ns = mono_ns;
+      last_resume_from_sleep_ns = 0;
+   }
+   else {
+      last_resume_from_sleep_ns = mono_ns;
+      last_prepare_for_sleep_ns = 0;
    }
 
-   dbus_connection_remove_filter(dcd->conn, ldbus_handle_message, NULL);
-   dbus_connection_unref(dcd->conn);
-   DBGF(debug,"Done listening");
-   return data;
+   if (debug) {
+      char *s = g_strdup_printf("Set %s = %" PRIu64 " millisec", 
+                                (preparing) ? "true (prepare)" : "false (resume)",
+                                NANOS2MILLIS(mono_ns));
+      syslog(LOG_INFO, "%s", s);
+      free(s);
+   }
+   invoke_prepare_for_sleep_callbacks(preparing);
 }
-
 
 bool ldbus_start_sleep_watch_thread() {
    bool debug = false;
    DBGF(debug, "Starting");
 
-   DBusError err;
-   // signal(SIGINT, sigint_handler);
+   g_mutex_lock(&dbus_state_mutex);
+   if (dbus_conn) {
+      g_mutex_unlock(&dbus_state_mutex);
+      return true; // Already started
+   }
 
+   GError *error = NULL;
    bool ok = true;
-   dbus_error_init(&err);
 
-   DBusConnection *conn= dbus_bus_get(DBUS_BUS_SYSTEM, &err);
-   if (dbus_error_is_set(&err)) {
-      DBUS_ERROR_EMIT(err);
-      dbus_error_free(&err);
+   dbus_conn = g_bus_get_sync(G_BUS_TYPE_SYSTEM, NULL, &error);
+   if (!dbus_conn) {
+      syslog(LOG_ERR, "GDBus error: %s", error->message);
+      g_error_free(error);
       ok = false;
       goto bye;
    }
 
-   dbus_connection_set_exit_on_disconnect(conn, FALSE);
-#ifdef OUT
-   const char * rule1 =
-         "type='signal',"
-         "sender='org.freedesktop.login1',"     // does not match
-         "interface='org.freedesktop.login1.Manager',"
-         "member='PrepareForSleep'";
-#endif
-   const char * rule3 =
-         "type='signal',"
-         "interface='org.freedesktop.login1.Manager',"
-         "member='PrepareForSleep'";
+   sleep_signal_id = g_dbus_connection_signal_subscribe(
+                        dbus_conn,
+                        "org.freedesktop.login1",
+                        "org.freedesktop.login1.Manager",
+                        "PrepareForSleep",
+                        "/org/freedesktop/login1",
+                        NULL,
+                        G_DBUS_SIGNAL_FLAGS_NONE,
+                        on_prepare_for_sleep,
+                        NULL, NULL);
 
-   dbus_bus_add_match(conn, rule3, &err);
-   if (dbus_error_is_set(&err)) {
-      DBUS_ERROR_EMIT(err);
-      dbus_error_free(&err);
-      ok = false;
-      goto bye;
-   }
-
-   dbus_connection_add_filter(conn, ldbus_handle_message, NULL, NULL);
-
-   Dbus_Connection_Data * dcd = calloc(1,sizeof(Dbus_Connection_Data));
-   dbus_connection_ref(conn);   // thread holds its own reference
-   dcd->conn = conn;
-   GThreadFunc watch_thread_func = ldbus_watch_sleep_events_thread;
-   quit_sleep_watch_thread = false;
-   sleep_watch_thread = g_thread_new("sleep_watch_thread",   // optional thread name
-                                 watch_thread_func,
-                                 dcd);
-   if (!sleep_watch_thread) {
-      dbus_connection_remove_filter(conn, ldbus_handle_message, NULL);
-      dbus_connection_unref(conn);
-      free(dcd);
-      ok = false;
-   }
-   DBGF(debug, "Started sleep watch thread at %p", sleep_watch_thread);
+   ldbus_elapsed_since_resume_from_sleep_mark_start();
+   DBGF(debug, "Subscribed to PrepareForSleep signal (ID: %u)", sleep_signal_id);
 
 bye:
-   if (conn)
-      dbus_connection_unref(conn);
+   g_mutex_unlock(&dbus_state_mutex);
    DBGF(debug, "Done.  Returning %s", SBOOL(ok));
    return ok;
 }
@@ -270,12 +203,19 @@ void ldbus_stop_sleep_watch_thread() {
    bool debug = false;
    DBGF(debug, "Starting...");
 
-   quit_sleep_watch_thread = true;
-   if (sleep_watch_thread) {
-      Dbus_Connection_Data * dcd = g_thread_join(sleep_watch_thread);
-      free(dcd);
-      sleep_watch_thread = NULL;
+   g_mutex_lock(&dbus_state_mutex);
+   if (dbus_conn) {
+      if (sleep_signal_id > 0) {
+         g_dbus_connection_signal_unsubscribe(dbus_conn, sleep_signal_id);
+         sleep_signal_id = 0;
+      }
+      // Unref the connection. GDBus handles worker thread teardown automatically.
+      g_object_unref(dbus_conn);
+      dbus_conn = NULL;
    }
+   g_mutex_unlock(&dbus_state_mutex);
+
+   quit_sleep_watch_thread = true; // Still used by other modules as a flag
 
    DBGF(debug, "Done");
 }
