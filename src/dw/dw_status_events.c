@@ -63,6 +63,9 @@ static_assert(sizeof(DDCA_Display_Status_Event) ==
 static GAsyncQueue * callback_queue = NULL;
 static GThread * callback_worker_thread = NULL;
 
+/** Frees a callback queue entry and marks it as invalid.
+ *  @param entry Pointer to the entry to free.
+ */
 void dw_free_callback_queue_entry(Callback_Queue_Entry * entry) {
    if (entry) {
       assert(memcmp(entry->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4) == 0);
@@ -72,10 +75,13 @@ void dw_free_callback_queue_entry(Callback_Queue_Entry * entry) {
    }
 }
 
-/** Function that runs in a thread to invoke a single user callback function
+/** Main loop for the callback worker thread.
+ *  Consumes events from the async queue and executes registered callbacks.
+ *  This thread ensures that slow user-provided callbacks do not block 
+ *  the hardware detection threads.
  *
- * @param  data  Callback_Displays_Data struct
- * @return NULL
+ *  @param  data  Unused (required by GThreadFunc signature).
+ *  @return NULL  When the termination sentinel is received.
  */
 gpointer dw_execute_callback_func(gpointer data) {
    bool debug = false;
@@ -148,11 +154,11 @@ gpointer dw_execute_callback_func(gpointer data) {
 GPtrArray* display_detection_callbacks = NULL;
 GMutex     display_detection_callbacks_mutex;
 
-/** Registers a display status change event callback
+/** Registers a display status change event callback.
+ *  This is the internal implementation of ddca_register_display_status_callback().
  *
- * @param  func      function to register
- * @retval DDCRC_OK
- * @retval DDCRC_INVALID_OPERATION ddcutil not built with UDEV support,
+ *  @param  func     The callback function to register.
+ *  @retval DDCRC_OK Always succeeds (allocation handled internally).
  *
  * The function must be of type DDCA_Display_Detection_Callback_Func.
  * It is not an error if the function is already registered.
@@ -170,13 +176,12 @@ DDCA_Status dw_register_display_status_callback(DDCA_Display_Status_Callback_Fun
 }
 
 
-/** Unregisters a detection event callback function
+/** Unregisters a detection event callback function.
  *
- * @param  function of type DDCA_Display_Detection_Callback_func
- * @retval DDCRC_OK  normal return
- * @retval DDCRC_NOT_FOUND function not in list of registered functions
- * @retval DDCRC_INVALID_OPERATION ddcutil not built with UDEV support,
- * or not all video devices support DRM
+ *  @param  func     The function to remove.
+ *  @retval DDCRC_OK Function successfully removed.
+ *  @retval DDCRC_NOT_FOUND Function was not in the list of registered callbacks.
+ *  @retval DDCRC_INVALID_OPERATION DRM drivers are not available.
  */
 DDCA_Status dw_unregister_display_status_callback(DDCA_Display_Status_Callback_Func func) {
    bool debug = false;
@@ -194,6 +199,14 @@ DDCA_Status dw_unregister_display_status_callback(DDCA_Display_Status_Callback_F
 }
 
 
+/** Creates a display status event record.
+ *
+ *  @param event_type      The type of event (CONNECTED, DISCONNECTED, etc.).
+ *  @param connector_name  The DRM connector string (e.g., "DP-1").
+ *  @param dref           Internal display reference.
+ *  @param io_path        The I2C path for the display.
+ *  @return A populated DDCA_Display_Status_Event structure with a fresh timestamp.
+ */
 DDCA_Display_Status_Event
 dw_create_display_status_event(
       DDCA_Display_Event_Type event_type,
@@ -231,9 +244,12 @@ dw_create_display_status_event(
 }
 
 
-/** Performs the actual work of executing the registered callbacks.
+/** Dispatches an event to the callback worker thread.
+ *  This function wraps the event for every registered callback and pushes
+ *  them into the async queue. If the event is a DISCONNECTED event, 
+ *  it also handles the cleanup of the Display_Ref.
  *
- * @param  evt
+ *  @param  evt The event to emit.
  */
 void dw_emit_display_status_record(
       DDCA_Display_Status_Event  evt)
@@ -282,16 +298,15 @@ void dw_emit_display_status_record(
 
 GMutex emit_or_queue_mutex;
 
-/** Assembles a #DDCA_Display_Status_Event record and either calls
- * #ddc_emit_display_status_record to emit it immediately or adds it
- * to a queue of event records
+/** Assembles a #DDCA_Display_Status_Event record and either emits it
+ *  immediately or appends it to a deferred queue.
  *
- * @param  event_type  e.g. DDCA_EVENT_CONNECTED, DDCA_EVENT_AWAKE
- * @param  connector_name
- * @param  dref        display reference, NULL if DDCA_EVENT_BUS_ATTACHED
- * or DDCA_EVENT_BUS_DETACHED
- * @param  io_path     for DDCA_EVENT_BUS_ATTACHED or DDCA_EVENT_BUS_DETACHED
- * @param  queue       if non-null, append status event record
+ *  @param  event_type     Event classification (CONNECTED, etc.).
+ *  @param  connector_name Name of the connector.
+ *  @param  dref           Display reference (NULL for bus-level events).
+ *  @param  io_path        IO path details.
+ *  @param  queue          If non-null, the event is appended here instead 
+ *                         of being dispatched to the worker thread.
  */
 void dw_emit_or_queue_display_status_event(
       DDCA_Display_Event_Type event_type,
@@ -329,6 +344,9 @@ void dw_emit_or_queue_display_status_event(
 }
 
 
+/** Initializes the status events subsystem.
+ *  Allocates the callback queue and starts the worker thread.
+ */
 void init_dw_status_events() {
    RTTI_ADD_FUNC(dw_create_display_status_event);
    RTTI_ADD_FUNC(dw_emit_or_queue_display_status_event);
@@ -346,6 +364,10 @@ void init_dw_status_events() {
                                NULL);
 }
 
+/** Shuts down the status events subsystem.
+ *  Signals the worker thread to terminate, waits for it to finish, 
+ *  and drains any remaining events from the queue.
+ */
 void deinit_dw_status_events() {
    terminate_watch_thread = true;
    
