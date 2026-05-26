@@ -578,20 +578,6 @@ void dw_sync_bus_state_machine_with_current_displays() {
    }
    g_mutex_unlock(&all_display_refs_mutex);
 
-   if (all_i2c_buses) {
-      for (int i = 0; i < all_i2c_buses->len; i++) {
-         I2C_Bus_Info *businfo = g_ptr_array_index(all_i2c_buses, i);
-         if (businfo && (businfo->flags & I2C_BUS_LAPTOP) && watch_laptops) {
-            int busno = businfo->busno;
-            if (busno >= 0 && busno < 256) {
-               bus_status_machines[busno].state = BUS_ST_READY;
-               bus_status_machines[busno].state_start_nanos = cur_monotonic_nanosec();
-               bus_status_machines[busno].unstable_bus = is_unstable_i2c_bus(busno, NULL);
-               DBGTRC(debug, TRACE_GROUP, "Synced laptop bus %d to READY", busno);
-            }
-         }
-      }
-   }
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
