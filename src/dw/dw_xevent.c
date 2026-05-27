@@ -15,21 +15,13 @@
 #include "base/core.h"
 #include "base/rtti.h"
 #include "base/sleep.h"
+#include "base/i2c_bus_base.h"
 
 #include "dw_common.h"
 
 #include "dw_xevent.h"
 
 static const DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
-
-static int flush_extra_screen_change_events(Display *dpy, int event_type) {
-   XEvent event;
-   int extra_flushed = 0;
-   while (XCheckTypedEvent(dpy, event_type, &event)) {
-      extra_flushed++;
-   }
-   return extra_flushed;
-}
 
 void  dw_dbgrpt_xevent_data(XEvent_Data* evdata, int depth) {
    assert(evdata && memcmp(evdata->marker, XEVENT_DATA_MARKER, 4) == 0);
@@ -41,7 +33,7 @@ void  dw_dbgrpt_xevent_data(XEvent_Data* evdata, int depth) {
    rpt_vstring(d1, "msg_win:               %jd", (uintmax_t) evdata->msg_win);
    rpt_vstring(d1, "rr_error_base:         %d",  evdata->rr_error_base);
    rpt_vstring(d1, "rr_event_base:         %d",  evdata->rr_event_base);
-   rpt_vstring(d1, "screen_change_eventno: %d",  evdata->screen_change_eventno);
+   rpt_vstring(d1, "rr_notify_eventno:     %d",  evdata->rr_notify_eventno);
    rpt_vstring(d1, "termination_atom:      %ld", (unsigned long)evdata->termination_atom);
 }
 
@@ -94,7 +86,7 @@ XEvent_Data * dw_init_xevent_screen_change_notification() {
       goto bye;
    }
 
-   evdata->screen_change_eventno = evdata->rr_event_base + RRScreenChangeNotify;
+   evdata->rr_notify_eventno = evdata->rr_event_base + RRNotify;
    evdata->termination_atom = XInternAtom(evdata->dpy, "TERMINATION_MSG", false);
    if (evdata->termination_atom == None)
       goto bye;
@@ -105,7 +97,7 @@ XEvent_Data * dw_init_xevent_screen_change_notification() {
    if (evdata->msg_win == None)
       goto bye;
 
-   XRRSelectInput(evdata->dpy, evdata->w, RRScreenChangeNotifyMask);
+   XRRSelectInput(evdata->dpy, evdata->w, RROutputChangeNotifyMask);
    ok = true;
 
 bye:
@@ -118,46 +110,98 @@ bye:
    return evdata;
 }
 
+/** Checks if a sysfs DRM connector name matches an X11 output name.
+ *
+ *  @param sysfs_name  Full name from /sys (e.g., "card0-DP-1")
+ *  @param x11_name    Short name from Xrandr (e.g., "DP-1")
+ *  @retval true       They match
+ */
+static bool connector_names_match(const char *sysfs_name, const char *x11_name) {
+   if (!sysfs_name || !x11_name) return false;
+   if (strcmp(sysfs_name, x11_name) == 0) return true;
+
+   // Check if sysfs_name ends with "-" + x11_name (e.g. card0-DP-1 matches DP-1)
+   size_t slen = strlen(sysfs_name);
+   size_t xlen = strlen(x11_name);
+   if (slen > xlen) {
+      if (sysfs_name[slen - xlen - 1] == '-' &&
+          strcmp(sysfs_name + slen - xlen, x11_name) == 0) {
+         return true;
+      }
+   }
+   return false;
+}
 
 //
 // Used for non XIfEvent() mode, i.e. terminate_using_x11_event == false
 //
 
-/** Checks for an X11 screen change event in the event queue.
- *  If found, all subsequent identical events currently in the queue are flushed.
+/** Checks for X11 screen change events in the event queue.
+ *  Identifies affected buses by mapping output names to DRM connectors.
  *
- *  This function is used when the watch thread is NOT terminated by a user-created
- *  X11 event.
- *
- *  @param evdata         pointer to XEvent_Data struct
- *  @retval true   At least one screen change event was found
- *  @retval false  No screen change event found
+ *  @param evdata  pointer to XEvent_Data struct
+ *  @return GArray of bus numbers (int) if events found, NULL if no events.
+ *          Returns an empty GArray if events were found but no buses identified.
+ *          The caller is responsible for freeing the array.
  */
-bool dw_detect_xevent_screen_change(XEvent_Data *evdata) {
+GArray * dw_detect_xevent_screen_change(XEvent_Data *evdata) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "evdata=%p", evdata);
    assert(evdata && memcmp(evdata->marker, XEVENT_DATA_MARKER, 4) == 0);
 
-   bool found = false;
-   int extra_flushed = 0;
+   GArray * busnos = NULL;
+   bool event_found = false;
+   int notify_processed = 0;
    XEvent event;
+   RROutput first_output = None;
+   int first_busno = -1;
+   bool multiple_outputs = false;
 
-   found = XCheckTypedEvent(evdata->dpy, evdata->screen_change_eventno, &event);
-   if (found) {
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "X11 Screen change event detected (screen=%d, window=0x%jx, event_type=%d)",
-              evdata->screen, (uintmax_t)evdata->w, evdata->screen_change_eventno);
-      if (debug)
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Received initial screen change event");
-      extra_flushed = flush_extra_screen_change_events(evdata->dpy, evdata->screen_change_eventno);
-      if (extra_flushed > 0) {
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Flushed %d additional X11 screen change events", extra_flushed);
-         if (debug)
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Flushed %d additional events", extra_flushed);
+   // Process all pending modern notify events to capture monitor details.
+   while (XCheckTypedEvent(evdata->dpy, evdata->rr_notify_eventno, &event)) {
+      event_found = true;
+      notify_processed++;
+      XRRNotifyEvent *ne = (XRRNotifyEvent *)&event;
+      if (ne->subtype == RRNotify_OutputChange) {
+         XRROutputChangeNotifyEvent *oe = (XRROutputChangeNotifyEvent *)ne;
+         if (first_output == None) {
+            first_output = oe->output;
+
+         XRRScreenResources *res = XRRGetScreenResourcesCurrent(evdata->dpy, evdata->w);
+         XRROutputInfo *oi = XRRGetOutputInfo(evdata->dpy, res, oe->output);
+
+         const char *conn_status = (oe->connection == RR_Connected) ? "Connected" : "Disconnected";
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "X11 Output change detected: %s (status: %s)", oi->name, conn_status);
+
+         g_mutex_lock(&all_i2c_buses_mutex);
+         if (all_i2c_buses) {
+            for (int i = 0; i < (int)all_i2c_buses->len; i++) {
+               I2C_Bus_Info *bi = g_ptr_array_index(all_i2c_buses, i);
+               if (connector_names_match(bi->drm_connector_name, oi->name)) {
+                  first_busno = bi->busno;
+                  break;
+               }
+            }
+         }
+         g_mutex_unlock(&all_i2c_buses_mutex);
+
+         XRRFreeOutputInfo(oi);
+         XRRFreeScreenResources(res);
+         } else if (oe->output != first_output) {
+            multiple_outputs = true;
+         }
       }
    }
 
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, found, "Extra events flushed: %d", extra_flushed);
-   return found;
+   if (event_found) {
+      busnos = g_array_new(FALSE, FALSE, sizeof(int));
+      if (first_busno != -1 && !multiple_outputs) {
+         g_array_append_val(busnos, first_busno);
+      }
+   }
+
+   DBGTRC_RET_BOOL(debug, TRACE_GROUP, busnos != NULL, "Identify buses: %u", busnos ? busnos->len : 0);
+   return busnos;
 }
 
 
@@ -224,10 +268,10 @@ Bool dw_is_ddc_event(Display * dsp, XEvent * evt, XPointer arg) {
       result = true;
       DBGMSG("detected termination msg");
    }
-   else if (evt->type == evdata->screen_change_eventno)
+   else if (evt->type == evdata->rr_notify_eventno)
    {
       result = true;
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "detected screen change");
+      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "detected RandR notify event");
    }
    else {
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Ignoring evt->type == %d", evt->type);
@@ -264,19 +308,33 @@ bool dw_next_X11_event_of_interest(XEvent_Data * evdata) {
       DBGMSG("received termination msg");
       result = false;
    }
-   else if (event_return.type == evdata->screen_change_eventno) {
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "X11 Screen change event detected (screen=%d, window=0x%jx, event_type=%d)",
-              evdata->screen, (uintmax_t)evdata->w, evdata->screen_change_eventno);
-      if (debug)
-         DBGMSG("received screen changed event");
-      result = true;
+   else {
+      // PRIORITY: Pull and process all modern notify events first
+      XEvent event = event_return;
+      RROutput first_output = None;
 
-      int extra_flushed = flush_extra_screen_change_events(evdata->dpy, evdata->screen_change_eventno);
-      if (extra_flushed > 0) {
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Flushed %d additional X11 screen change events", extra_flushed);
-         if (debug)
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Flushed %d additional events", extra_flushed);
-      }
+      do {
+         if (event.type == evdata->rr_notify_eventno) {
+            XRRNotifyEvent *ne = (XRRNotifyEvent *)&event;
+            if (ne->subtype == RRNotify_OutputChange) {
+               XRROutputChangeNotifyEvent *oe = (XRROutputChangeNotifyEvent *)ne;
+               if (first_output == None) {
+                  first_output = oe->output;
+
+               XRRScreenResources *res = XRRGetScreenResourcesCurrent(evdata->dpy, evdata->w);
+               XRROutputInfo *oi = XRRGetOutputInfo(evdata->dpy, res, oe->output);
+
+               const char *conn = (oe->connection == RR_Connected) ? "Connected" : "Disconnected";
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "X11 Output change event: monitor=%s, output_id=0x%lx, status=%s",
+                       oi->name, (unsigned long)oe->output, conn);
+
+               XRRFreeOutputInfo(oi);
+               XRRFreeScreenResources(res);
+               result = true;
+            }
+         }
+         }
+      } while (XCheckTypedEvent(evdata->dpy, evdata->rr_notify_eventno, &event));
    }
 
    DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "");
