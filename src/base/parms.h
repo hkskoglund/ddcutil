@@ -136,11 +136,11 @@
 
 // Retry interval and max tries when checking that a display handle
 // is still valid
-#define CHECK_OPEN_BUS_ALIVE_RETRY_MILLISEC 100
-#define CHECK_OPEN_BUS_ALIVE_MAX_TRIES 2
+#define CHECK_OPEN_BUS_ALIVE_RETRY_MILLISEC 200
+#define CHECK_OPEN_BUS_ALIVE_MAX_TRIES 10
 
 // During bus detection, retry interval and max tries for X37 detection
-#define DETECT_X37_MAX_TRIES 3
+#define DETECT_X37_MAX_TRIES 10
 #define DETECT_X37_RETRY_MILLISEC 400
 
 
@@ -149,9 +149,9 @@
 //
 
 /** How frequently libddcutil watches for changes to connected displays */
-#define DEFAULT_UDEV_WATCH_LOOP_MILLISEC 1000
-#define DEFAULT_POLL_WATCH_LOOP_MILLISEC 1000
-#define DEFAULT_XEVENT_WATCH_LOOP_MILLISEC 1000
+#define DEFAULT_UDEV_WATCH_LOOP_MILLISEC 2000
+#define DEFAULT_POLL_WATCH_LOOP_MILLISEC 2000
+#define DEFAULT_XEVENT_WATCH_LOOP_MILLISEC 2000
 
 // When checking that DDC communication has become enabled,
 // checks occur at increasing multiples of this value.
@@ -168,7 +168,7 @@
 #define DEFAULT_FLOCK_MAX_WAIT_MILLISEC 3000
 
 /** Maximum number of i2c buses this code supports */
-#define I2C_BUS_MAX 64
+#define I2C_BUS_MAX 256
 
 /** Maximum number of values on getvcp or vcpinfo */
 #define MAX_GETVCP_VALUES    50

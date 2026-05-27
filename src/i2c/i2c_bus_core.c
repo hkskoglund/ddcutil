@@ -1242,9 +1242,13 @@ Byte * get_connector_edid(const char * connector_name) {
     bool is_displaylink = is_displaylink_device(busno);
 
     bool drm_card_connector_directories_exist = directory_exists("/sys/class/drm");
-    // *** Try to find the drm connector by bus number
 
-    if (drm_card_connector_directories_exist) {
+    // *** Try to find the drm connector by bus number
+    I2C_Bus_Info * cached_businfo = i2c_find_bus_info_by_busno(busno);
+    if (cached_businfo && cached_businfo->drm_connector_name) {
+        drm_connector_name = g_strdup(cached_businfo->drm_connector_name);
+    }
+    else if (drm_card_connector_directories_exist) {
        // n. will fail for MST
        DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
              "Finding DRM connector name for bus %s using busno", dev_name);
@@ -1258,7 +1262,6 @@ Byte * get_connector_edid(const char * connector_name) {
        }
 
        // *** Possibly try to get the EDID from sysfs
-       bool checked_connector_for_edid = false;
        if (drm_connector_name)  {   // i.e. DRM_CONNECTOR_FOUND_BY_BUSNO
           if ( (try_get_edid_from_sysfs_first &&
                 is_sysfs_reliable_for_busno(busno) &&
@@ -1266,7 +1269,6 @@ Byte * get_connector_edid(const char * connector_name) {
                ) ||
                 is_displaylink)   // X50 can't be read for DisplayLink, must use sysfs
           {
-             checked_connector_for_edid = true;
              Byte * edidbytes = get_connector_edid(drm_connector_name);
              if (edidbytes) {
                 edid_exists = true;
@@ -1280,7 +1282,7 @@ Byte * get_connector_edid(const char * connector_name) {
              }
           }
        }
-       if (checked_connector_for_edid)
+   if (edid_exists || (is_displaylink && drm_connector_name))
           goto bye;
     }
 
@@ -1651,6 +1653,7 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
    // int d = (IS_DBGTRC(debug, DDCA_TRC_NONE)) ? 1 : -1;
    bool drm_card_connector_directories_exist = sysfs_connector_directories_exist();
 
+   bool edid_already_present_or_displaylink = false;
    businfo->flags |= I2C_BUS_PROBED;
    Error_Info *master_err = NULL;
    if (!i2c_device_exists(businfo->busno)) {
@@ -1737,19 +1740,15 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
    }
 
    // *** Possibly try to get the EDID from sysfs
-   bool checked_connector_for_edid = false;
    if (businfo->drm_connector_name)  {   // i.e. DRM_CONNECTOR_FOUND_BY_BUSNO
       // assert(businfo->drm_connector_found_by == DRM_CONNECTOR_FOUND_BY_BUSNO);
-      if ((try_get_edid_from_sysfs_first && businfo->flags&I2C_BUS_SYSFS_KNOWN_RELIABLE)  ||
-            (businfo->flags&I2C_BUS_DISPLAYLINK))   // X50 can't be read for DisplayLink, must use sysfs
+      if ((try_get_edid_from_sysfs_first && (businfo->flags & I2C_BUS_SYSFS_KNOWN_RELIABLE)) ||
+          (businfo->flags & I2C_BUS_DISPLAYLINK))   // X50 can't be read for DisplayLink, must use sysfs
       {
          Parsed_Edid * edid = get_parsed_edid_for_businfo_using_sysfs(businfo);
          if (edid) {
             businfo->edid = edid;
             businfo->flags |= I2C_BUS_SYSFS_EDID;
-         }
-         if (businfo->edid || (businfo->flags & I2C_BUS_DISPLAYLINK)) {
-            checked_connector_for_edid = true;
          }
       }
    }
@@ -1776,15 +1775,15 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
    //open succeeded
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Opened bus /dev/i2c-%d", businfo->busno);
    businfo->flags |= I2C_BUS_ACCESSIBLE;
-   businfo->functionality = i2c_get_functionality_flags_by_fd(fd);  // is this really needed?
+   businfo->functionality = i2c_get_functionality_flags_by_fd(fd);
+   edid_already_present_or_displaylink = (businfo->edid != NULL || (businfo->flags & I2C_BUS_DISPLAYLINK));
 #ifdef TEST_EDID_SMBUS
              if (EDID_Read_Uses_Smbus) {
                 // for the smbus hack
                 assert(businfo->functionality & I2C_FUNC_SMBUS_READ_BYTE_DATA);
              }
 #endif
-   if (!checked_connector_for_edid) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno=%d, calling i2c_get_parsed_edid", businfo->busno);
+   if (!edid_already_present_or_displaylink) {
       assert(!businfo->edid);
       DDCA_Status ddcrc = i2c_get_parsed_edid_by_fd(fd, &businfo->edid);
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno=%d, i2c_get_parsed_edid_by_fd() returned %s",

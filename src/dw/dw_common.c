@@ -82,7 +82,7 @@ static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
  * Global state
  * ========================= */
 
-Bus_Machine_Context bus_status_machines[256];
+Bus_Machine_Context bus_status_machines[I2C_BUS_MAX];
 
 uint16_t udev_watch_loop_millisec = DEFAULT_UDEV_WATCH_LOOP_MILLISEC;
 uint16_t poll_watch_loop_millisec = DEFAULT_POLL_WATCH_LOOP_MILLISEC;
@@ -96,6 +96,8 @@ _Atomic bool terminate_using_x11_event = false;
 _Atomic uint64_t last_bus_scan_nanos = 0;
 GMutex master_dw_mutex;
 bool watch_laptops = false;
+GCond  watch_thread_cond;
+GMutex watch_thread_mutex;
 
 #define STABILIZATION_MS 3000       // for unstable/slow buses
 #define STABILIZATION_MS_FAST 1500  // for typical buses
@@ -142,19 +144,14 @@ uint32_t dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode) {
 uint32_t dw_split_sleep(int watch_loop_millisec) {
    assert(watch_loop_millisec > 0);
    uint64_t max_sleep_microsec = watch_loop_millisec * (uint64_t)1000;
-   uint64_t sleep_step_microsec = 200000; // 200 ms
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "watch_loop_millisec=%d", watch_loop_millisec);
 
-   uint64_t slept_microsec = 0;
-   while (slept_microsec < max_sleep_microsec && !terminate_watch_thread) {
-      uint64_t remaining = max_sleep_microsec - slept_microsec;
-      uint64_t current_step = MIN(sleep_step_microsec, remaining);
-      usleep(current_step);
-      slept_microsec += current_step;
-   }
-   DBGTRC_DONE(debug, TRACE_GROUP, "slept_millisec=%u", (uint32_t)(slept_microsec / 1000));
-   return slept_microsec / 1000;
+   g_mutex_lock(&watch_thread_mutex);
+   g_cond_wait_until(&watch_thread_cond, &watch_thread_mutex, g_get_monotonic_time() + max_sleep_microsec);
+   g_mutex_unlock(&watch_thread_mutex);
+
+   return watch_loop_millisec;
 }
 
 /* =========================
@@ -214,10 +211,10 @@ static void snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_Stat
    memset(snapshot, 0, sizeof(Bus_Snapshot));
    bool hardware_exists = i2c_device_exists(busno);
    bool hardware_responsive = false;
+   bool skip_ddc_probe = false;
 
    if (hardware_exists) {
       I2C_Bus_Info *cached_businfo = i2c_find_bus_info_by_busno(busno);
-      bool skip_ddc_probe = false;
 
       if (cached_businfo && cached_businfo->drm_connector_name) {
          if (force_ddc_probe) {
@@ -234,11 +231,17 @@ static void snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_Stat
                bool in_resume_window = (elapsed_resume_ns != UINT64_MAX && 
                                         NANOS2MILLIS(elapsed_resume_ns) < post_resume_delay_millisec);
 
-               if (streq(status, "disconnected") && !in_resume_window && !force_ddc_probe && current_state != BUS_ST_ATTACHING) {
+               if (streq(status, "disconnected") && !in_resume_window && !force_ddc_probe && 
+                   current_state != BUS_ST_ATTACHING) {
                    skip_ddc_probe = true;
                }
                else if (streq(status, "connected") && current_state == BUS_ST_READY && !force_ddc_probe &&
                         snapshot->drm_dpms && !streq(snapshot->drm_dpms, "On")) {
+                  hardware_responsive = true;
+                  skip_ddc_probe = true;
+               }
+               else if (streq(status, "connected") && current_state == BUS_ST_READY && !force_ddc_probe) {
+                  // Stable monitor: trust sysfs status and skip expensive physical I2C/EDID probes
                   hardware_responsive = true;
                   skip_ddc_probe = true;
                }
@@ -257,8 +260,14 @@ static void snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_Stat
    }
 
    if (hardware_exists && hardware_responsive) {
-      snapshot->businfo = i2c_get_and_check_bus_info(busno);
-      snapshot->hardware_present = (snapshot->businfo && snapshot->businfo->edid != NULL);
+      if (skip_ddc_probe && current_state == BUS_ST_READY) {
+         // Skip physical probe (ioctl) or sysfs EDID read for stable monitors
+         snapshot->businfo = i2c_find_bus_info_by_busno(busno);
+         snapshot->hardware_present = (snapshot->businfo && snapshot->businfo->edid != NULL);
+      } else {
+         snapshot->businfo = i2c_get_and_check_bus_info(busno);
+         snapshot->hardware_present = (snapshot->businfo && snapshot->businfo->edid != NULL);
+      }
    } else {
       snapshot->businfo = i2c_find_bus_info_by_busno(busno);
       snapshot->hardware_present = false;
@@ -461,7 +470,7 @@ static void apply_transition(int busno,
  * * @param  target_bus  The specific bus number to update (0-255). 
  * If -1, performs a scan of all relevant buses.
  */
-void dw_update_bus_state_machine(int target_bus)
+void dw_update_bus_state_machine(int target_bus, bool force)
 {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "target_bus=%d, thread_id="PRItid, target_bus, TID());
@@ -472,9 +481,8 @@ void dw_update_bus_state_machine(int target_bus)
       last_bus_scan_nanos = cur_monotonic_nanosec();
    }
 
-   bool targeted_scan = (target_bus != -1);
    int start = (target_bus >= 0) ? target_bus : 0;
-   int end   = (target_bus >= 0) ? target_bus + 1 : 256;
+   int end   = (target_bus >= 0) ? target_bus + 1 : I2C_BUS_MAX;
 
    for (int i = start; i < end; i++) {
       if (terminate_watch_thread)
@@ -491,6 +499,11 @@ void dw_update_bus_state_machine(int target_bus)
          ctx->is_ignorable = sysfs_is_ignorable_i2c_device(i);
          ctx->checked_ignorable = true;
       }
+      if (!ctx->checked_displaylink) {
+         ctx->is_displaylink = is_displaylink_device(i);
+         ctx->checked_displaylink = true;
+      }
+
       if (ctx->is_ignorable)
          continue;
 
@@ -507,14 +520,13 @@ void dw_update_bus_state_machine(int target_bus)
       current_state = ctx->state;
       g_mutex_unlock(&master_dw_mutex);
 
-      // If the bus is EMPTY and the device file doesn't exist, avoid heavier snapshotting/IO.
-      // READY buses must still be checked even if the device is missing to trigger disconnection logic.
-      if (current_state == BUS_ST_EMPTY && !i2c_device_exists(i))
-         continue;
+      // Optimization: Avoid redundant existence check here.
+      // snapshot_hardware(i, ...) performs its own check and handles EMPTY vs READY 
+      // logic efficiently outside of the global lock.
 
       // Layer 1: Perform hardware queries (Slow I/O happens safely outside global lock)
       Bus_Snapshot snapshot;
-      snapshot_hardware(i, &snapshot, current_state, targeted_scan);
+      snapshot_hardware(i, &snapshot, current_state, force);
 
       g_mutex_lock(&master_dw_mutex);
       
@@ -560,7 +572,7 @@ void dw_sync_bus_state_machine_with_current_displays() {
          Display_Ref *dref = g_ptr_array_index(all_display_refs, i);
          if (dref && !dref->disconnected && dref->io_path.io_mode == DDCA_IO_I2C) {
             int busno = dref->io_path.path.i2c_busno;
-            if (busno >= 0 && busno < 256) {
+            if (busno >= 0 && busno < I2C_BUS_MAX) {
                bool is_laptop = false;
                I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(busno);
                if (businfo && (businfo->flags & I2C_BUS_LAPTOP)) {
@@ -644,6 +656,8 @@ void init_dw_common() {
 
    g_mutex_init(&master_dw_mutex);
    g_mutex_init(&active_callback_threads_mutex);
+   g_mutex_init(&watch_thread_mutex);
+   g_cond_init(&watch_thread_cond);
 
    dw_clear_bus_state_machine();
 
@@ -652,7 +666,7 @@ void init_dw_common() {
 
 bool dw_has_any_transitional_bus_machines()
 {
-   for (int i = 0; i < 256; i++) {
+   for (int i = 0; i < I2C_BUS_MAX; i++) {
       if (bus_status_machines[i].state == BUS_ST_ATTACHING ||
           bus_status_machines[i].state == BUS_ST_DETACHING ||
           bus_status_machines[i].state == BUS_ST_RECHECKING)
@@ -663,7 +677,7 @@ bool dw_has_any_transitional_bus_machines()
 
 void dw_clear_bus_state_machine()
 {
-   for (int i = 0; i < 256; i++) {
+   for (int i = 0; i < I2C_BUS_MAX; i++) {
       g_free(bus_status_machines[i].sysfs_status);
       g_free(bus_status_machines[i].sysfs_dpms);
       bus_status_machines[i].sysfs_status = NULL;
@@ -673,5 +687,7 @@ void dw_clear_bus_state_machine()
       bus_status_machines[i].last_recheck_nanos = 0;
       bus_status_machines[i].checked_ignorable = false;
       bus_status_machines[i].is_ignorable = false;
+      bus_status_machines[i].checked_displaylink = false;
+      bus_status_machines[i].is_displaylink = false;
    }
 }

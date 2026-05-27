@@ -82,11 +82,12 @@ int  retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLIS
 
 static GThreadPool * dw_prober_pool = NULL;
 static _Atomic bool  full_scan_is_queued = false; 
-static _Atomic bool  bus_probes_pending[256];
+static _Atomic bool  bus_probes_pending[I2C_BUS_MAX];
 static GMutex        prober_pool_mutex;
 
 typedef struct {
    int target_bus;
+   bool force;
 } DW_Update_Task;
 
 /** Parallel worker that executes the state machine update for a single bus. */
@@ -94,13 +95,14 @@ static void dw_prober_worker(gpointer data, gpointer user_data) {
     DW_Update_Task *task = (DW_Update_Task *)data;
     if (!task) return;
     int bus = task->target_bus;
+    bool force = task->force;
     
     if (!terminate_watch_thread) {
         // invoke_process_screen_change_event handles master_dw_mutex synchronization
-        invoke_process_screen_change_event(bus);
+        invoke_process_screen_change_event(bus, force);
     }
 
-    if (bus >= 0 && bus < 256) {
+    if (bus >= 0 && bus < I2C_BUS_MAX) {
         atomic_store(&bus_probes_pending[bus], false);
     }
     free(task);
@@ -116,14 +118,15 @@ static void init_dw_worker() {
 }
 
 /** Helper to allocate and push a single task to the worker pool */
-static void push_bus_task(int bus) {
-    if (bus < 0 || bus >= 256) return;
+static void push_bus_task(int bus, bool force) {
+    if (bus < 0 || bus >= I2C_BUS_MAX) return;
 
     // Prevent redundant prober tasks for the same bus from piling up in the pool
     if (!atomic_exchange(&bus_probes_pending[bus], true)) {
         DW_Update_Task *task = malloc(sizeof(DW_Update_Task));
         if (task) {
             task->target_bus = bus;
+            task->force = force;
             g_thread_pool_push(dw_prober_pool, task, NULL);
         } else {
             // Restore flag if allocation fails
@@ -132,50 +135,89 @@ static void push_bus_task(int bus) {
     }
 }
 
-static void queue_process_screen_change_event(int target_bus) {
+static void queue_process_screen_change_event(int target_bus, bool force) {
    g_mutex_lock(&prober_pool_mutex);
    if (!dw_prober_pool) {
         g_mutex_unlock(&prober_pool_mutex);
-        invoke_process_screen_change_event(target_bus);
+        invoke_process_screen_change_event(target_bus, force);
         return;
     }
 
    if (target_bus == -1) {
        // Explode full scan into individual parallel tasks, but prevent redundant queue pileups
        if (!atomic_exchange(&full_scan_is_queued, true)) {
-           for (int i = 0; i < 256; i++) {
-               if (i2c_device_exists(i) || bus_status_machines[i].state != BUS_ST_EMPTY) {
-                   push_bus_task(i);
+           Bit_Set_256 existing = EMPTY_BIT_SET_256;
+           GDir *dir = g_dir_open("/dev", 0, NULL);
+           if (dir) {
+               const gchar *name;
+               while ((name = g_dir_read_name(dir)) != NULL) {
+                   if (name[0] == 'i' && name[1] == '2' && name[2] == 'c' && name[3] == '-') {
+                       int busno = atoi(name + 4);
+                       if (busno >= 0 && busno < I2C_BUS_MAX) existing = bs256_insert(existing, busno);
+                   }
+               }
+               g_dir_close(dir);
+           }
+           for (int i = 0; i < I2C_BUS_MAX; i++) {
+               if (bs256_contains(existing, i) || bus_status_machines[i].state != BUS_ST_EMPTY) {
+                   push_bus_task(i, force);
                }
            }
            atomic_store(&full_scan_is_queued, false); // Safe to queue a new wave now
        }
    } else {
-       push_bus_task(target_bus);
+       push_bus_task(target_bus, force);
    }
    g_mutex_unlock(&prober_pool_mutex);
 }
 
-/** Queues background updates for any bus currently in a transitional state. */
-static void queue_transitional_buses() {
-   for (int i = 0; i < 256; i++) {
-      Bus_Status_State state = bus_status_machines[i].state;
-      if (state == BUS_ST_ATTACHING || state == BUS_ST_DETACHING || state == BUS_ST_RECHECKING) {
-         queue_process_screen_change_event(i);
+/** Queues background updates for any bus currently not in the EMPTY state. 
+ *  This ensures state transitions for tracked displays are processed. 
+ *  Also performs throttled background discovery for new monitors on existing nodes. */
+static void queue_tracked_buses(DDC_Watch_Mode watch_mode) {
+   static int discovery_throttle_counter = 0;
+   // Background discovery on EMPTY nodes is expensive but necessary as a fallback 
+   // for missed hotplug events or slow hardware initialization.
+   // Check EMPTY nodes every 15 loops (~30s) in event-driven modes, 
+   // or every 5 loops (10s) in Poll mode.
+   int throttle_factor = (watch_mode == Watch_Mode_Poll) ? 5 : 15;
+   bool discovery_loop = (++discovery_throttle_counter % throttle_factor) == 0;
+
+   Bit_Set_256 existing = EMPTY_BIT_SET_256;
+   if (discovery_loop) {
+       GDir *dir = g_dir_open("/dev", 0, NULL);
+       if (dir) {
+           const gchar *name;
+           while ((name = g_dir_read_name(dir)) != NULL) {
+               if (name[0] == 'i' && name[1] == '2' && name[2] == 'c' && name[3] == '-') {
+                   int busno = atoi(name + 4);
+                   if (busno >= 0 && busno < I2C_BUS_MAX) existing = bs256_insert(existing, busno);
+               }
+           }
+           g_dir_close(dir);
+       }
+   }
+
+   for (int i = 0; i < I2C_BUS_MAX; i++) {
+      bool is_tracked = (bus_status_machines[i].state != BUS_ST_EMPTY);
+      bool discovery_hit = (discovery_loop && bs256_contains(existing, i));
+
+      if (is_tracked || discovery_hit) {
+         queue_process_screen_change_event(i, false);
       }
    }
 }
 
 /** Updates the bus state machine in response to a screen change event. */
-void process_screen_change_event(int target_bus) {
+void process_screen_change_event(int target_bus, bool force) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "target_bus=%d", target_bus);
-   dw_update_bus_state_machine(target_bus);
+   dw_update_bus_state_machine(target_bus, force);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
 /** Orchestrates the processing of a screen change event with proper locking. */
-void invoke_process_screen_change_event(int target_bus) {
+void invoke_process_screen_change_event(int target_bus, bool force) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "target_bus=%d", target_bus);
 
@@ -185,7 +227,7 @@ void invoke_process_screen_change_event(int target_bus) {
       return;
    }
    
-   process_screen_change_event(target_bus);
+   process_screen_change_event(target_bus, force);
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "");
 }
 
@@ -223,7 +265,7 @@ static bool check_resume_recovery(Watch_Displays_Data *wdd) {
          dw_sync_bus_state_machine_with_current_displays();
          g_mutex_unlock(&master_dw_mutex);
 
-         queue_process_screen_change_event(-1);
+         queue_process_screen_change_event(-1, true); // Force a full scan after resume
          return true;
       }
    }
@@ -236,20 +278,61 @@ static bool check_resume_recovery(Watch_Displays_Data *wdd) {
 
 /** Polling loop for Watch_Mode_Poll. */
 static void watch_loop_poll(Watch_Displays_Data *wdd) {
+   bool debug = false;
+   DBGTRC_STARTING(debug, TRACE_GROUP, "Watch_Mode_Poll loop started");
+
    while (!terminate_watch_thread) {
+      
       if (check_resume_recovery(wdd)) continue;
 
-      bool is_transitional = dw_has_any_transitional_bus_machines();
+      // Get current state of existing I2C devices
+      Bit_Set_256 current_existing_buses = EMPTY_BIT_SET_256;
+      GDir *dir = g_dir_open("/dev", 0, NULL);
+      if (dir) {
+          const gchar *name;
+          while ((name = g_dir_read_name(dir)) != NULL) {
+              if (name[0] == 'i' && name[1] == '2' && name[2] == 'c' && name[3] == '-') {
+                  int busno = atoi(name + 4);
+                  if (busno >= 0 && busno < I2C_BUS_MAX) {
+                      current_existing_buses = bs256_insert(current_existing_buses, busno);
+                  }
+              }
+          }
+          g_dir_close(dir);
+      }
+
+      // Identify buses that have appeared or disappeared
+      Bit_Set_256 newly_appeared_buses = bs256_and_not(current_existing_buses, wdd->prev_existing_buses);
+      Bit_Set_256 newly_disappeared_buses = bs256_and_not(wdd->prev_existing_buses, current_existing_buses);
+
+      // Queue updates for changed buses
+      Bit_Set_256_Iterator appeared_iter = bs256_iter_new(newly_appeared_buses);
+      int busno;
+      while ((busno = bs256_iter_next(appeared_iter)) >= 0) {
+          DBGTRC(debug, TRACE_GROUP, "Bus %d newly appeared. Queuing update.", busno);
+          queue_process_screen_change_event(busno, true); // Force update for newly appeared
+      }
+      bs256_iter_free(appeared_iter);
+
+      Bit_Set_256_Iterator disappeared_iter = bs256_iter_new(newly_disappeared_buses);
+      while ((busno = bs256_iter_next(disappeared_iter)) >= 0) {
+          DBGTRC(debug, TRACE_GROUP, "Bus %d newly disappeared. Queuing update.", busno);
+          queue_process_screen_change_event(busno, true); // Force update for newly disappeared
+      }
+      bs256_iter_free(disappeared_iter);
+
+      // Also queue updates for any buses currently in a transitional or ready state
+      // to ensure their state machines are advanced.
+      queue_tracked_buses(wdd->watch_mode); 
+
+      wdd->prev_existing_buses = current_existing_buses;
+
       dw_split_sleep(wdd->watch_loop_millisec);
 
       if (terminate_watch_thread) continue;
-
-      if (is_transitional) {
-         queue_transitional_buses();
-      } else {
-         queue_process_screen_change_event(-1);
-      }
+      
    }
+   DBGTRC_DONE(debug, TRACE_GROUP, "Watch_Mode_Poll loop terminated");
 }
 
 /** Polling loop for Watch_Mode_Udev. */
@@ -268,17 +351,17 @@ static void watch_loop_udev(Watch_Displays_Data *wdd) {
          bool full_scan_requested = false;
          for (int i = 0; i < events->len; i++) {
             Udev_Event_Result *res = g_ptr_array_index(events, i);
-            if (res->busno == -1) full_scan_requested = true;
-            else queue_process_screen_change_event(res->busno);
+            if (res->busno == -1) full_scan_requested = true; // Udev event indicates a change, so force=true
+            else queue_process_screen_change_event(res->busno, true); // Udev event indicates a change, so force=true
          }
 
-         if (full_scan_requested) {
-            queue_process_screen_change_event(-1);
+         if (full_scan_requested) { // Udev event indicates a change, so force=true
+            queue_process_screen_change_event(-1, true);
          }
          g_ptr_array_free(events, true);
        
-      } else if (dw_has_any_transitional_bus_machines()) {
-         queue_transitional_buses();
+      } else {
+         queue_tracked_buses(wdd->watch_mode);
       }
    }
    dw_udev_stop_monitor();
@@ -304,11 +387,11 @@ static void watch_loop_xevent(Watch_Displays_Data *wdd) {
             if (x11_buses) {
                DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Screen change event occurred");
                if (x11_buses->len == 0) {
-                  queue_process_screen_change_event(-1);
+                  queue_process_screen_change_event(-1, true); // X11 event indicates a change, so force=true
                } else {
                   for (guint i = 0; i < x11_buses->len; i++) {
                      int busno = g_array_index(x11_buses, int, i);
-                     queue_process_screen_change_event(busno);
+                     queue_process_screen_change_event(busno, true); // X11 event indicates a change, so force=true
                   }
                }
                g_array_free(x11_buses, TRUE);
@@ -316,8 +399,8 @@ static void watch_loop_xevent(Watch_Displays_Data *wdd) {
          }
       }
 
-      if (dw_has_any_transitional_bus_machines()) {
-         queue_transitional_buses();
+      if (!has_events || dw_has_any_transitional_bus_machines()) {
+         queue_tracked_buses(wdd->watch_mode);
       }
    }
 }

@@ -67,7 +67,6 @@ bool            enable_dw_start_check_dev_i2c_devices_rw = true;
 int             dw_start_watch_delay_ms = 0;
 
 static GThread * watch_thread = NULL;
-static GMutex    watch_thread_mutex;
 static DDCA_Display_Event_Class active_watch_displays_classes = DDCA_EVENT_CLASS_NONE;
 static bool is_running_under_powerdevil = false;
 static Watch_Displays_Data * global_wdd;     // needed to pass to dw_stop_watch_displays()
@@ -300,6 +299,13 @@ dw_start_watch_displays(DDCA_Display_Event_Class event_classes) {
       if (xevdata)
          wdd->evdata = xevdata;
 #endif
+      // Initialize prev_existing_buses for Watch_Mode_Poll optimization
+      for (int i = 0; i < I2C_BUS_MAX; ++i) {
+          if (i2c_device_exists(i)) {
+              wdd->prev_existing_buses = bs256_insert(wdd->prev_existing_buses, i);
+          }
+      }
+
       global_wdd = wdd;   // so that it's available to ddc_stop_watch_displays() 
 
       GThreadFunc watch_thread_func = dw_watch_display_connections;
@@ -362,6 +368,10 @@ dw_stop_watch_displays(bool wait, DDCA_Display_Event_Class* enabled_classes_loc)
 #else
       terminate_watch_thread = true;
 #endif
+
+      g_mutex_lock(&watch_thread_mutex);
+      g_cond_broadcast(&watch_thread_cond);
+      g_mutex_unlock(&watch_thread_mutex);
 
       // Reset the state machine to EMPTY. When the watch restarts (e.g. after resume), 
       // it should start from a clean slate to avoid ghost disconnect events 

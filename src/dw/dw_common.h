@@ -16,6 +16,7 @@
 #include "util/linux_util.h"
 
 #include "base/displays.h"
+#include "base/parms.h"
 
 #ifdef USE_X11
 #include "dw_xevent.h"
@@ -31,6 +32,8 @@ extern _Atomic bool     terminate_watch_thread;
 extern _Atomic bool     terminate_using_x11_event;
 extern GMutex     master_dw_mutex;
 extern bool       watch_laptops;
+extern GCond      watch_thread_cond;
+extern GMutex     watch_thread_mutex;
 
 uint32_t  dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode);
 uint32_t  dw_split_sleep(int watch_loop_millisec);
@@ -47,6 +50,7 @@ typedef struct {
 #ifdef USE_X11
    XEvent_Data *            evdata;
 #endif
+  Bit_Set_256              prev_existing_buses; // For Watch_Mode_Poll optimization
   } Watch_Displays_Data;
 
 void dw_free_watch_displays_data(Watch_Displays_Data * wdd);
@@ -83,13 +87,15 @@ typedef struct {
    bool             unstable_bus;
    bool             checked_ignorable;
    bool             is_ignorable;
+   bool             checked_displaylink;
+   bool             is_displaylink;
    char *           sysfs_status;
    char *           sysfs_dpms;
 } Bus_Machine_Context;
 
-extern Bus_Machine_Context bus_status_machines[256];
+extern Bus_Machine_Context bus_status_machines[I2C_BUS_MAX];
 
-void dw_update_bus_state_machine(int target_bus);
+void dw_update_bus_state_machine(int target_bus, bool force);
 bool dw_has_any_transitional_bus_machines();
 void dw_clear_bus_state_machine();
 void dw_sync_bus_state_machine_with_current_displays();
