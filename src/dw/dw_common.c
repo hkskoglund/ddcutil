@@ -34,6 +34,7 @@
 #include "util/report_util.h"
 #include "util/string_util.h"
 #include "util/sysfs_util.h"
+#include "util/sysfs_filter_functions.h"
 #include "util/traced_function_stack.h"
 #include "util/udev_util.h"
 #include "util/dbus_util.h"
@@ -496,19 +497,37 @@ void dw_update_bus_state_machine(int target_bus)
       if (terminate_watch_thread)
          break;
 
-      // Fast early-exit performance optimization to avoid checking known internal laptop screens
+      // Skip buses explicitly excluded by the user via --ignore-bus
+      if (i2c_bus_is_excluded(i))
+         continue;
+
+      Bus_Machine_Context *ctx = &bus_status_machines[i];
+
+      // Optimization: Cache results of ignorable device checks (e.g. system-internal AMD SMU)
+      if (!ctx->checked_ignorable) {
+         ctx->is_ignorable = sysfs_is_ignorable_i2c_device(i);
+         ctx->checked_ignorable = true;
+      }
+      if (ctx->is_ignorable)
+         continue;
+
+      // Fast early-exit to avoid checking known internal laptop screens
       if (!watch_laptops) {
          I2C_Bus_Info *cached_businfo = i2c_find_bus_info_by_busno(i);
          if (cached_businfo && (cached_businfo->flags & I2C_BUS_LAPTOP))
             continue;
       }
 
-      Bus_Machine_Context *ctx = &bus_status_machines[i];
       Bus_Status_State current_state;
 
       g_mutex_lock(&master_dw_mutex);
       current_state = ctx->state;
       g_mutex_unlock(&master_dw_mutex);
+
+      // If the bus is EMPTY and the device file doesn't exist, avoid heavier snapshotting/IO.
+      // READY buses must still be checked even if the device is missing to trigger disconnection logic.
+      if (current_state == BUS_ST_EMPTY && !i2c_device_exists(i))
+         continue;
 
       // Layer 1: Perform hardware queries (Slow I/O happens safely outside global lock)
       Bus_Snapshot snapshot;
@@ -670,5 +689,7 @@ void dw_clear_bus_state_machine()
       bus_status_machines[i].state = BUS_ST_EMPTY;
       bus_status_machines[i].state_start_nanos = 0;
       bus_status_machines[i].last_recheck_nanos = 0;
+      bus_status_machines[i].checked_ignorable = false;
+      bus_status_machines[i].is_ignorable = false;
    }
 }

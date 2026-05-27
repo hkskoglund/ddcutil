@@ -15,6 +15,7 @@
 #include <fcntl.h>
 #include <glib-2.0/glib.h>
 #include <libudev.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
@@ -72,7 +73,7 @@
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 
 uint64_t post_resume_delay_millisec = DEFAULT_POST_RESUME_DELAY_MILLISEC;  
-int  nonudev_poll_loop_millisec = DEFAULT_UDEV_WATCH_LOOP_MILLISEC;
+int  nonudev_poll_loop_millisec = DEFAULT_POLL_WATCH_LOOP_MILLISEC;
 int  retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLISEC;
 
 /* ============================================================
@@ -81,6 +82,7 @@ int  retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLIS
 
 static GThreadPool * dw_prober_pool = NULL;
 static _Atomic bool  full_scan_is_queued = false; 
+static _Atomic bool  bus_probes_pending[256];
 static GMutex        prober_pool_mutex;
 
 typedef struct {
@@ -91,10 +93,15 @@ typedef struct {
 static void dw_prober_worker(gpointer data, gpointer user_data) {
     DW_Update_Task *task = (DW_Update_Task *)data;
     if (!task) return;
+    int bus = task->target_bus;
     
     if (!terminate_watch_thread) {
         // invoke_process_screen_change_event handles master_dw_mutex synchronization
-        invoke_process_screen_change_event(task->target_bus);
+        invoke_process_screen_change_event(bus);
+    }
+
+    if (bus >= 0 && bus < 256) {
+        atomic_store(&bus_probes_pending[bus], false);
     }
     free(task);
 }
@@ -110,10 +117,18 @@ static void init_dw_worker() {
 
 /** Helper to allocate and push a single task to the worker pool */
 static void push_bus_task(int bus) {
-    DW_Update_Task *task = malloc(sizeof(DW_Update_Task));
-    if (task) {
-        task->target_bus = bus;
-        g_thread_pool_push(dw_prober_pool, task, NULL);
+    if (bus < 0 || bus >= 256) return;
+
+    // Prevent redundant prober tasks for the same bus from piling up in the pool
+    if (!atomic_exchange(&bus_probes_pending[bus], true)) {
+        DW_Update_Task *task = malloc(sizeof(DW_Update_Task));
+        if (task) {
+            task->target_bus = bus;
+            g_thread_pool_push(dw_prober_pool, task, NULL);
+        } else {
+            // Restore flag if allocation fails
+            atomic_store(&bus_probes_pending[bus], false);
+        }
     }
 }
 
@@ -290,7 +305,7 @@ static void watch_loop_xevent(Watch_Displays_Data *wdd, GArray *deferred_events)
 
       bool event_found = false;
       if (!terminate_using_x11_event) {
-         event_found = dw_detect_xevent_screen_change(wdd->evdata, wdd->watch_loop_millisec);
+         event_found = dw_detect_xevent_screen_change(wdd->evdata);
          if (event_found) {
             DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Screen change event occurred");
             queue_process_screen_change_event(-1);

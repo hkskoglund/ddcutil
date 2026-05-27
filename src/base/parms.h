@@ -150,8 +150,8 @@
 
 /** How frequently libddcutil watches for changes to connected displays */
 #define DEFAULT_UDEV_WATCH_LOOP_MILLISEC 1000
-#define DEFAULT_POLL_WATCH_LOOP_MILLISEC 2000
-#define DEFAULT_XEVENT_WATCH_LOOP_MILLISEC 100
+#define DEFAULT_POLL_WATCH_LOOP_MILLISEC 1000
+#define DEFAULT_XEVENT_WATCH_LOOP_MILLISEC 1000
 
 // When checking that DDC communication has become enabled,
 // checks occur at increasing multiples of this value.

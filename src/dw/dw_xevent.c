@@ -13,8 +13,6 @@
 #include <assert.h>
 
 #include "base/core.h"
-#include "base/displays.h"       // for terminate_watch_thread
-#include "base/i2c_bus_base.h"   // for DW_SLEEP()
 #include "base/rtti.h"
 #include "base/sleep.h"
 
@@ -24,9 +22,14 @@
 
 static const DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 
-// static Display* dpy;
-static Atom     termination_atom;
-
+static int flush_extra_screen_change_events(Display *dpy, int event_type) {
+   XEvent event;
+   int extra_flushed = 0;
+   while (XCheckTypedEvent(dpy, event_type, &event)) {
+      extra_flushed++;
+   }
+   return extra_flushed;
+}
 
 void  dw_dbgrpt_xevent_data(XEvent_Data* evdata, int depth) {
    assert(evdata && memcmp(evdata->marker, XEVENT_DATA_MARKER, 4) == 0);
@@ -35,9 +38,11 @@ void  dw_dbgrpt_xevent_data(XEvent_Data* evdata, int depth) {
    rpt_vstring(d1, "dpy:                   %p",  evdata->dpy);
    rpt_vstring(d1, "screen:                %d",  evdata->screen);
    rpt_vstring(d1, "w:                     %jd", (uintmax_t) evdata->w);
+   rpt_vstring(d1, "msg_win:               %jd", (uintmax_t) evdata->msg_win);
    rpt_vstring(d1, "rr_error_base:         %d",  evdata->rr_error_base);
    rpt_vstring(d1, "rr_event_base:         %d",  evdata->rr_event_base);
    rpt_vstring(d1, "screen_change_eventno: %d",  evdata->screen_change_eventno);
+   rpt_vstring(d1, "termination_atom:      %ld", (unsigned long)evdata->termination_atom);
 }
 
 
@@ -46,6 +51,8 @@ void dw_deinit_xevent_screen_change_notification(XEvent_Data * evdata) {
    if (evdata) {
       assert(memcmp(evdata->marker, XEVENT_DATA_MARKER, 4) == 0);
       evdata->marker[3] = 'x';
+      if (evdata->dpy && evdata->msg_win)
+         XDestroyWindow(evdata->dpy, evdata->msg_win);
       if (evdata->dpy)
          XCloseDisplay(evdata->dpy);
       free(evdata);
@@ -79,7 +86,7 @@ XEvent_Data * dw_init_xevent_screen_change_notification() {
       int min = 0;
       XRRQueryVersion(evdata->dpy, &maj, &min);
       int version = (maj << 8) | min;
-      if (version < 0x0102)     // is this the right version check
+      if (version < 0x0102)
          have_rr = false;
    }
    if (!have_rr) {
@@ -88,14 +95,17 @@ XEvent_Data * dw_init_xevent_screen_change_notification() {
    }
 
    evdata->screen_change_eventno = evdata->rr_event_base + RRScreenChangeNotify;
-   if (!terminate_using_x11_event) {
-      XRRSelectInput(evdata->dpy, evdata->w, RRScreenChangeNotifyMask);
-      // XSelectInput(evdata->dpy, evdata->w, RRScreenChangeNotifyMask);
-   }
-   else {
-      termination_atom =  XInternAtom(evdata->dpy, "TERMINATION_MSG", false);
-      XRRSelectInput(evdata->dpy, evdata->w, 0xffffffff);
-   }
+   evdata->termination_atom = XInternAtom(evdata->dpy, "TERMINATION_MSG", false);
+   if (evdata->termination_atom == None)
+      goto bye;
+
+   // Create a private window for internal signaling. 
+   // It remains unmapped (invisible) but can still receive ClientMessages.
+   evdata->msg_win = XCreateSimpleWindow(evdata->dpy, evdata->w, 0, 0, 1, 1, 0, 0, 0);
+   if (evdata->msg_win == None)
+      goto bye;
+
+   XRRSelectInput(evdata->dpy, evdata->w, RRScreenChangeNotifyMask);
    ok = true;
 
 bye:
@@ -113,41 +123,40 @@ bye:
 // Used for non XIfEvent() mode, i.e. terminate_using_x11_event == false
 //
 
-/** Waits for an X11 screen change event. Repeatedly calls XCheckTypedEvent()
- *  in a polling loop until a screen change XEvent is received or the polling
- *  loop is terminated by #global terminate_watch_thread being set.
+/** Checks for an X11 screen change event in the event queue.
+ *  If found, all subsequent identical events currently in the queue are flushed.
  *
- *  This function is used when waiting is NOT terminated by a user created
+ *  This function is used when the watch thread is NOT terminated by a user-created
  *  X11 event.
  *
  *  @param evdata         pointer to XEvent_Data struct
- *  @param poll_interval  XCheckTypedEvent() polling interval in milliseconds
- *  @retval true   screen changed event was received
- *  @retval false  no event received, termination signal received
+ *  @retval true   At least one screen change event was found
+ *  @retval false  No screen change event found
  */
-bool dw_detect_xevent_screen_change(XEvent_Data *evdata, int poll_interval) {
+bool dw_detect_xevent_screen_change(XEvent_Data *evdata) {
    bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "evdata=%p, poll_interval=%d millisec", evdata, poll_interval);
+   DBGTRC_STARTING(debug, TRACE_GROUP, "evdata=%p", evdata);
    assert(evdata && memcmp(evdata->marker, XEVENT_DATA_MARKER, 4) == 0);
 
    bool found = false;
-   int flushct = 0;
+   int extra_flushed = 0;
    XEvent event;
 
    found = XCheckTypedEvent(evdata->dpy, evdata->screen_change_eventno, &event);
    if (found) {
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "X11 Screen change event detected (screen=%d, window=0x%jx, event_type=%d)",
+              evdata->screen, (uintmax_t)evdata->w, evdata->screen_change_eventno);
       if (debug)
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Received event type %d", event.type);
-      bool more = true;
-      while (more) {
-         more = XCheckTypedEvent(evdata->dpy, evdata->screen_change_eventno, &event);
-         flushct++;
+         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Received initial screen change event");
+      extra_flushed = flush_extra_screen_change_events(evdata->dpy, evdata->screen_change_eventno);
+      if (extra_flushed > 0) {
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Flushed %d additional X11 screen change events", extra_flushed);
+         if (debug)
+            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Flushed %d additional events", extra_flushed);
       }
-      if (debug)
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Flushed %d events", flushct);
    }
 
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, found, "Flushed %d events", flushct);
+   DBGTRC_RET_BOOL(debug, TRACE_GROUP, found, "Extra events flushed: %d", extra_flushed);
    return found;
 }
 
@@ -169,32 +178,23 @@ void dw_send_x11_termination_message(XEvent_Data * evdata) {
    Display * dpy = evdata->dpy;
    // Display * dpy = XOpenDisplay(NULL);
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "dpy = %p", dpy);
-   int screen = DefaultScreen(dpy);
-   Window win = RootWindow(dpy, screen);
-   XEvent evt;
+   Window win = evdata->msg_win;
+   XEvent evt = {0};
 
    evt.xclient.type = ClientMessage;
-   evt.xclient.serial = 0;
    evt.xclient.send_event = True;
    evt.xclient.display = evdata->dpy;
    evt.xclient.window = win;
-   evt.xclient.message_type = termination_atom;
+   evt.xclient.message_type = evdata->termination_atom;
    evt.xclient.format = 32;
-   evt.xclient.data.l[0] = 0;
-   evt.xclient.data.l[1] = 0;
-   evt.xclient.data.l[2] = 0;
-   evt.xclient.data.l[3] = 0;
-   evt.xclient.data.l[4] = 0;
 
    // Send the client message
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling XSendEvent() ...");
-   bool ok = XSendEvent(dpy, win /*DefaultRootWindow(dpy)*/, False,
+   bool ok = XSendEvent(dpy, win, False,
               NoEventMask,
-           /*   SubstructureRedirectMask | SubstructureNotifyMask,*/
               (XEvent *)&evt);
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "XSendEvent() returned %s", SBOOL(ok));
    XFlush(dpy);
-   SLEEP_MILLIS_WITH_SYSLOG(2000, "After XSendEvent");  // needed?
 
    if (ok)
       DBGTRC_DONE(debug, TRACE_GROUP, "XSendEvent() succeeded");
@@ -216,20 +216,21 @@ Bool dw_is_ddc_event(Display * dsp, XEvent * evt, XPointer arg) {
    bool result = false;
    XEvent_Data * evdata = (XEvent_Data*) arg;
 
-   if (evt->xclient.type == ClientMessage &&
-         evt->xclient.message_type == termination_atom
+   if (evt->xany.window == evdata->msg_win &&
+       evt->type == ClientMessage &&
+       evt->xclient.message_type == evdata->termination_atom
       )
    {
       result = true;
       DBGMSG("detected termination msg");
    }
-   else if (evt->xclient.type == evdata->screen_change_eventno)
+   else if (evt->type == evdata->screen_change_eventno)
    {
       result = true;
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "detected screen change");
    }
    else {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Ignoring evt->xclient.type == %d", evt->xclient.type);
+      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Ignoring evt->type == %d", evt->type);
    }
 
    DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "");
@@ -252,29 +253,30 @@ bool dw_next_X11_event_of_interest(XEvent_Data * evdata) {
 
    XEvent event_return;
 
-   // XNextEvent(evdata->dpy, &event_return);  // temp
-
+   // Blocks until a matching event is found. XIfEvent flushes the output 
+   // buffer automatically before blocking.
    XIfEvent(evdata->dpy, &event_return, dw_is_ddc_event, (XPointer) evdata);
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "XIfEvent returned");
 
-   if (event_return.xclient.type == ClientMessage &&
-       event_return.xclient.message_type ==  termination_atom )
+   if (event_return.type == ClientMessage &&
+       event_return.xclient.message_type ==  evdata->termination_atom )
    {
       DBGMSG("received termination msg");
       result = false;
    }
-   else if (event_return.xclient.type == evdata->screen_change_eventno) {
-      DBGMSG("received screen changed event");
+   else if (event_return.type == evdata->screen_change_eventno) {
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "X11 Screen change event detected (screen=%d, window=0x%jx, event_type=%d)",
+              evdata->screen, (uintmax_t)evdata->w, evdata->screen_change_eventno);
+      if (debug)
+         DBGMSG("received screen changed event");
       result = true;
 
-      XEvent event;
-      bool more = true;
-      int flushct = 0;
-      while (more) {
-         more = XCheckTypedEvent(evdata->dpy, evdata->screen_change_eventno, &event);
-         flushct++;
+      int extra_flushed = flush_extra_screen_change_events(evdata->dpy, evdata->screen_change_eventno);
+      if (extra_flushed > 0) {
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Flushed %d additional X11 screen change events", extra_flushed);
+         if (debug)
+            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Flushed %d additional events", extra_flushed);
       }
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Flushed %d events", flushct);
    }
 
    DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "");
