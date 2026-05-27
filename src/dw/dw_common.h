@@ -66,8 +66,6 @@ Bit_Set_256 ddc_i2c_check_bus_asleep(
       GArray*      events_queue);
 #endif
 
-void dw_emit_deferred_events(GArray * deferred_events);
-
 typedef enum {
    BUS_ST_EMPTY,
    BUS_ST_ATTACHING,

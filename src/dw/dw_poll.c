@@ -235,13 +235,9 @@ static bool check_resume_recovery(Watch_Displays_Data *wdd) {
  * ============================================================ */
 
 /** Polling loop for Watch_Mode_Poll. */
-static void watch_loop_poll(Watch_Displays_Data *wdd, GArray *deferred_events) {
+static void watch_loop_poll(Watch_Displays_Data *wdd) {
    while (!terminate_watch_thread) {
       if (check_resume_recovery(wdd)) continue;
-
-      if (deferred_events && deferred_events->len > 0) {
-         dw_emit_deferred_events(deferred_events);
-      }
 
       bool is_transitional = dw_has_any_transitional_bus_machines();
       dw_split_sleep(wdd->watch_loop_millisec);
@@ -257,14 +253,10 @@ static void watch_loop_poll(Watch_Displays_Data *wdd, GArray *deferred_events) {
 }
 
 /** Polling loop for Watch_Mode_Udev. */
-static void watch_loop_udev(Watch_Displays_Data *wdd, GArray *deferred_events) {
+static void watch_loop_udev(Watch_Displays_Data *wdd) {
    dw_udev_setup_monitor();
    while (!terminate_watch_thread) {
       if (check_resume_recovery(wdd)) continue;
-
-      if (deferred_events && deferred_events->len > 0) {
-         dw_emit_deferred_events(deferred_events);
-      }
 
       GPtrArray *events = dw_udev_watch(wdd->watch_loop_millisec);
       if (terminate_watch_thread) {
@@ -294,14 +286,10 @@ static void watch_loop_udev(Watch_Displays_Data *wdd, GArray *deferred_events) {
 
 #ifdef USE_X11
 /** Polling loop for Watch_Mode_Xevent. */
-static void watch_loop_xevent(Watch_Displays_Data *wdd, GArray *deferred_events) {
+static void watch_loop_xevent(Watch_Displays_Data *wdd) {
    bool debug = false;
    while (!terminate_watch_thread) {
       if (check_resume_recovery(wdd)) continue;
-
-      if (deferred_events && deferred_events->len > 0) {
-         dw_emit_deferred_events(deferred_events);
-      }
 
       // Wait for X11 events or timeout using blocking poll.
       // This eliminates idle wakeups and reduces syscall overhead.
@@ -335,12 +323,12 @@ static void watch_loop_xevent(Watch_Displays_Data *wdd, GArray *deferred_events)
 }
 #endif
 
-static void dispatch_watch_loop(Watch_Displays_Data *wdd, GArray *deferred_events) {
+static void dispatch_watch_loop(Watch_Displays_Data *wdd) {
    switch (wdd->watch_mode) {
-   case Watch_Mode_Poll:   watch_loop_poll(wdd, deferred_events);   break;
-   case Watch_Mode_Udev:   watch_loop_udev(wdd, deferred_events);   break;
+   case Watch_Mode_Poll:   watch_loop_poll(wdd);   break;
+   case Watch_Mode_Udev:   watch_loop_udev(wdd);   break;
 #ifdef USE_X11
-   case Watch_Mode_Xevent: watch_loop_xevent(wdd, deferred_events); break;
+   case Watch_Mode_Xevent: watch_loop_xevent(wdd); break;
 #endif
    default: PROGRAM_LOGIC_ERROR("Unexpected watch_mode: %d", wdd->watch_mode); break;
    }
@@ -374,15 +362,9 @@ gpointer dw_watch_display_connections(gpointer data) {
 
    init_dw_worker();
 
-   GArray * deferred_events = NULL;
-   bool use_deferred_event_queue = false;
-   if (use_deferred_event_queue) {
-      deferred_events = g_array_new(false, false, sizeof(DDCA_Display_Status_Event));
-   }
-
    ldbus_register_prepare_for_sleep_callback(dw_prepare_for_sleep_callback);
 
-   dispatch_watch_loop(wdd, deferred_events);
+   dispatch_watch_loop(wdd);
 
    ldbus_unregister_prepare_for_sleep_callback(dw_prepare_for_sleep_callback);
 

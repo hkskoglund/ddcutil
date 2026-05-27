@@ -296,24 +296,19 @@ void dw_emit_display_status_record(
 }
 
 
-GMutex emit_or_queue_mutex;
-
-/** Assembles a #DDCA_Display_Status_Event record and either emits it
- *  immediately or appends it to a deferred queue.
+/** Assembles a #DDCA_Display_Status_Event record and dispatches it
+ *  to the worker thread for callback execution.
  *
  *  @param  event_type     Event classification (CONNECTED, etc.).
  *  @param  connector_name Name of the connector.
  *  @param  dref           Display reference (NULL for bus-level events).
  *  @param  io_path        IO path details.
- *  @param  queue          If non-null, the event is appended here instead 
- *                         of being dispatched to the worker thread.
  */
-void dw_emit_or_queue_display_status_event(
+void dw_emit_display_status_event(
       DDCA_Display_Event_Type event_type,
       const char * connector_name,
       Display_Ref* dref,
-      DDCA_IO_Path            io_path,
-      GArray* queue)
+      DDCA_IO_Path            io_path)
 {
    bool debug = false;
    if (dref) {
@@ -334,12 +329,7 @@ void dw_emit_or_queue_display_status_event(
          dref,
          io_path);
 
-   g_mutex_lock(&emit_or_queue_mutex);
-   if (queue)
-      g_array_append_val(queue,evt);
-   else
-      dw_emit_display_status_record(evt);
-   g_mutex_unlock(&emit_or_queue_mutex);
+   dw_emit_display_status_record(evt);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
@@ -349,13 +339,12 @@ void dw_emit_or_queue_display_status_event(
  */
 void init_dw_status_events() {
    RTTI_ADD_FUNC(dw_create_display_status_event);
-   RTTI_ADD_FUNC(dw_emit_or_queue_display_status_event);
+   RTTI_ADD_FUNC(dw_emit_display_status_event);
    RTTI_ADD_FUNC(dw_emit_display_status_record);
    RTTI_ADD_FUNC(dw_register_display_status_callback);
    RTTI_ADD_FUNC(dw_unregister_display_status_callback);
    RTTI_ADD_FUNC(dw_execute_callback_func);
    g_mutex_init(&display_detection_callbacks_mutex);
-   g_mutex_init(&emit_or_queue_mutex);
 
    callback_queue = g_async_queue_new();
    callback_worker_thread = g_thread_new(
@@ -398,5 +387,4 @@ void deinit_dw_status_events() {
    
    // Clean up system resources bound to mutexes
    g_mutex_clear(&display_detection_callbacks_mutex);
-   g_mutex_clear(&emit_or_queue_mutex);
 }

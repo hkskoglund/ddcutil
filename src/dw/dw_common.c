@@ -176,23 +176,6 @@ void dw_free_watch_displays_data(Watch_Displays_Data *wdd) {
    }
 }
 
-/** Emits all status events currently stored in a deferred queue.
- * * @param  deferred_events  GArray containing DDCA_Display_Status_Event items.
- */
-void dw_emit_deferred_events(GArray *deferred_events) {
-   assert(deferred_events);
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "");
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Emitting %d deferred events", deferred_events->len);
-   for (int ndx = 0; ndx < deferred_events->len; ndx++) {
-      DDCA_Display_Status_Event evt = g_array_index(deferred_events, DDCA_Display_Status_Event, ndx);
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Emitting deferred event %s", display_status_event_repr_t(evt));
-      dw_emit_display_status_record(evt);
-   }
-   g_array_remove_range(deferred_events, 0, deferred_events->len);
-   DBGTRC_DONE(debug, TRACE_GROUP, "");
-}
-
 /* ============================================================
  * LAYER 1 — Hardware Snapshot Layer (PURE READS)
  * ============================================================ */
@@ -445,11 +428,11 @@ static void apply_transition(int busno,
               dref->dispno = ++dispno_max;
           }
           
-          dw_emit_or_queue_display_status_event(
-             DDCA_EVENT_DISPLAY_CONNECTED, dref->drm_connector, dref, dref->io_path, NULL);
+          dw_emit_display_status_event(
+             DDCA_EVENT_DISPLAY_CONNECTED, dref->drm_connector, dref, dref->io_path);
           if (ddc_working) {
-             dw_emit_or_queue_display_status_event(
-                DDCA_EVENT_DDC_ENABLED, dref->drm_connector, dref, dref->io_path, NULL);
+             dw_emit_display_status_event(
+                DDCA_EVENT_DDC_ENABLED, dref->drm_connector, dref, dref->io_path);
           }
           ddc_syslog_all_display_refs("After display connected");
       }
@@ -462,8 +445,8 @@ static void apply_transition(int busno,
                  ctx->sysfs_dpms ? ctx->sysfs_dpms : "unknown");
          Display_Ref *removed_dref = dw_remove_display_by_businfo(businfo);
          if (removed_dref) {
-            dw_emit_or_queue_display_status_event(
-               DDCA_EVENT_DISPLAY_DISCONNECTED, removed_dref->drm_connector, removed_dref, removed_dref->io_path, NULL);
+            dw_emit_display_status_event(
+               DDCA_EVENT_DISPLAY_DISCONNECTED, removed_dref->drm_connector, removed_dref, removed_dref->io_path);
             ddc_syslog_all_display_refs("After display disconnected");
          }
       }
@@ -650,7 +633,6 @@ void init_dw_common() {
    RTTI_ADD_FUNC(dw_calc_watch_loop_millisec);
    RTTI_ADD_FUNC(dw_split_sleep);
    RTTI_ADD_FUNC(dw_free_watch_displays_data);
-   RTTI_ADD_FUNC(dw_emit_deferred_events);
 
    RTTI_ADD_FUNC(dw_update_bus_state_machine);
    RTTI_ADD_FUNC(dw_clear_bus_state_machine);
