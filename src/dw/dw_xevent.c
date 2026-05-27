@@ -7,6 +7,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <X11/extensions/Xrandr.h>
+#include <poll.h>
 
 #include "util/report_util.h"
 #include <string.h>
@@ -339,6 +340,27 @@ bool dw_next_X11_event_of_interest(XEvent_Data * evdata) {
 
    DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "");
    return result;
+}
+
+/** Waits for an X11 event or timeout.
+ *
+ *  @param evdata pointer to XEvent_Data
+ *  @param timeout_ms timeout in milliseconds
+ *  @retval true events are available
+ *  @retval false timed out
+ */
+bool dw_xevent_wait(XEvent_Data * evdata, int timeout_ms) {
+   if (XPending(evdata->dpy) > 0)
+      return true;
+
+   struct pollfd pfd;
+   pfd.fd = ConnectionNumber(evdata->dpy);
+   pfd.events = POLLIN;
+
+   // Use poll() to wait for activity on the X connection socket.
+   // This is much more efficient than a tight polling loop.
+   int rc = poll(&pfd, 1, timeout_ms);
+   return (rc > 0);
 }
 
 

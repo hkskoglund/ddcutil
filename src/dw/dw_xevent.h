@@ -29,6 +29,7 @@ XEvent_Data * dw_init_xevent_screen_change_notification();
 GArray *      dw_detect_xevent_screen_change(XEvent_Data * evdata);
 bool          dw_next_X11_event_of_interest(XEvent_Data * evdata);
 void          dw_send_x11_termination_message(XEvent_Data * evdata);
+bool          dw_xevent_wait(XEvent_Data * evdata, int timeout_ms);
 
 void          init_dw_xevent();
 

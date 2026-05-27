@@ -303,31 +303,34 @@ static void watch_loop_xevent(Watch_Displays_Data *wdd, GArray *deferred_events)
          dw_emit_deferred_events(deferred_events);
       }
 
-      GArray * x11_buses = NULL;
-      if (!terminate_using_x11_event) {
-         x11_buses = dw_detect_xevent_screen_change(wdd->evdata);
-         if (x11_buses) {
-            DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Screen change event occurred");
-            if (x11_buses->len == 0) {
-               queue_process_screen_change_event(-1);
-            } else {
-               for (guint i = 0; i < x11_buses->len; i++) {
-                  int busno = g_array_index(x11_buses, int, i);
-                  queue_process_screen_change_event(busno);
-               }
-            }
-            g_array_free(x11_buses, TRUE);
-         }
-      }
-
-      bool is_transitional = dw_has_any_transitional_bus_machines();
-      if (is_transitional) {
-         queue_transitional_buses();
-      }
+      // Wait for X11 events or timeout using blocking poll.
+      // This eliminates idle wakeups and reduces syscall overhead.
+      bool has_events = dw_xevent_wait(wdd->evdata, wdd->watch_loop_millisec);
 
       if (terminate_watch_thread) continue;
 
-      dw_split_sleep(wdd->watch_loop_millisec);
+      if (has_events) {
+         GArray * x11_buses = NULL;
+         if (!terminate_using_x11_event) {
+            x11_buses = dw_detect_xevent_screen_change(wdd->evdata);
+            if (x11_buses) {
+               DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Screen change event occurred");
+               if (x11_buses->len == 0) {
+                  queue_process_screen_change_event(-1);
+               } else {
+                  for (guint i = 0; i < x11_buses->len; i++) {
+                     int busno = g_array_index(x11_buses, int, i);
+                     queue_process_screen_change_event(busno);
+                  }
+               }
+               g_array_free(x11_buses, TRUE);
+            }
+         }
+      }
+
+      if (dw_has_any_transitional_bus_machines()) {
+         queue_transitional_buses();
+      }
    }
 }
 #endif
