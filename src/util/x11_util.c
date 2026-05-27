@@ -229,11 +229,15 @@ GPtrArray * get_x11_edids(bool use_screen_resources_current) {
                         if((actual_type == XA_INTEGER) && (actual_format == 8) )
                         {
                            // printf("found edid. nitems = %lu\n", nitems);
+                           size_t copy_len = (nitems > 128) ? 128 : nitems;
                            X11_Edid_Rec * edidrec = calloc(1, sizeof(X11_Edid_Rec));
-                           edidrec->edidbytes = calloc(1,128);
-                           memcpy(edidrec->edidbytes, data, 128);
-                           edidrec->output_name = calloc(1, output_info->nameLen + 1);
-                           memcpy(edidrec->output_name, output_info->name, output_info->nameLen);
+                           if (edidrec) {
+                              edidrec->edidbytes = calloc(1, 128);
+                              if (edidrec->edidbytes) memcpy(edidrec->edidbytes, data, copy_len);
+                              edidrec->output_name = calloc(1, output_info->nameLen + 1);
+                              if (edidrec->output_name) memcpy(edidrec->output_name, output_info->name, output_info->nameLen);
+                           }
+                           
                            g_ptr_array_add(edid_recs, edidrec);
                            edid_found = true;
 
@@ -246,7 +250,7 @@ GPtrArray * get_x11_edids(bool use_screen_resources_current) {
                   XRRFreeOutputInfo(output_info);
                 }
                 else
-                  break;  /* problem ? */
+                  continue;  /* skip this output and try the next */
               }
               XRRFreeScreenResources(rsrc);
             }
@@ -313,5 +317,3 @@ const char* dpms_power_level_name(unsigned short power_level) {
    }
    return name;
 }
-
-
