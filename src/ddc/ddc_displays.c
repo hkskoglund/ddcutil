@@ -615,12 +615,19 @@ ddc_ensure_displays_detected() {
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
    g_mutex_lock(&all_display_refs_mutex);
-   if (!all_display_refs) {
+   if (!all_display_refs || all_display_refs->len == 0) {
       // i2c_detect_buses();  // called in ddc_detect_all_displays()
+      if (all_display_refs) {
+          g_ptr_array_free(all_display_refs, true);
+      }
       all_display_refs = ddc_detect_all_displays(&display_open_errors);
-      if (publish_all_display_refs) {
-         for (int ndx = 0; ndx < all_display_refs->len; ndx++)
-            add_published_dref_id_by_dref(g_ptr_array_index(all_display_refs, ndx));
+   }
+
+   if (all_display_refs && publish_all_display_refs) {
+      for (int ndx = 0; ndx < all_display_refs->len; ndx++) {
+         Display_Ref * dref = g_ptr_array_index(all_display_refs, ndx);
+         // add_published_dref_id_by_dref is idempotent
+         add_published_dref_id_by_dref(dref);
       }
    }
    g_mutex_unlock(&all_display_refs_mutex);

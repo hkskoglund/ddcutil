@@ -527,6 +527,11 @@ i2c_close_bus_basic(int busno, int fd, Call_Options callopts) {
    Status_Errno result = 0;
    RECORD_IO_EVENT(fd, IE_CLOSE, ( rc = close(fd) ) );
    assert( rc == 0 || rc == -1);   // per documentation
+
+   // Invalidate the low-level slave address cache to ensure subsequent opens 
+   // of the same FD number (reused by kernel) perform a fresh address set.
+   i2c_invalidate_addr_cache_by_fd(fd);
+
    int errsv = errno;
    if (rc < 0) {
       // EBADF (9)  fd isn't a valid open file descriptor
@@ -1129,12 +1134,12 @@ Found_Sys_Drm_Connector find_sys_drm_connector_by_busno_or_edid(
             target[len] = '\0';
 
             // Soft check: Target of /sys/class/i2c-dev/i2c-N/device must contain "drm"
-            // to be a monitor-bearing bus. This avoids component resolution readlink 
-            // errors from realpath() on the 10+ non-DRM buses during every scan.
-            if (strstr(target, "drm")) {
+         // to be a monitor-bearing bus. On some systems (AMD Cezanne), the DRM driver
+         // uses the PCI device path directly.
+         if (strstr(target, "drm") || strstr(target, "pci")) {
                char *real_path = realpath(i2c_path, NULL); 
                if (real_path) {
-                  char *last = strrchr(real_path, '/');
+               char *last = strstr(real_path, "/i2c-");
                   if (last && strncmp(last + 1, "i2c-", 4) == 0) {
                      // If the path ends in the i2c node, the connector is the parent directory
                      *last = '\0';
@@ -1162,13 +1167,8 @@ Found_Sys_Drm_Connector find_sys_drm_connector_by_busno_or_edid(
          }
       }
 
-      // Optimization: If we are searching for a monitor mapping by bus number and the 
-      // direct lookup via sysfs links failed, we can conclude this is not a 
-      // monitor-bearing graphics bus. Skip the expensive crawl of all DRM connectors.
-      if (!found) {
-          DBGTRC_DONE(debug, DDCA_TRC_NONE, "No DRM mapping for bus (early exit)");
-          return result;
-      }
+      // Fast-path lookup complete. If not found via direct symlinks, we fall through 
+      // to the slower but more robust crawler to ensure no displays are missed.
    }
 
    if (!found) {
@@ -1323,10 +1323,6 @@ Byte * get_connector_edid(const char * connector_name) {
             res.connector_name = NULL; 
         }
         free_found_sys_drm_connector_result_contents(res);
-
-        // Optimization: If we already determined this is not a monitor-bearing 
-        // graphics bus via the optimized DRM path, skip the noisy legacy probes.
-        if (!drm_connector_name) goto bye;
         
         if (sysfs_is_ignorable_i2c_device(busno)) goto bye;
         is_displaylink = is_displaylink_device(busno);
@@ -1335,7 +1331,7 @@ Byte * get_connector_edid(const char * connector_name) {
     // Optimization: Skip physical probe and sysfs EDID check during 
     // background scans for buses with no monitor mapping.
     if (execution_mode == MODE_LIBDDCUTIL && !drm_connector_name && !is_displaylink) {
-        goto bye;
+        // Continue to physical probe to handle failed DRM mappings
     }
 
     // *** Possibly try to get the EDID from sysfs
@@ -1441,7 +1437,10 @@ Byte * get_connector_edid(const char * connector_name) {
     uint32_t cl2 = 0;
     uint32_t i_class = 0;
     /* bool ok =*/  str_to_int(adapter_class, (int*) &i_class, 16);  // if fails, &result unchanged
-    cl2 = i_class & 0xffff0000;
+
+    // Correctly mask the top byte of the 24-bit PCI class code (6 hex digits).
+    // Class 0x03 corresponds to Display Controllers; 0x0a to Docking Stations.
+    cl2 = i_class & 0xff0000;
     DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "cl2 = 0x%08x", cl2);
     if (cl2 != 0x030000 && cl2 != 0x0a0000 /* docking station*/ ) {
         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Device class not a display driver: 0x%08x", cl2);
@@ -1559,11 +1558,14 @@ void set_connector_for_businfo_using_edid(I2C_Bus_Info * businfo) {
             "Failed to find connector name for /dev/i2c-%d, %s at line %d in file %s. ",
             businfo->busno,  __func__, __LINE__, __FILE__);
       if (sysfs_connector_directories_exist()) {
-         if (is_laptop_parsed_edid(businfo->edid)) {
+         if ((businfo->flags & I2C_BUS_LAPTOP) || is_laptop_parsed_edid(businfo->edid)) {
             SYSLOG2(DDCA_SYSLOG_INFO, "%s /dev/i2c-%d is a laptop display", msg, businfo->busno);
             DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "%s /dev/i2c-%d is a laptop display", msg, businfo->busno);
-         } else {
-            LOGABLE_MSG(DDCA_SYSLOG_ERROR,"%s", msg);
+         } 
+         else {
+            // Metadata missing for an external monitor. Log to syslog/trace but avoid console noise.
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "%s", msg);
+            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "%s", msg);
          }
       }
       else {
@@ -1865,6 +1867,11 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
       }
    }
 
+   // Re-check laptop status as soon as EDID is available (possibly read from I2C bus)
+   if (businfo->edid && !(businfo->flags & I2C_BUS_DISPLAYLINK)) {
+      is_laptop_for_businfo(businfo);
+   }
+
    // If there's an EDID on the bus and we don't yet have the connector name
    // based on a busno match, try EDID match
    if (!businfo->drm_connector_name && businfo->edid && drm_card_connector_directories_exist) {
@@ -1878,10 +1885,6 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
    if (businfo->drm_connector_found_by == DRM_CONNECTOR_NOT_CHECKED)
       businfo->drm_connector_found_by = DRM_CONNECTOR_NOT_FOUND;
 
-   // Re-check laptop status in case EDID was read from the I2C bus.
-   if (!(businfo->flags & I2C_BUS_DISPLAYLINK)) {
-      is_laptop_for_businfo(businfo);
-   }
    bool is_laptop = (businfo->flags & I2C_BUS_LAPTOP);
 
    // *** Check x37

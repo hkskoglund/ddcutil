@@ -57,10 +57,31 @@ static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_I2C;
  */
 bool i2c_forceable_slave_addr_flag = false;
 
+// Optimization: Cache the last set slave address per thread to avoid redundant 
+// ioctl(I2C_SLAVE) calls. DDC/CI involves frequent operations on the same address (0x37).
+typedef struct {
+    int fd;
+    int addr;
+    uint16_t op;
+} Slave_Addr_Cache;
+static GPrivate last_addr_cache_key = G_PRIVATE_INIT(g_free);
+
+void i2c_invalidate_addr_cache_by_fd(int fd) {
+   Slave_Addr_Cache *cache = g_private_get(&last_addr_cache_key);
+   if (cache && cache->fd == fd) {
+       cache->fd = -1;
+   }
+}
 
 Status_Errno
 i2c_set_addr0(int fd, uint16_t op, int addr) {
    bool debug = false;
+
+   Slave_Addr_Cache *cache = g_private_get(&last_addr_cache_key);
+   if (cache && cache->fd == fd && cache->addr == addr && cache->op == op) {
+       return 0; // Already set on this FD in this thread
+   }
+
    DBGTRC_STARTING(debug, TRACE_GROUP,
                  "fd=%d, addr=0x%02x, filename=%s, op=%s",
                  fd, addr,
@@ -93,6 +114,15 @@ i2c_set_addr0(int fd, uint16_t op, int addr) {
          REPORT_IOCTL_ERROR( (op == I2C_SLAVE) ? "I2C_SLAVE" : "I2C_SLAVE_FORCE", errsv);
       }
       result = -errsv;
+   }
+   else {
+       if (!cache) {
+           cache = g_malloc0(sizeof(Slave_Addr_Cache));
+           g_private_set(&last_addr_cache_key, cache);
+       }
+       cache->fd = fd;
+       cache->addr = addr;
+       cache->op = op;
    }
 
    assert(result <= 0);
@@ -530,10 +560,12 @@ i2c_ioctl_reader1(
    memset(readbuf, 0x00, bytect);
 
    int rc = 0;
-   // messages needs to be allocated, cannot be on stack:
-   struct i2c_msg * messages = calloc(1, sizeof(struct i2c_msg));
+   // Optimization: Use stack allocation instead of calloc() to reduce memory 
+   // management overhead during high-frequency DDC/CI communication.
+   struct i2c_msg messages[1];
    struct i2c_rdwr_ioctl_data  msgset;
-   memset(&msgset,0,sizeof(msgset));  // see comment in is2_ioctl_writer()
+   memset(messages, 0, sizeof(messages));
+   memset(&msgset, 0, sizeof(msgset));
 
    messages[0].addr  = slave_addr;
    messages[0].flags = I2C_M_RD;
@@ -575,7 +607,6 @@ i2c_ioctl_reader1(
       }
       rc = 0;
    }
-   free(messages);
    
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "fh=%d, filename=%s, readbuf: %s",
          fd, filename_for_fd_t(fd), hexstring_t(readbuf, bytect));
