@@ -24,6 +24,8 @@ libdw_la_SOURCES += \
   dw_common.c \
   dw_main.c \
   dw_poll.c \
+  dw_watch_poll.c \
+  dw_watch_udev.c \
   dw_dref.c \
   dw_udev2.c \
   dw_worker.c \
@@ -33,7 +35,8 @@ endif
 if ENABLE_UDEV_COND
 if USE_X11_COND
 libdw_la_SOURCES += \
-  dw_xevent.c
+  dw_xevent.c \
+  dw_watch_x11.c
 endif
 endif
 

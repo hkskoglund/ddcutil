@@ -109,7 +109,7 @@ Bit_Set_256 dw_get_present_i2c_buses() {
  * @param force If true, bypass sysfs status optimizations.
  * @param watch_mode Current loop mode, needed for post-resume initialization.
  */
-static void queue_process_screen_change_event(int target_bus, bool force, DDC_Watch_Mode watch_mode) {
+void queue_process_screen_change_event(int target_bus, bool force, DDC_Watch_Mode watch_mode) {
    // Gateway 1: Reject all tasks while system is going to sleep.
    if (is_system_preparing_for_sleep) return;
 
@@ -145,7 +145,7 @@ static void queue_process_screen_change_event(int target_bus, bool force, DDC_Wa
 /** Queues background updates for any bus currently not in the EMPTY state. 
  *  This ensures state transitions for tracked displays are processed. 
  *  Also performs throttled background discovery for new monitors on existing nodes. */
-static void queue_tracked_buses(DDC_Watch_Mode watch_mode) {
+void queue_tracked_buses(DDC_Watch_Mode watch_mode) {
    static int discovery_throttle_counter = 0;
    // Background discovery on EMPTY nodes is expensive but necessary as a fallback 
    // for missed hotplug events or slow hardware initialization.
@@ -217,121 +217,13 @@ static void dw_prepare_for_sleep_callback(bool preparing) {
    SYSLOG2(DDCA_SYSLOG_NOTICE, "System is %s for sleep. is_system_preparing_for_sleep = %s",
            preparing ? "preparing" : "resuming", sbool(is_system_preparing_for_sleep));
 }
-static void watch_loop_poll(Watch_Displays_Data *wdd) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "Watch_Mode_Poll loop started");
-
-   while (!terminate_watch_thread) {
-      // Get current state of existing I2C devices
-      Bit_Set_256 current_existing_buses = dw_get_present_i2c_buses();
-
-      // Identify buses that have appeared or disappeared
-      Bit_Set_256 newly_appeared_buses = bs256_and_not(current_existing_buses, wdd->prev_existing_buses);
-      Bit_Set_256 newly_disappeared_buses = bs256_and_not(wdd->prev_existing_buses, current_existing_buses);
-
-      // Queue updates for changed buses
-      Bit_Set_256_Iterator appeared_iter = bs256_iter_new(newly_appeared_buses);
-      int busno;
-      while ((busno = bs256_iter_next(appeared_iter)) >= 0) {
-          DBGTRC(debug, TRACE_GROUP, "Bus %d newly appeared. Queuing update.", busno);
-          queue_process_screen_change_event(busno, true, wdd->watch_mode); 
-      }
-      bs256_iter_free(appeared_iter);
-
-      Bit_Set_256_Iterator disappeared_iter = bs256_iter_new(newly_disappeared_buses);
-      while ((busno = bs256_iter_next(disappeared_iter)) >= 0) {
-          DBGTRC(debug, TRACE_GROUP, "Bus %d newly disappeared. Queuing update.", busno);
-          queue_process_screen_change_event(busno, true, wdd->watch_mode);
-      }
-      bs256_iter_free(disappeared_iter);
-
-      // Also queue updates for any buses currently in a transitional or ready state
-      // to ensure their state machines are advanced.
-      queue_tracked_buses(wdd->watch_mode); 
-
-      wdd->prev_existing_buses = current_existing_buses;
-
-      dw_split_sleep(wdd->watch_loop_millisec);
-
-      if (terminate_watch_thread) continue;
-      
-   }
-   DBGTRC_DONE(debug, TRACE_GROUP, "Watch_Mode_Poll loop terminated");
-}
-
-/** Polling loop for Watch_Mode_Udev. */
-static void watch_loop_udev(Watch_Displays_Data *wdd) {
-   dw_udev_setup_monitor();
-   while (!terminate_watch_thread) {
-      GPtrArray *events = dw_udev_watch(wdd->watch_loop_millisec);
-      if (terminate_watch_thread) {
-         if (events) g_ptr_array_free(events, true);
-         continue;
-      }
-
-      if (events) {
-         bool full_scan_requested = false;
-         for (guint i = 0; i < events->len; i++) {
-            Udev_Event_Result *res = g_ptr_array_index(events, i);
-            if (res->busno == -1) full_scan_requested = true;
-            else queue_process_screen_change_event(res->busno, true, wdd->watch_mode); 
-         }
-
-         if (full_scan_requested) { 
-            queue_process_screen_change_event(-1, true, wdd->watch_mode);
-         }
-         g_ptr_array_free(events, true);
-       
-      } else {
-         queue_tracked_buses(wdd->watch_mode);
-      }
-   }
-   dw_udev_stop_monitor();
-}
-
-#ifdef USE_X11
-/** Polling loop for Watch_Mode_Xevent. */
-static void watch_loop_xevent(Watch_Displays_Data *wdd) {
-   bool debug = false;
-   while (!terminate_watch_thread) {
-      // Wait for X11 events or timeout using blocking poll.
-      // This eliminates idle wakeups and reduces syscall overhead.
-      bool has_events = dw_xevent_wait(wdd->evdata, wdd->watch_loop_millisec);
-
-      if (terminate_watch_thread) continue;
-
-      if (has_events) {
-         GArray * x11_buses = NULL;
-         if (!terminate_using_x11_event) {
-            x11_buses = dw_detect_xevent_screen_change(wdd->evdata);
-            if (x11_buses) {
-               DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Screen change event occurred");
-               if (x11_buses->len == 0) {
-                  queue_process_screen_change_event(-1, true, wdd->watch_mode);
-               } else {
-                  for (guint i = 0; i < x11_buses->len; i++) {
-                     int busno = g_array_index(x11_buses, int, i);
-                     queue_process_screen_change_event(busno, true, wdd->watch_mode);
-                  }
-               }
-               g_array_free(x11_buses, TRUE);
-            }
-         }
-      }
-
-      if (!has_events || dw_has_any_transitional_bus_machines()) {
-         queue_tracked_buses(wdd->watch_mode);
-      }
-   }
-}
-#endif
 
 static void dispatch_watch_loop(Watch_Displays_Data *wdd) {
    switch (wdd->watch_mode) {
-   case Watch_Mode_Poll:   watch_loop_poll(wdd);   break;
-   case Watch_Mode_Udev:   watch_loop_udev(wdd);   break;
+   case Watch_Mode_Poll:   dw_watch_loop_poll(wdd);   break;
+   case Watch_Mode_Udev:   dw_watch_loop_udev(wdd);   break;
 #ifdef USE_X11
-   case Watch_Mode_Xevent: watch_loop_xevent(wdd); break;
+   case Watch_Mode_Xevent: dw_watch_loop_xevent(wdd); break;
 #endif
    default: PROGRAM_LOGIC_ERROR("Unexpected watch_mode: %d", wdd->watch_mode); break;
    }
