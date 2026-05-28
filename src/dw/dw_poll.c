@@ -90,6 +90,26 @@ typedef struct {
    bool force;
 } DW_Update_Task;
 
+/** Helper function to scan /dev and return a bitset of existing I2C buses. */
+static Bit_Set_256 dw_get_present_i2c_buses() {
+   Bit_Set_256 existing = EMPTY_BIT_SET_256;
+   GDir *dir = g_dir_open("/dev", 0, NULL);
+   if (dir) {
+       const gchar *name;
+       while ((name = g_dir_read_name(dir)) != NULL) {
+           // Optimized check for "i2c-" prefix
+           if (name[0] == 'i' && name[1] == '2' && name[2] == 'c' && name[3] == '-') {
+               int busno = atoi(name + 4);
+               if (busno >= 0 && busno < I2C_BUS_MAX) {
+                  existing = bs256_insert(existing, busno);
+               }
+           }
+       }
+       g_dir_close(dir);
+   }
+   return existing;
+}
+
 /** Parallel worker that executes the state machine update for a single bus. */
 static void dw_prober_worker(gpointer data, gpointer user_data) {
     DW_Update_Task *task = (DW_Update_Task *)data;
@@ -113,6 +133,10 @@ static void init_dw_worker() {
     if (!dw_prober_pool) {
         GError *err = NULL;
         dw_prober_pool = g_thread_pool_new(dw_prober_worker, NULL, 4, FALSE, &err);
+        if (!dw_prober_pool) {
+            SYSLOG2(DDCA_SYSLOG_ERROR, "Failed to create display watch prober pool: %s", err->message);
+            g_error_free(err);
+        }
     }
     g_mutex_unlock(&prober_pool_mutex);
 }
@@ -146,18 +170,7 @@ static void queue_process_screen_change_event(int target_bus, bool force) {
    if (target_bus == -1) {
        // Explode full scan into individual parallel tasks, but prevent redundant queue pileups
        if (!atomic_exchange(&full_scan_is_queued, true)) {
-           Bit_Set_256 existing = EMPTY_BIT_SET_256;
-           GDir *dir = g_dir_open("/dev", 0, NULL);
-           if (dir) {
-               const gchar *name;
-               while ((name = g_dir_read_name(dir)) != NULL) {
-                   if (name[0] == 'i' && name[1] == '2' && name[2] == 'c' && name[3] == '-') {
-                       int busno = atoi(name + 4);
-                       if (busno >= 0 && busno < I2C_BUS_MAX) existing = bs256_insert(existing, busno);
-                   }
-               }
-               g_dir_close(dir);
-           }
+           Bit_Set_256 existing = dw_get_present_i2c_buses();
            for (int i = 0; i < I2C_BUS_MAX; i++) {
                if (bs256_contains(existing, i) || bus_status_machines[i].state != BUS_ST_EMPTY) {
                    push_bus_task(i, force);
@@ -185,17 +198,7 @@ static void queue_tracked_buses(DDC_Watch_Mode watch_mode) {
 
    Bit_Set_256 existing = EMPTY_BIT_SET_256;
    if (discovery_loop) {
-       GDir *dir = g_dir_open("/dev", 0, NULL);
-       if (dir) {
-           const gchar *name;
-           while ((name = g_dir_read_name(dir)) != NULL) {
-               if (name[0] == 'i' && name[1] == '2' && name[2] == 'c' && name[3] == '-') {
-                   int busno = atoi(name + 4);
-                   if (busno >= 0 && busno < I2C_BUS_MAX) existing = bs256_insert(existing, busno);
-               }
-           }
-           g_dir_close(dir);
-       }
+       existing = dw_get_present_i2c_buses();
    }
 
    for (int i = 0; i < I2C_BUS_MAX; i++) {
@@ -286,20 +289,7 @@ static void watch_loop_poll(Watch_Displays_Data *wdd) {
       if (check_resume_recovery(wdd)) continue;
 
       // Get current state of existing I2C devices
-      Bit_Set_256 current_existing_buses = EMPTY_BIT_SET_256;
-      GDir *dir = g_dir_open("/dev", 0, NULL);
-      if (dir) {
-          const gchar *name;
-          while ((name = g_dir_read_name(dir)) != NULL) {
-              if (name[0] == 'i' && name[1] == '2' && name[2] == 'c' && name[3] == '-') {
-                  int busno = atoi(name + 4);
-                  if (busno >= 0 && busno < I2C_BUS_MAX) {
-                      current_existing_buses = bs256_insert(current_existing_buses, busno);
-                  }
-              }
-          }
-          g_dir_close(dir);
-      }
+      Bit_Set_256 current_existing_buses = dw_get_present_i2c_buses();
 
       // Identify buses that have appeared or disappeared
       Bit_Set_256 newly_appeared_buses = bs256_and_not(current_existing_buses, wdd->prev_existing_buses);
@@ -349,7 +339,7 @@ static void watch_loop_udev(Watch_Displays_Data *wdd) {
 
       if (events) {
          bool full_scan_requested = false;
-         for (int i = 0; i < events->len; i++) {
+         for (guint i = 0; i < events->len; i++) {
             Udev_Event_Result *res = g_ptr_array_index(events, i);
             if (res->busno == -1) full_scan_requested = true; // Udev event indicates a change, so force=true
             else queue_process_screen_change_event(res->busno, true); // Udev event indicates a change, so force=true
