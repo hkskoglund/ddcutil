@@ -6,7 +6,8 @@
 #include "config.h"
 
 #include <assert.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
+#include <gio/gio.h>
 
 #include "public/ddcutil_types.h"
 #include "public/ddcutil_c_api.h"
@@ -103,7 +104,7 @@ gpointer dw_execute_callback_func(gpointer data) {
       assert(memcmp(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4) == 0);
 
       // Execute callback only if it exists (protects against pure cleanup entries)
-      if (cqe->func) {
+      if (cqe->func && !(dw_watch_cancellable && g_cancellable_is_cancelled(dw_watch_cancellable))) {
          GThread * self = g_thread_self();
 
          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Executing callback for event %s", display_status_event_repr_t(cqe->event));
@@ -124,6 +125,9 @@ gpointer dw_execute_callback_func(gpointer data) {
          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Event %s callback execution complete", display_status_event_repr_t(cqe->event));
 
          remove_active_callback_thread(self);
+      }
+      else if (cqe->func) {
+         DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Skipping callback for event %s (Watch cancelled)", display_status_event_repr_t(cqe->event));
       }
 
       Display_Ref * dref_to_free = cqe->dref_to_free;
@@ -264,6 +268,14 @@ void dw_emit_display_status_record(
    }
    bool is_disconnect = (evt.event_type == DDCA_EVENT_DISPLAY_DISCONNECTED);
 
+   if (dw_watch_cancellable && g_cancellable_is_cancelled(dw_watch_cancellable)) {
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Watch cancelled. Dropping event: %s", display_status_event_repr_t(evt));
+      if (is_disconnect && dref) {
+         free_display_ref(dref);
+      }
+      return;
+   }
+
    g_mutex_lock(&display_detection_callbacks_mutex);
    guint callback_ct = display_detection_callbacks ? display_detection_callbacks->len : 0;
    
@@ -358,8 +370,6 @@ void init_dw_status_events() {
  *  and drains any remaining events from the queue.
  */
 void deinit_dw_status_events() {
-   terminate_watch_thread = true;
-   
    if (callback_queue) {
       g_async_queue_push(callback_queue, SENTINEL_TERMINATE);
    }

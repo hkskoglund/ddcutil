@@ -353,14 +353,20 @@ bool dw_xevent_wait(XEvent_Data * evdata, int timeout_ms) {
    if (XPending(evdata->dpy) > 0)
       return true;
 
-   struct pollfd pfd;
-   pfd.fd = ConnectionNumber(evdata->dpy);
-   pfd.events = POLLIN;
+   GPollFD fds[2] = {0};
+   int nfds = 0;
 
-   // Use poll() to wait for activity on the X connection socket.
-   // This is much more efficient than a tight polling loop.
-   int rc = poll(&pfd, 1, timeout_ms);
-   return (rc > 0);
+   fds[nfds].fd = ConnectionNumber(evdata->dpy);
+   fds[nfds].events = G_IO_IN;
+   nfds++;
+
+   if (dw_watch_cancellable && g_cancellable_make_pollfd(dw_watch_cancellable, &fds[nfds])) {
+      nfds++;
+   }
+
+   // Use g_poll() which is designed to work with GPollFD and GCancellable
+   int rc = g_poll(fds, nfds, timeout_ms);
+   return (rc > 0 && (fds[0].revents & G_IO_IN));
 }
 
 

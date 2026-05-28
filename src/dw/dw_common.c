@@ -11,7 +11,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
+#include <gio/gio.h>
 #include <libudev.h>
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -91,13 +92,10 @@ uint16_t xevent_watch_loop_millisec = DEFAULT_XEVENT_WATCH_LOOP_MILLISEC;
 _Atomic bool is_system_preparing_for_sleep = false;
 _Atomic bool dw_resume_scan_needed = false;
 
-_Atomic bool terminate_watch_thread = false;
-_Atomic bool terminate_using_x11_event = false;
+GCancellable * dw_watch_cancellable = NULL;
 _Atomic uint64_t last_bus_scan_nanos = 0;
 GMutex master_dw_mutex;
 bool watch_laptops = false;
-GCond  watch_thread_cond;
-GMutex watch_thread_mutex;
 
 #define STABILIZATION_MS 3000       // for unstable/slow buses
 #define STABILIZATION_MS_FAST 1500  // for typical buses
@@ -143,13 +141,15 @@ uint32_t dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode) {
  */
 uint32_t dw_split_sleep(int watch_loop_millisec) {
    assert(watch_loop_millisec > 0);
-   uint64_t max_sleep_microsec = watch_loop_millisec * (uint64_t)1000;
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "watch_loop_millisec=%d", watch_loop_millisec);
-
-   g_mutex_lock(&watch_thread_mutex);
-   g_cond_wait_until(&watch_thread_cond, &watch_thread_mutex, g_get_monotonic_time() + max_sleep_microsec);
-   g_mutex_unlock(&watch_thread_mutex);
+   
+   if (dw_watch_cancellable) {
+       GPollFD poll_fd;
+       if (g_cancellable_make_pollfd(dw_watch_cancellable, &poll_fd)) {
+           g_poll(&poll_fd, 1, watch_loop_millisec);
+       } else {
+           g_usleep(watch_loop_millisec * 1000);
+       }
+   }
 
    return watch_loop_millisec;
 }
@@ -485,7 +485,7 @@ void dw_update_bus_state_machine(int target_bus, bool force)
    int end   = (target_bus >= 0) ? target_bus + 1 : I2C_BUS_MAX;
 
    for (int i = start; i < end; i++) {
-      if (terminate_watch_thread)
+      if (g_cancellable_is_cancelled(dw_watch_cancellable))
          break;
 
       // Skip buses explicitly excluded by the user via --ignore-bus
@@ -527,6 +527,12 @@ void dw_update_bus_state_machine(int target_bus, bool force)
       // Layer 1: Perform hardware queries (Slow I/O happens safely outside global lock)
       Bus_Snapshot snapshot;
       snapshot_hardware(i, &snapshot, current_state, force);
+
+      if (g_cancellable_is_cancelled(dw_watch_cancellable)) {
+         g_free(snapshot.drm_status);
+         g_free(snapshot.drm_dpms);
+         break;
+      }
 
       g_mutex_lock(&master_dw_mutex);
       
@@ -656,8 +662,6 @@ void init_dw_common() {
 
    g_mutex_init(&master_dw_mutex);
    g_mutex_init(&active_callback_threads_mutex);
-   g_mutex_init(&watch_thread_mutex);
-   g_cond_init(&watch_thread_cond);
 
    dw_clear_bus_state_machine();
 

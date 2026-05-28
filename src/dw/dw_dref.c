@@ -10,7 +10,8 @@
 
 /** \cond */
 #include <assert.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
+#include <gio/gio.h>
 #include <stdbool.h>
 #include <string.h>
 

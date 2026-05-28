@@ -8,7 +8,8 @@
 
 #include "dw_common.h"
 #include "util/data_structures.h"
-#include <glib-2.0/glib.h>
+#include <glib.h>
+#include <gio/gio.h>
 #include <stdbool.h>
 
 extern int  nonudev_poll_loop_millisec;

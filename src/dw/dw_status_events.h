@@ -6,7 +6,8 @@
 #ifndef DW_STATUS_EVENTS_H_
 #define DW_STATUS_EVENTS_H_
 
-#include "glib-2.0/glib.h"
+#include <glib.h>
+#include <gio/gio.h>
 
 #include "public/ddcutil_types.h"
 

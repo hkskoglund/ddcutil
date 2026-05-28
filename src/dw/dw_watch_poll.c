@@ -15,7 +15,7 @@ void dw_watch_loop_poll(Watch_Displays_Data *wdd) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "Watch_Mode_Poll loop started");
 
-   while (!terminate_watch_thread) {
+   while (!g_cancellable_is_cancelled(dw_watch_cancellable)) {
       // Get current state of existing I2C devices
       Bit_Set_256 current_existing_buses = dw_get_present_i2c_buses();
 

@@ -7,7 +7,8 @@
 
 /** \cond */
 #include <assert.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
+#include <gio/gio.h>
 #include <errno.h>
 #include <syslog.h>
 #include <libudev.h>
@@ -67,6 +68,7 @@ bool            enable_dw_start_check_dev_i2c_devices_rw = true;
 int             dw_start_watch_delay_ms = 0;
 
 static GThread * watch_thread = NULL;
+static GMutex    watch_thread_mutex;
 static DDCA_Display_Event_Class active_watch_displays_classes = DDCA_EVENT_CLASS_NONE;
 static bool is_running_under_powerdevil = false;
 static Watch_Displays_Data * global_wdd;     // needed to pass to dw_stop_watch_displays()
@@ -284,7 +286,7 @@ dw_start_watch_displays(DDCA_Display_Event_Class event_classes) {
       err = ERRINFO_NEW(DDCRC_INVALID_OPERATION, "Watch thread already running");
    }
    else {
-      terminate_watch_thread = false;
+      dw_watch_cancellable = g_cancellable_new();
 
       // Start watch thread
       Watch_Displays_Data * wdd = calloc(1, sizeof(Watch_Displays_Data));
@@ -350,28 +352,7 @@ dw_stop_watch_displays(bool wait, DDCA_Display_Event_Class* enabled_classes_loc)
    g_mutex_lock(&watch_thread_mutex);
 
    if (watch_thread) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "resolved_watch_mode = %s",
-                                            watch_mode_name(global_wdd->watch_mode));
-#ifdef USE_X11
-      if (global_wdd->watch_mode == Watch_Mode_Xevent) {
-         if (terminate_using_x11_event) {   // for testing, does not currently work
-            dw_send_x11_termination_message(global_wdd->evdata);
-            SLEEP_MILLIS_WITH_SYSLOG(2*1000, "After ddc_send_x11_termination_message()");
-         }
-         else {
-            terminate_watch_thread = true;
-         }
-      }
-      else {
-         terminate_watch_thread = true;  // signal watch thread to terminate
-      }
-#else
-      terminate_watch_thread = true;
-#endif
-
-      g_mutex_lock(&watch_thread_mutex);
-      g_cond_broadcast(&watch_thread_cond);
-      g_mutex_unlock(&watch_thread_mutex);
+      g_cancellable_cancel(dw_watch_cancellable);
 
       // Reset the state machine to EMPTY. When the watch restarts (e.g. after resume), 
       // it should start from a clean slate to avoid ghost disconnect events 
@@ -386,6 +367,8 @@ dw_stop_watch_displays(bool wait, DDCA_Display_Event_Class* enabled_classes_loc)
       else {
          g_thread_unref(watch_thread);
       }
+      g_object_unref(dw_watch_cancellable);
+      dw_watch_cancellable = NULL;
       watch_thread = NULL;
       global_wdd = NULL;
       if (enabled_classes_loc)
@@ -557,6 +540,7 @@ DDCA_Status dw_set_display_watch_settings(DDCA_DW_Settings * settings) {
 
 
 void init_dw_main() {
+   g_mutex_init(&watch_thread_mutex);
 #ifdef __linux__
    if (program_invocation_short_name &&
        (strcmp(program_invocation_short_name, "powerdevil") == 0 ||

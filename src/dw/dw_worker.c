@@ -4,7 +4,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "config.h"
-#include <glib-2.0/glib.h>
+#include <glib.h>
+#include <gio/gio.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include "util/data_structures.h"
@@ -32,7 +33,7 @@ static void dw_prober_worker(gpointer data, gpointer user_data) {
     int bus = task->target_bus;
     bool force = task->force;
     
-    if (!terminate_watch_thread) {
+    if (!g_cancellable_is_cancelled(dw_watch_cancellable)) {
         invoke_process_screen_change_event(bus, force);
     }
 
@@ -68,6 +69,9 @@ void dw_worker_deinit() {
 
 /** Internal helper to allocate and push a task. */
 static void push_bus_task_internal(int busno, bool force) {
+    if (g_cancellable_is_cancelled(dw_watch_cancellable)) 
+        return;
+
     if (!atomic_exchange(&bus_probes_pending[busno], true)) {
         DW_Update_Task *task = malloc(sizeof(DW_Update_Task));
         if (task) {
@@ -102,6 +106,9 @@ void dw_worker_queue_full_scan(bool force) {
         invoke_process_screen_change_event(-1, force);
         return;
     }
+
+    if (g_cancellable_is_cancelled(dw_watch_cancellable))
+        return;
 
     if (!atomic_exchange(&full_scan_is_queued, true)) {
         Bit_Set_256 existing = dw_get_present_i2c_buses();

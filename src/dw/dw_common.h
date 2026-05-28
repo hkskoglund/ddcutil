@@ -8,7 +8,8 @@
 
 #include <stdbool.h>
 #include <stdint.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
+#include <gio/gio.h>
 #include <stdatomic.h>
 #include <sys/types.h>
 
@@ -28,12 +29,9 @@ extern uint16_t   xevent_watch_loop_millisec;
 extern _Atomic bool is_system_preparing_for_sleep;
 extern _Atomic bool dw_resume_scan_needed;
 extern _Atomic uint64_t last_bus_scan_nanos;
-extern _Atomic bool     terminate_watch_thread;
-extern _Atomic bool     terminate_using_x11_event;
+extern GCancellable *   dw_watch_cancellable;
 extern GMutex     master_dw_mutex;
 extern bool       watch_laptops;
-extern GCond      watch_thread_cond;
-extern GMutex     watch_thread_mutex;
 
 uint32_t  dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode);
 uint32_t  dw_split_sleep(int watch_loop_millisec);

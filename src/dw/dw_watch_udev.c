@@ -4,7 +4,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "config.h"
-#include <glib-2.0/glib.h>
+#include <glib.h>
+#include <gio/gio.h>
 #include "dw_common.h"
 #include "dw_poll.h"
 #include "dw_udev2.h"
@@ -12,9 +13,9 @@
 /** Polling loop for Watch_Mode_Udev. */
 void dw_watch_loop_udev(Watch_Displays_Data *wdd) {
    dw_udev_setup_monitor();
-   while (!terminate_watch_thread) {
+   while (!g_cancellable_is_cancelled(dw_watch_cancellable)) {
       GPtrArray *events = dw_udev_watch(wdd->watch_loop_millisec);
-      if (terminate_watch_thread) {
+      if (g_cancellable_is_cancelled(dw_watch_cancellable)) {
          if (events) g_ptr_array_free(events, true);
          continue;
       }

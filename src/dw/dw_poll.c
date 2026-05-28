@@ -13,7 +13,8 @@
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
+#include <gio/gio.h>
 #include <libudev.h>
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -111,7 +112,7 @@ Bit_Set_256 dw_get_present_i2c_buses() {
  */
 void queue_process_screen_change_event(int target_bus, bool force, DDC_Watch_Mode watch_mode) {
    // Gateway 1: Reject all tasks while system is going to sleep.
-   if (is_system_preparing_for_sleep) return;
+   if (is_system_preparing_for_sleep || g_cancellable_is_cancelled(dw_watch_cancellable)) return;
 
    // Gateway 2: Manage resume stabilization.
    if (dw_resume_scan_needed) {
@@ -241,8 +242,8 @@ gpointer dw_watch_display_connections(gpointer data) {
 #endif
 
    DBGTRC_STARTING(debug, TRACE_GROUP,
-         "Caller process id: %d, caller thread id: %d, our thread id: %d, event_classes=0x%02x, terminate_using_x11_event=%s",
-         wdd->main_process_id, wdd->main_thread_id, tid(), wdd->event_classes, sbool(terminate_using_x11_event));
+         "Caller process id: %d, caller thread id: %d, our thread id: %d, event_classes=0x%02x",
+         wdd->main_process_id, wdd->main_thread_id, tid(), wdd->event_classes);
    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Watching for display connection events: %s",
          sbool(wdd->event_classes & DDCA_EVENT_CLASS_DISPLAY_CONNECTION));
    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "watch_mode = %s, watch_loop_millisec=%d", watch_mode_name(wdd->watch_mode), wdd->watch_loop_millisec);
