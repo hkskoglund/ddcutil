@@ -159,7 +159,40 @@ static void push_bus_task(int bus, bool force) {
     }
 }
 
-static void queue_process_screen_change_event(int target_bus, bool force) {
+/**
+ * Centralized gateway for queuing state machine updates.
+ * Handles system power state (sleep/resume) transitions.
+ *
+ * @param target_bus Bus number to probe. -1 for full scan. -2 for heartbeat/maintenance.
+ * @param force If true, bypass sysfs status optimizations.
+ * @param watch_mode Current loop mode, needed for post-resume initialization.
+ */
+static void queue_process_screen_change_event(int target_bus, bool force, DDC_Watch_Mode watch_mode) {
+   // Gateway 1: Reject all tasks while system is going to sleep.
+   if (is_system_preparing_for_sleep) return;
+
+   // Gateway 2: Manage resume stabilization.
+   if (dw_resume_scan_needed) {
+      uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
+      if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
+         dw_resume_scan_needed = false;
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Resume stabilization period ended. Performing recovery scan.");
+         if (watch_mode == Watch_Mode_Udev) {
+            dw_udev_setup_monitor();
+         }
+         g_mutex_lock(&master_dw_mutex);
+         dw_sync_bus_state_machine_with_current_displays();
+         g_mutex_unlock(&master_dw_mutex);
+         // Upgrade this request to a full scan to ensure everything is caught up.
+         target_bus = -1;
+         force = true;
+      } else {
+         return; // Still in stabilization window, ignore probing requests.
+      }
+   }
+
+   if (target_bus == -2) return; // Maintenance call handled.
+
    g_mutex_lock(&prober_pool_mutex);
    if (!dw_prober_pool) {
         g_mutex_unlock(&prober_pool_mutex);
@@ -201,13 +234,20 @@ static void queue_tracked_buses(DDC_Watch_Mode watch_mode) {
        existing = dw_get_present_i2c_buses();
    }
 
+   bool any_bus_queued = false;
    for (int i = 0; i < I2C_BUS_MAX; i++) {
       bool is_tracked = (bus_status_machines[i].state != BUS_ST_EMPTY);
       bool discovery_hit = (discovery_loop && bs256_contains(existing, i));
 
       if (is_tracked || discovery_hit) {
-         queue_process_screen_change_event(i, false);
+         queue_process_screen_change_event(i, false, watch_mode);
+         any_bus_queued = true;
       }
+   }
+
+   if (!any_bus_queued) {
+      // Maintenance call to ensure resume logic is evaluated even when no buses are active.
+      queue_process_screen_change_event(-2, false, watch_mode);
    }
 }
 
@@ -252,42 +292,11 @@ static void dw_prepare_for_sleep_callback(bool preparing) {
    SYSLOG2(DDCA_SYSLOG_NOTICE, "System is %s for sleep. is_system_preparing_for_sleep = %s",
            preparing ? "preparing" : "resuming", sbool(is_system_preparing_for_sleep));
 }
-
-/** Checks if a recovery scan is needed after resume from sleep. */
-static bool check_resume_recovery(Watch_Displays_Data *wdd) {
-   if (dw_resume_scan_needed && !is_system_preparing_for_sleep) {
-      uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
-      if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
-         dw_resume_scan_needed = false;
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Resume stabilization period ended. Performing recovery scan.");
-         
-         if (wdd->watch_mode == Watch_Mode_Udev) {
-            dw_udev_setup_monitor();
-         }
-         g_mutex_lock(&master_dw_mutex);
-         dw_sync_bus_state_machine_with_current_displays();
-         g_mutex_unlock(&master_dw_mutex);
-
-         queue_process_screen_change_event(-1, true); // Force a full scan after resume
-         return true;
-      }
-   }
-   return false;
-}
-
-/* ============================================================
- * Watch Loops
- * ============================================================ */
-
-/** Polling loop for Watch_Mode_Poll. */
 static void watch_loop_poll(Watch_Displays_Data *wdd) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "Watch_Mode_Poll loop started");
 
    while (!terminate_watch_thread) {
-      
-      if (check_resume_recovery(wdd)) continue;
-
       // Get current state of existing I2C devices
       Bit_Set_256 current_existing_buses = dw_get_present_i2c_buses();
 
@@ -300,14 +309,14 @@ static void watch_loop_poll(Watch_Displays_Data *wdd) {
       int busno;
       while ((busno = bs256_iter_next(appeared_iter)) >= 0) {
           DBGTRC(debug, TRACE_GROUP, "Bus %d newly appeared. Queuing update.", busno);
-          queue_process_screen_change_event(busno, true); // Force update for newly appeared
+          queue_process_screen_change_event(busno, true, wdd->watch_mode); 
       }
       bs256_iter_free(appeared_iter);
 
       Bit_Set_256_Iterator disappeared_iter = bs256_iter_new(newly_disappeared_buses);
       while ((busno = bs256_iter_next(disappeared_iter)) >= 0) {
           DBGTRC(debug, TRACE_GROUP, "Bus %d newly disappeared. Queuing update.", busno);
-          queue_process_screen_change_event(busno, true); // Force update for newly disappeared
+          queue_process_screen_change_event(busno, true, wdd->watch_mode);
       }
       bs256_iter_free(disappeared_iter);
 
@@ -329,8 +338,6 @@ static void watch_loop_poll(Watch_Displays_Data *wdd) {
 static void watch_loop_udev(Watch_Displays_Data *wdd) {
    dw_udev_setup_monitor();
    while (!terminate_watch_thread) {
-      if (check_resume_recovery(wdd)) continue;
-
       GPtrArray *events = dw_udev_watch(wdd->watch_loop_millisec);
       if (terminate_watch_thread) {
          if (events) g_ptr_array_free(events, true);
@@ -341,12 +348,12 @@ static void watch_loop_udev(Watch_Displays_Data *wdd) {
          bool full_scan_requested = false;
          for (guint i = 0; i < events->len; i++) {
             Udev_Event_Result *res = g_ptr_array_index(events, i);
-            if (res->busno == -1) full_scan_requested = true; // Udev event indicates a change, so force=true
-            else queue_process_screen_change_event(res->busno, true); // Udev event indicates a change, so force=true
+            if (res->busno == -1) full_scan_requested = true;
+            else queue_process_screen_change_event(res->busno, true, wdd->watch_mode); 
          }
 
-         if (full_scan_requested) { // Udev event indicates a change, so force=true
-            queue_process_screen_change_event(-1, true);
+         if (full_scan_requested) { 
+            queue_process_screen_change_event(-1, true, wdd->watch_mode);
          }
          g_ptr_array_free(events, true);
        
@@ -362,8 +369,6 @@ static void watch_loop_udev(Watch_Displays_Data *wdd) {
 static void watch_loop_xevent(Watch_Displays_Data *wdd) {
    bool debug = false;
    while (!terminate_watch_thread) {
-      if (check_resume_recovery(wdd)) continue;
-
       // Wait for X11 events or timeout using blocking poll.
       // This eliminates idle wakeups and reduces syscall overhead.
       bool has_events = dw_xevent_wait(wdd->evdata, wdd->watch_loop_millisec);
@@ -377,11 +382,11 @@ static void watch_loop_xevent(Watch_Displays_Data *wdd) {
             if (x11_buses) {
                DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Screen change event occurred");
                if (x11_buses->len == 0) {
-                  queue_process_screen_change_event(-1, true); // X11 event indicates a change, so force=true
+                  queue_process_screen_change_event(-1, true, wdd->watch_mode);
                } else {
                   for (guint i = 0; i < x11_buses->len; i++) {
                      int busno = g_array_index(x11_buses, int, i);
-                     queue_process_screen_change_event(busno, true); // X11 event indicates a change, so force=true
+                     queue_process_screen_change_event(busno, true, wdd->watch_mode);
                   }
                }
                g_array_free(x11_buses, TRUE);
