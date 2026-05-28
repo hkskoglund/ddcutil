@@ -43,7 +43,7 @@ void dw_watch_loop_xevent(Watch_Displays_Data *wdd) {
       }
 
       if (!has_events || dw_has_any_transitional_bus_machines()) {
-         queue_tracked_buses(wdd->watch_mode);
+         queue_tracked_buses(wdd->watch_mode, NULL);
       }
    }
 }

@@ -481,6 +481,11 @@ void dw_update_bus_state_machine(int target_bus, bool force)
       last_bus_scan_nanos = cur_monotonic_nanosec();
    }
 
+   Bit_Set_256 existing_buses = EMPTY_BIT_SET_256;
+   if (target_bus == -1) {
+      existing_buses = dw_get_present_i2c_buses();
+   }
+
    int start = (target_bus >= 0) ? target_bus : 0;
    int end   = (target_bus >= 0) ? target_bus + 1 : I2C_BUS_MAX;
 
@@ -488,31 +493,24 @@ void dw_update_bus_state_machine(int target_bus, bool force)
       if (g_cancellable_is_cancelled(dw_watch_cancellable))
          break;
 
+      // If performing a full scan, skip buses that don't exist and aren't being tracked.
+      if (target_bus == -1 && !bs256_contains(existing_buses, i) && 
+          bus_status_machines[i].state == BUS_ST_EMPTY) {
+          continue;
+      }
+
       // Skip buses explicitly excluded by the user via --ignore-bus
       if (i2c_bus_is_excluded(i))
          continue;
 
       Bus_Machine_Context *ctx = &bus_status_machines[i];
 
-      // Optimization: Cache results of ignorable device checks (e.g. system-internal AMD SMU)
-      if (!ctx->checked_ignorable) {
-         ctx->is_ignorable = sysfs_is_ignorable_i2c_device(i);
-         ctx->checked_ignorable = true;
-      }
-      if (!ctx->checked_displaylink) {
-         ctx->is_displaylink = is_displaylink_device(i);
-         ctx->checked_displaylink = true;
-      }
-
-      if (ctx->is_ignorable)
+      // Ensure laptop displays are skipped before snapshotting to save syscalls
+      I2C_Bus_Info * cached_businfo = i2c_find_bus_info_by_busno(i);
+      if (!watch_laptops && cached_businfo && (cached_businfo->flags & I2C_BUS_LAPTOP)) {
          continue;
-
-      // Fast early-exit to avoid checking known internal laptop screens
-      if (!watch_laptops) {
-         I2C_Bus_Info *cached_businfo = i2c_find_bus_info_by_busno(i);
-         if (cached_businfo && (cached_businfo->flags & I2C_BUS_LAPTOP))
-            continue;
       }
+
 
       Bus_Status_State current_state;
 
@@ -689,9 +687,5 @@ void dw_clear_bus_state_machine()
       bus_status_machines[i].state = BUS_ST_EMPTY;
       bus_status_machines[i].state_start_nanos = 0;
       bus_status_machines[i].last_recheck_nanos = 0;
-      bus_status_machines[i].checked_ignorable = false;
-      bus_status_machines[i].is_ignorable = false;
-      bus_status_machines[i].checked_displaylink = false;
-      bus_status_machines[i].is_displaylink = false;
    }
 }

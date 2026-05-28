@@ -41,7 +41,7 @@ void dw_watch_loop_poll(Watch_Displays_Data *wdd) {
 
       // Also queue updates for any buses currently in a transitional or ready state
       // to ensure their state machines are advanced.
-      queue_tracked_buses(wdd->watch_mode); 
+      queue_tracked_buses(wdd->watch_mode, &current_existing_buses); 
 
       wdd->prev_existing_buses = current_existing_buses;
 

@@ -83,10 +83,6 @@ typedef struct {
    uint64_t         state_start_nanos;
    uint64_t         last_recheck_nanos;
    bool             unstable_bus;
-   bool             checked_ignorable;
-   bool             is_ignorable;
-   bool             checked_displaylink;
-   bool             is_displaylink;
    char *           sysfs_status;
    char *           sysfs_dpms;
 } Bus_Machine_Context;

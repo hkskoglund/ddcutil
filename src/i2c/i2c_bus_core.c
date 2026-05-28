@@ -126,13 +126,18 @@ edid_summary_from_bytes(Byte * edidbytes) {
 Byte_Value_Array
 i2c_get_devices_by_existence_test(bool include_ignorable_devices) {
    Byte_Value_Array bva = bva_create();
-   for (int busno=0; busno < I2C_BUS_MAX; busno++) {
-      // if (!i2c_bus_is_ignored(busno)) { // done in i2c_device_exists()
-         if (i2c_device_exists(busno)) {
-            if (include_ignorable_devices || !sysfs_is_ignorable_i2c_device(busno))
-               bva_append(bva, busno);
-         }
-      // }
+   // Use sysfs for efficient discovery instead of probing /dev nodes
+   GDir *dir = g_dir_open("/sys/class/i2c-dev", 0, NULL);
+   if (dir) {
+       const gchar *name;
+       while ((name = g_dir_read_name(dir)) != NULL) {
+           int busno = atoi(name + 4);
+           if (busno >= 0 && busno < I2C_BUS_MAX) {
+              if (include_ignorable_devices || !sysfs_is_ignorable_i2c_device(busno))
+                 bva_append(bva, busno);
+           }
+       }
+       g_dir_close(dir);
    }
    return bva;
 }
@@ -1035,12 +1040,15 @@ void compare_edid_read_methods(int fd, I2C_Bus_Info * businfo) {
 
 
 bool is_displaylink_device(int busno) {
-   bool debug = false;
    bool result = false;
-   char bus_path[40];
-   g_snprintf(bus_path, 40, "/sys/bus/i2c/devices/i2c-%d", busno);
-   char * name;
-   RPT_ATTR_TEXT((debug)? 1 : -1, &name, bus_path, "name");
+   char bus_path[64];
+   g_snprintf(bus_path, sizeof(bus_path), "/sys/bus/i2c/devices/i2c-%d/name", busno);
+   
+   // Optimization: Use a low-overhead check to avoid noise from access/open errors 
+   // on attributes of software/virtual i2c buses during background scans.
+   if (!any_file_exists(bus_path)) return false;
+   
+   char * name = file_get_first_line(bus_path, false);
    if (name) {
       result =  streq(name, "DisplayLink I2C Adapter");
       free(name);
@@ -1103,9 +1111,69 @@ Found_Sys_Drm_Connector find_sys_drm_connector_by_busno_or_edid(
    result.found_by = DRM_CONNECTOR_NOT_FOUND;
    result.connector_id = 0;
 
+   bool found = false;
+
+   // Optimization: Reverse lookup using /sys/class/i2c-dev symlink.
+   // This avoids scanning every DRM connector for every I2C bus.
+   if (check_busno && !check_edid) {
+      char i2c_path[64];
+      g_snprintf(i2c_path, sizeof(i2c_path), "/sys/class/i2c-dev/i2c-%d/device", busno);
+
+      // Optimization: Use readlink directly instead of realpath() to avoid noise from
+      // component-by-component symlink resolution errors on non-DRM/virtual I2C buses.
+      struct stat st;
+      if (lstat(i2c_path, &st) == 0 && S_ISLNK(st.st_mode)) {
+         char target[PATH_MAX];
+         ssize_t len = readlink(i2c_path, target, sizeof(target) - 1);
+         if (len != -1) {
+            target[len] = '\0';
+
+            // Soft check: Target of /sys/class/i2c-dev/i2c-N/device must contain "drm"
+            // to be a monitor-bearing bus. This avoids component resolution readlink 
+            // errors from realpath() on the 10+ non-DRM buses during every scan.
+            if (strstr(target, "drm")) {
+               char *real_path = realpath(i2c_path, NULL); 
+               if (real_path) {
+                  char *last = strrchr(real_path, '/');
+                  if (last && strncmp(last + 1, "i2c-", 4) == 0) {
+                     // If the path ends in the i2c node, the connector is the parent directory
+                     *last = '\0';
+                     last = strrchr(real_path, '/');
+                  }
+              
+                  // The remaining part after the last slash is the connector name.
+                  if (last && strlen(last + 1) > 0) {
+                     result.connector_name = strdup(last + 1);
+                     result.found_by = DRM_CONNECTOR_FOUND_BY_BUSNO;
+                     
+                     // Retrieve connector_id from sysfs to complete the record
+                     char *id_path = g_strdup_printf("/sys/class/drm/%s/connector_id", result.connector_name);
+                     char *id_str = file_get_first_line(id_path, false);
+                     if (id_str) {
+                        result.connector_id = atoi(id_str);
+                        free(id_str);
+                     }
+                     free(id_path);
+                     found = true;
+                  }
+                  free(real_path);
+               }
+            }
+         }
+      }
+
+      // Optimization: If we are searching for a monitor mapping by bus number and the 
+      // direct lookup via sysfs links failed, we can conclude this is not a 
+      // monitor-bearing graphics bus. Skip the expensive crawl of all DRM connectors.
+      if (!found) {
+          DBGTRC_DONE(debug, DDCA_TRC_NONE, "No DRM mapping for bus (early exit)");
+          return result;
+      }
+   }
+
+   if (!found) {
    Sysfs_Connector_Names cnames = get_sysfs_drm_connector_names();
    GPtrArray * drm_connector_names = cnames.all_connectors;
-   bool found = false;
    for (int ndx = 0; ndx < drm_connector_names->len && !found; ndx++) {
       char * cname = g_ptr_array_index(drm_connector_names, ndx);
       if (check_busno) {
@@ -1143,6 +1211,7 @@ Found_Sys_Drm_Connector find_sys_drm_connector_by_busno_or_edid(
       }
    }
    free_sysfs_connector_names_contents(cnames);
+   }
 
    if (IS_DBGTRC(debug, DDCA_TRC_NONE)) {
       dbgrpt_found_sys_drm_connector(result, 1);
@@ -1235,55 +1304,53 @@ Byte * get_connector_edid(const char * connector_name) {
     }
 #endif
 
-    if ( sysfs_is_ignorable_i2c_device(busno) ) {
-       goto bye;
-    }
-
-    bool is_displaylink = is_displaylink_device(busno);
-
-    bool drm_card_connector_directories_exist = directory_exists("/sys/class/drm");
-
-    // *** Try to find the drm connector by bus number
+    // Optimization: Reorder checks to use cached info and fast DRM mapping first.
+    // This prevents noisy sysfs probes on virtual/non-monitor buses during background scans.
     I2C_Bus_Info * cached_businfo = i2c_find_bus_info_by_busno(busno);
-    if (cached_businfo && cached_businfo->drm_connector_name) {
-        drm_connector_name = g_strdup(cached_businfo->drm_connector_name);
-    }
-    else if (drm_card_connector_directories_exist) {
-       // n. will fail for MST
-       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-             "Finding DRM connector name for bus %s using busno", dev_name);
-       Found_Sys_Drm_Connector res = find_sys_drm_connector_by_busno_or_edid(busno, NULL);
-       if (res.connector_name) {
-          drm_connector_name = strdup(res.connector_name);
-          free_found_sys_drm_connector_result_contents(res);
-       }
-       else {
-          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "DRM connector not found by busno %d", busno);
-       }
+    bool is_displaylink = false;
 
-       // *** Possibly try to get the EDID from sysfs
-       if (drm_connector_name)  {   // i.e. DRM_CONNECTOR_FOUND_BY_BUSNO
-          if ( (try_get_edid_from_sysfs_first &&
-                is_sysfs_reliable_for_busno(busno) &&
-                !primitive_sysfs
-               ) ||
-                is_displaylink)   // X50 can't be read for DisplayLink, must use sysfs
-          {
-             Byte * edidbytes = get_connector_edid(drm_connector_name);
-             if (edidbytes) {
+    if (cached_businfo) {
+        is_displaylink = (cached_businfo->flags & I2C_BUS_DISPLAYLINK);
+        if (cached_businfo->drm_connector_name) {
+            drm_connector_name = g_strdup(cached_businfo->drm_connector_name);
+        }
+    } else {
+        // If not in cache, check if it's even a graphics-related bus first.
+        // find_sys_drm_connector_by_busno_or_edid is now optimized to be fast.
+        Found_Sys_Drm_Connector res = find_sys_drm_connector_by_busno_or_edid(busno, NULL);
+        if (res.connector_name) {
+            drm_connector_name = res.connector_name;
+            res.connector_name = NULL; 
+        }
+        free_found_sys_drm_connector_result_contents(res);
+
+        // Optimization: If we already determined this is not a monitor-bearing 
+        // graphics bus via the optimized DRM path, skip the noisy legacy probes.
+        if (!drm_connector_name) goto bye;
+        
+        if (sysfs_is_ignorable_i2c_device(busno)) goto bye;
+        is_displaylink = is_displaylink_device(busno);
+    }
+
+    // Optimization: Skip physical probe and sysfs EDID check during 
+    // background scans for buses with no monitor mapping.
+    if (execution_mode == MODE_LIBDDCUTIL && !drm_connector_name && !is_displaylink) {
+        goto bye;
+    }
+
+    // *** Possibly try to get the EDID from sysfs
+    if (drm_connector_name) {
+        if ((try_get_edid_from_sysfs_first && is_sysfs_reliable_for_busno(busno) && !primitive_sysfs) || is_displaylink) {
+            Byte * edidbytes = get_connector_edid(drm_connector_name);
+            if (edidbytes) {
                 edid_exists = true;
                 free(edidbytes);
-                DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-                      "Retrieved edid using DRM connector %s", drm_connector_name);
-             }
-             else {
-                DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-                      "Failed to get edid using DRM connector %s", drm_connector_name);
-             }
-          }
-       }
-   if (edid_exists || (is_displaylink && drm_connector_name))
-          goto bye;
+            }
+        }
+    }
+
+    if (edid_exists) {
+        goto bye;
     }
 
     // *** Open bus

@@ -85,7 +85,7 @@ int  retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLIS
 /** Helper function to scan /dev and return a bitset of existing I2C buses. */
 Bit_Set_256 dw_get_present_i2c_buses() {
    Bit_Set_256 existing = EMPTY_BIT_SET_256;
-   GDir *dir = g_dir_open("/dev", 0, NULL);
+   GDir *dir = g_dir_open("/sys/class/i2c-dev", 0, NULL);
    if (dir) {
        const gchar *name;
        while ((name = g_dir_read_name(dir)) != NULL) {
@@ -145,8 +145,9 @@ void queue_process_screen_change_event(int target_bus, bool force, DDC_Watch_Mod
 
 /** Queues background updates for any bus currently not in the EMPTY state. 
  *  This ensures state transitions for tracked displays are processed. 
- *  Also performs throttled background discovery for new monitors on existing nodes. */
-void queue_tracked_buses(DDC_Watch_Mode watch_mode) {
+ *  Also performs throttled background discovery for new monitors on existing nodes.
+ *  @param existing_buses Optional bitset of already detected i2c nodes to avoid redundant dir scans. */
+void queue_tracked_buses(DDC_Watch_Mode watch_mode, const Bit_Set_256 *existing_buses) {
    static int discovery_throttle_counter = 0;
    // Background discovery on EMPTY nodes is expensive but necessary as a fallback 
    // for missed hotplug events or slow hardware initialization.
@@ -157,7 +158,10 @@ void queue_tracked_buses(DDC_Watch_Mode watch_mode) {
 
    Bit_Set_256 existing = EMPTY_BIT_SET_256;
    if (discovery_loop) {
-       existing = dw_get_present_i2c_buses();
+       if (existing_buses)
+           existing = *existing_buses;
+       else
+           existing = dw_get_present_i2c_buses();
    }
 
    bool any_bus_queued = false;
