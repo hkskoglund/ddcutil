@@ -62,6 +62,7 @@
 #include "dw_common.h"
 #include "dw_dref.h"
 #include "dw_status_events.h"
+#include "dw_worker.h"
 #include "dw_udev2.h"
 #ifdef USE_X11
 #include "dw_xevent.h"
@@ -77,21 +78,11 @@ int  nonudev_poll_loop_millisec = DEFAULT_POLL_WATCH_LOOP_MILLISEC;
 int  retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLISEC;
 
 /* ============================================================
- * Internal State Machine Worker (Asynchronous decoupled probing)
+ * Utilities
  * ============================================================ */
 
-static GThreadPool * dw_prober_pool = NULL;
-static _Atomic bool  full_scan_is_queued = false; 
-static _Atomic bool  bus_probes_pending[I2C_BUS_MAX];
-static GMutex        prober_pool_mutex;
-
-typedef struct {
-   int target_bus;
-   bool force;
-} DW_Update_Task;
-
 /** Helper function to scan /dev and return a bitset of existing I2C buses. */
-static Bit_Set_256 dw_get_present_i2c_buses() {
+Bit_Set_256 dw_get_present_i2c_buses() {
    Bit_Set_256 existing = EMPTY_BIT_SET_256;
    GDir *dir = g_dir_open("/dev", 0, NULL);
    if (dir) {
@@ -108,55 +99,6 @@ static Bit_Set_256 dw_get_present_i2c_buses() {
        g_dir_close(dir);
    }
    return existing;
-}
-
-/** Parallel worker that executes the state machine update for a single bus. */
-static void dw_prober_worker(gpointer data, gpointer user_data) {
-    DW_Update_Task *task = (DW_Update_Task *)data;
-    if (!task) return;
-    int bus = task->target_bus;
-    bool force = task->force;
-    
-    if (!terminate_watch_thread) {
-        // invoke_process_screen_change_event handles master_dw_mutex synchronization
-        invoke_process_screen_change_event(bus, force);
-    }
-
-    if (bus >= 0 && bus < I2C_BUS_MAX) {
-        atomic_store(&bus_probes_pending[bus], false);
-    }
-    free(task);
-}
-
-static void init_dw_worker() {
-    g_mutex_lock(&prober_pool_mutex);
-    if (!dw_prober_pool) {
-        GError *err = NULL;
-        dw_prober_pool = g_thread_pool_new(dw_prober_worker, NULL, 4, FALSE, &err);
-        if (!dw_prober_pool) {
-            SYSLOG2(DDCA_SYSLOG_ERROR, "Failed to create display watch prober pool: %s", err->message);
-            g_error_free(err);
-        }
-    }
-    g_mutex_unlock(&prober_pool_mutex);
-}
-
-/** Helper to allocate and push a single task to the worker pool */
-static void push_bus_task(int bus, bool force) {
-    if (bus < 0 || bus >= I2C_BUS_MAX) return;
-
-    // Prevent redundant prober tasks for the same bus from piling up in the pool
-    if (!atomic_exchange(&bus_probes_pending[bus], true)) {
-        DW_Update_Task *task = malloc(sizeof(DW_Update_Task));
-        if (task) {
-            task->target_bus = bus;
-            task->force = force;
-            g_thread_pool_push(dw_prober_pool, task, NULL);
-        } else {
-            // Restore flag if allocation fails
-            atomic_store(&bus_probes_pending[bus], false);
-        }
-    }
 }
 
 /**
@@ -193,28 +135,11 @@ static void queue_process_screen_change_event(int target_bus, bool force, DDC_Wa
 
    if (target_bus == -2) return; // Maintenance call handled.
 
-   g_mutex_lock(&prober_pool_mutex);
-   if (!dw_prober_pool) {
-        g_mutex_unlock(&prober_pool_mutex);
-        invoke_process_screen_change_event(target_bus, force);
-        return;
-    }
-
    if (target_bus == -1) {
-       // Explode full scan into individual parallel tasks, but prevent redundant queue pileups
-       if (!atomic_exchange(&full_scan_is_queued, true)) {
-           Bit_Set_256 existing = dw_get_present_i2c_buses();
-           for (int i = 0; i < I2C_BUS_MAX; i++) {
-               if (bs256_contains(existing, i) || bus_status_machines[i].state != BUS_ST_EMPTY) {
-                   push_bus_task(i, force);
-               }
-           }
-           atomic_store(&full_scan_is_queued, false); // Safe to queue a new wave now
-       }
+       dw_worker_queue_full_scan(force);
    } else {
-       push_bus_task(target_bus, force);
+       dw_worker_queue_bus_scan(target_bus, force);
    }
-   g_mutex_unlock(&prober_pool_mutex);
 }
 
 /** Queues background updates for any bus currently not in the EMPTY state. 
@@ -438,7 +363,7 @@ gpointer dw_watch_display_connections(gpointer data) {
    dw_sync_bus_state_machine_with_current_displays();
    g_mutex_unlock(&master_dw_mutex);
 
-   init_dw_worker();
+   dw_worker_init();
 
    ldbus_register_prepare_for_sleep_callback(dw_prepare_for_sleep_callback);
 
@@ -446,12 +371,7 @@ gpointer dw_watch_display_connections(gpointer data) {
 
    ldbus_unregister_prepare_for_sleep_callback(dw_prepare_for_sleep_callback);
 
-   g_mutex_lock(&prober_pool_mutex);
-   if (dw_prober_pool) {
-       g_thread_pool_free(dw_prober_pool, TRUE, TRUE);
-       dw_prober_pool = NULL;
-   }
-   g_mutex_unlock(&prober_pool_mutex);
+   dw_worker_deinit();
 
    DBGTRC_DONE(debug, TRACE_GROUP, "Terminating thread.");
 
