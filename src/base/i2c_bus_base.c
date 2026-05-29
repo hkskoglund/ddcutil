@@ -77,8 +77,8 @@ Value_Name_Table i2c_bus_flags_table = {
 
 /** Creates a string interpretation of I2C_Bus_Info.flags.
  *
- *  @param  flags flags value
- *  @return string interpretation, caller must free
+ * @param  flags flags value
+ * @return string interpretation, caller must free
  */
 char * i2c_interpret_bus_flags(uint16_t flags) {
    return VN_INTERPRET_FLAGS(flags, i2c_bus_flags_table, " | ");
@@ -87,11 +87,11 @@ char * i2c_interpret_bus_flags(uint16_t flags) {
 
 /** Creates a string interpretation of I2C_Bus_Info.flags.
  *
- *  @param  flags flags value
- *  @return string interpretation
+ * @param  flags flags value
+ * @return string interpretation
  *
- *  The string returned is valid until the next call to this function in
- *  the current thread.  It must not be free'd by the caller.
+ * The string returned is valid until the next call to this function in
+ * the current thread.  It must not be free'd by the caller.
  */
 char * i2c_interpret_bus_flags_t(uint16_t flags) {
    return VN_INTERPRET_FLAGS_T(flags, i2c_bus_flags_table, " | ");
@@ -123,13 +123,13 @@ const char * drm_connector_found_by_public_name(Drm_Connector_Found_By found_by)
 
 
 /** Retrieves the value of a text attribute (e.g. enabled) in the SYSFS
- *  DRM connector directory for an I2C bus.
+ * DRM connector directory for an I2C bus.
  *
- *  @param businfo
- *  @param attribute  attribute name
- *  @return attribute value, or NULL if not a DRM display
+ * @param businfo
+ * @param attribute  attribute name
+ * @return attribute value, or NULL if not a DRM display
  *
- *  Caller is responsible for freeing the returned value
+ * Caller is responsible for freeing the returned value
  */
 char * i2c_get_drm_connector_attribute(const I2C_Bus_Info * businfo, const char * attribute) {
    assert(businfo);
@@ -216,13 +216,13 @@ char * i2c_get_drm_connector_name(I2C_Bus_Info * businfo) {
 
 /** Reports on a single I2C bus.
  *
- *  \param   businfo         pointer to Bus_Info structure describing bus
- *  \param   include_sysinfo report I2C_Sys_Info for bus
- *  \param   depth           logical indentation depth
+ * \param   businfo         pointer to Bus_Info structure describing bus
+ * \param   include_sysinfo report I2C_Sys_Info for bus
+ * \param   depth           logical indentation depth
  *
- *  \remark
- *  Although this is a debug type report, it is called (indirectly) by the
- *  ENVIRONMENT command.
+ * \remark
+ * Although this is a debug type report, it is called (indirectly) by the
+ * ENVIRONMENT command.
  */
 void i2c_dbgrpt_bus_info(I2C_Bus_Info * businfo, bool include_sysinfo, int depth) {
    bool debug = false;
@@ -330,7 +330,7 @@ void i2c_add_bus_info(I2C_Bus_Info * businfo) {
 
 
 I2C_Bus_Info * i2c_add_bus(int busno) {
-   I2C_Bus_Info *  businfo = i2c_new_bus_info(busno);
+   I2C_Bus_Info * businfo = i2c_new_bus_info(busno);
    businfo->flags = I2C_BUS_EXISTS;
    i2c_add_bus_info(businfo);
    return businfo;
@@ -339,16 +339,16 @@ I2C_Bus_Info * i2c_add_bus(int busno) {
 
 
 /** Gets the I2C_Bus_Info struct for the specified bus.
- *  If the struct does not already exist, and the bus exists,
- *  a new struct is allocated.
+ * If the struct does not already exist, and the bus exists,
+ * a new struct is allocated.
  *
- *  @param busno    I2C bus number
- *  @param new_info location at which to return a flag
- *                  indicating whether the struct returned
- *                  is to a newly allocated instance
- *  @return pointer to struct for the specified bus
- *                  NULL if no existing struct found and the
- *                  bus does not exist
+ * @param busno    I2C bus number
+ * @param new_info location at which to return a flag
+ * indicating whether the struct returned
+ * is to a newly allocated instance
+ * @return pointer to struct for the specified bus
+ * NULL if no existing struct found and the
+ * bus does not exist
  */
 I2C_Bus_Info * i2c_get_bus_info(int busno, bool* new_info) {
    bool debug  = false;
@@ -419,7 +419,7 @@ void i2c_discard_buses() {
 
 /** Frees a #I2C_Bus_Info struct
  *
- *  @param businfo pointer to struct
+ * @param businfo pointer to struct
  */
 void i2c_free_bus_info(I2C_Bus_Info * businfo) {
    bool debug = false;
@@ -458,11 +458,11 @@ void i2c_gdestroy_bus_info(void * data) {
 
 #ifdef UNUSED
 /** Updates an existing #I2C_Bus_Info struct with recent
- *  data from a source sruct.  Modifies those fields which
- *  can change.
+ * data from a source sruct.  Modifies those fields which
+ * can change.
  *
- *  @param old
- *  @param new
+ * @param old
+ * @param new
  */
 void  i2c_update_bus_info(I2C_Bus_Info * existing, I2C_Bus_Info* new) {
    bool debug = false;
@@ -575,7 +575,7 @@ int   i2c_find_bus_info_index_in_gptrarray_by_busno(GPtrArray * buses, int busno
  * @param   busno    bus number
  *
  * @return  pointer to Bus_Info struct for the bus,\n
- *          NULL if invalid bus number
+ * NULL if invalid bus number
  */
 I2C_Bus_Info * i2c_find_bus_info_by_busno(int busno) {
    bool debug = false;
@@ -592,10 +592,10 @@ I2C_Bus_Info * i2c_find_bus_info_by_busno(int busno) {
 
 /** Retrieves bus information by DRM connector id
  *
- *  @param   drm_connector_id
+ * @param   drm_connector_id
  *
- *  @return  pointer to I2C_Bus_Info struct for the bus,\n
- *           NULL if not found
+ * @return  pointer to I2C_Bus_Info struct for the bus,\n
+ * NULL if not found
  */
 I2C_Bus_Info * i2c_find_businfo_by_drm_connector_id(int drm_connector_id) {
    bool debug = false;
@@ -624,10 +624,10 @@ I2C_Bus_Info * i2c_find_businfo_by_drm_connector_id(int drm_connector_id) {
 
 /** Retrieves bus information by its index in the i2c_buses array
  *
- *  @param   busndx
+ * @param   busndx
  *
- *  @return  pointer to Bus_Info struct for the bus,\n
- *           NULL if invalid index
+ * @return  pointer to Bus_Info struct for the bus,\n
+ * NULL if invalid index
  */
 I2C_Bus_Info * i2c_get_bus_info_by_index(guint busndx) {
    bool debug = false;
@@ -653,7 +653,7 @@ I2C_Bus_Info * i2c_get_bus_info_by_index(guint busndx) {
 /** Reports I2C buses.
  *
  * @param report_all    if false, only reports buses with monitors,\n
- *                      if true, reports all detected buses
+ * if true, reports all detected buses
  * @param include_sysfs_info include sysfs information in report
  * @param depth         logical indentation depth
  *
@@ -728,37 +728,39 @@ bye:
 // Simple /dev/i2c inquiry
 //
 
-/** Checks if an I2C bus with a given number exists.
+/** Checks if an I2C bus with a given number exists in the filesystem.
  *
- * @param   busno     bus number
- *
- * @return  true/false
+ * @param   busno     /dev/i2c bus number to query
+ * @return  true if the device node exists and can be stat'd, false otherwise
  */
 bool i2c_device_exists(int busno) {
    bool debug = false;
+   DBGMSF(debug, "Starting. busno=%d", busno);
 
    bool result = false;
-   char namebuf[20];
+   char namebuf[32];
    struct stat statbuf;
-   sprintf(namebuf, "/dev/"I2C"-%d", busno);
+   
+   snprintf(namebuf, sizeof(namebuf), "/dev/" I2C "-%d", busno);
+   
    int rc = stat(namebuf, &statbuf);
    if (rc == 0) {
       result = true;
    }
    else {
-      DBGMSF(debug,  "stat(%s) returned %d, errno=%s",
-                     namebuf, rc, linux_errno_desc(errno) );
+      DBGMSF(debug, "stat(%s) returned %d, errno=%s",
+                    namebuf, rc, linux_errno_desc(errno));
    }
 
-   DBGMSF(debug, "busno=%d, returning %s", busno, sbool(result) );
+   DBGMSF(debug, "Done. busno=%d, returning %s", busno, sbool(result));
    return result;
 }
 
 
 /** Returns the number of I2C buses on the system, by looking for
- *  devices named /dev/i2c-n.
+ * devices named /dev/i2c-n.
  *
- *  Note that no attempt is made to open the devices.
+ * Note that no attempt is made to open the devices.
  */
 int i2c_device_count() {
    bool debug = false;
@@ -775,14 +777,14 @@ int i2c_device_count() {
 
 #ifdef UNUSED
 /** Checks if the current user has R/W access to a file,
- *  using function access()
+ * using function access()
  *
- *  @param dev_name  file to check
- *  @return NULL if file can be read and written, Error_Info struct if not
+ * @param dev_name  file to check
+ * @return NULL if file can be read and written, Error_Info struct if not
  *
- *  Status values if Error_Info:
- *  - -ENOENT file does not exist, or unexpected error (explanation in detail)
- *  - -EACCES R/W permissions lacking
+ * Status values if Error_Info:
+ * - -ENOENT file does not exist, or unexpected error (explanation in detail)
+ * - -EACCES R/W permissions lacking
  */
 Error_Info * i2c_check_device_access(char * dev_name) {
    Error_Info * err = NULL;
@@ -843,9 +845,9 @@ static GHashTable * x37_detection_table = NULL;
 
 /** Creates hash table key
  *
- *  @param  busno      /dev/i2c bus number
- *  @param  edidbytes  pointer to 128 byte EDID
- *  @return hash table key as newly allocated string
+ * @param  busno      /dev/i2c bus number
+ * @param  edidbytes  pointer to 128 byte EDID
+ * @return hash table key as newly allocated string
  */
 char * x37_detection_table_key(int busno, Byte* edidbytes) {
    char * buf = g_strdup_printf("%s%d", hexstring_t(edidbytes,128), busno);
@@ -855,11 +857,11 @@ char * x37_detection_table_key(int busno, Byte* edidbytes) {
 
 /** Records the X37 detection state for an EDID/busno pair
  *
- *  @param  busno      /dev/i2c bus number
- *  @param  edidbytes  pointer to 128 byte EDID
- *  @param  detected   detection state to record
+ * @param  busno      /dev/i2c bus number
+ * @param  edidbytes  pointer to 128 byte EDID
+ * @param  detected   detection state to record
  *
- *  The hash table is created if it does not already exist
+ * The hash table is created if it does not already exist
  */
 void  i2c_record_x37_detected(int busno, Byte * edidbytes, X37_Detection_State detected) {
    bool debug  = false;
@@ -879,9 +881,9 @@ void  i2c_record_x37_detected(int busno, Byte * edidbytes, X37_Detection_State d
 
 /** Query the detection state for an EDID/busno pair
  *
- *  @param  busno      /dev/i2c bus number
- *  @param  edidbytes  pointer to 128 byte EDID
- *  @return detection state
+ * @param  busno      /dev/i2c bus number
+ * @param  edidbytes  pointer to 128 byte EDID
+ * @return detection state
  */
 X37_Detection_State  i2c_query_x37_detected(int busno, Byte * edidbytes) {
    bool debug  = false;
@@ -906,7 +908,7 @@ static Bit_Set_256 ignored_i2c_buses = {0};
 
 /** Specify /dev/i2c-N devices to be ignored, i2c bus numbers.
  *
- *  @param ignored_busno_flags bits indicate i2c bus numbers to ignore
+ * @param ignored_busno_flags bits indicate i2c bus numbers to ignore
  */
 void
 i2c_exclude_buses(Bit_Set_256 ignored_busno_flags) {
@@ -959,16 +961,29 @@ void init_i2c_bus_base() {
 }
 
 
-/** Module termination **/
+/** Module termination and resource cleanup.
+ *
+ * Destroys the X37 detection hash table and safely tears down the global
+ * I2C bus array. This function invokes the registered GDestroyNotify 
+ * callback (i2c_free_bus_info) for all elements inside the array.
+ */
 void terminate_i2c_bus_base() {
-   // DBGMSG("Executing.  x37_detection_table = %p", x37_detection_table);
+   bool debug = false;
+   DBGTRC_STARTING(debug, TRACE_GROUP, "Executing module termination");
+
    if (x37_detection_table) {
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Destroying x37_detection_table=%p", x37_detection_table);
       g_hash_table_destroy(x37_detection_table);
+      x37_detection_table = NULL;
    }
 
    if (all_i2c_buses) {
-      // i2c_free_bus_info() already set as free function
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Freeing all_i2c_buses array=%p", all_i2c_buses);
+      // GLib documentation confirms g_ptr_array_free(..., true) deallocates both the 
+      // internal elements and the GPtrArray structure itself.
       g_ptr_array_free(all_i2c_buses, true);
-      free (all_i2c_buses);
+      all_i2c_buses = NULL;
    }
+
+   DBGTRC_DONE(debug, TRACE_GROUP, "Module termination complete");
 }
