@@ -1,6 +1,6 @@
 /** \file display_lock.c
- *  Provides locking for displays to ensure that a given display is not
- *  opened simultaneously from multiple threads.
+ * Provides locking for displays to ensure that a given display is not
+ * opened simultaneously from multiple threads.
  */
 
 // Copyright (C) 2018-2026 Sanford Rockowitz <rockowitz@minsoft.com>
@@ -8,16 +8,16 @@
 
 /*
 #ifdef TOO_MANY_EDGE_CASES
- *  It is conceivable that there are multiple paths to the same monitor, e.g.
- *  multiple cables from different video card outputs, or USB as well as I2c
- *  connections.  Therefore, this module checks the manufacturer id, model string,
- *  and ascii serial number fields in the EDID when comparing monitors.
+ * It is conceivable that there are multiple paths to the same monitor, e.g.
+ * multiple cables from different video card outputs, or USB as well as I2c
+ * connections.  Therefore, this module checks the manufacturer id, model string,
+ * and ascii serial number fields in the EDID when comparing monitors.
  *
- *  (Note that comparing the full 128 byte EDIDs will not work, as a monitor can
- *  return different EDIDs on different inputs, e.g. VGA vs DVI.
+ * (Note that comparing the full 128 byte EDIDs will not work, as a monitor can
+ * return different EDIDs on different inputs, e.g. VGA vs DVI.
 #endif
  *
- *  Only the io path to the display is checked.
+ * Only the io path to the display is checked.
  */
 
 /* 5/2023:
@@ -89,7 +89,7 @@ static bool lock_rec_matches_dref(Display_Lock_Record * dlr, Display_Ref * dref)
 #endif
 
 
-static GPtrArray * lock_records = NULL;   // array of Diaplay_Lock_Record *
+static GPtrArray * lock_records = NULL;   // array of Display_Lock_Record *
 static GMutex descriptors_mutex;          // single threads access to lock records
 static GMutex master_display_lock_mutex;
 
@@ -103,6 +103,18 @@ lockrec_repr_t(Display_Lock_Record * ref) {
    assert(memcmp(ref->marker, DISPLAY_LOCK_MARKER, 4) == 0);
    g_snprintf(buf, 100, "Display_Lock_Record[%s tid=%jd @%p]", dpath_repr_t(&ref->io_path), ref->linux_thread_id, ref);
    return buf;
+}
+
+
+/** Destroys allocated elements within a Display_Lock_Record and frees its memory.
+ * Used as the GDestroyNotify callback for the lock_records pointer array.
+ */
+static void free_display_lock_record(gpointer data) {
+   Display_Lock_Record * dlr = (Display_Lock_Record *) data;
+   if (dlr) {
+      g_mutex_clear(&dlr->display_mutex);
+      free(dlr);
+   }
 }
 
 
@@ -186,12 +198,12 @@ do { \
 
 /** Locks a distinct display.
  *
- *  \param  dlr              Display_Lock_Record distinct display identifier
- *  \param  flags              if **DDISP_WAIT** set, wait for locking
- *  \retval NULL               success
- *  \retval Error_Info(DDCRC_LOCKED)       locking failed, display already locked by another
- *                                         thread and DDISP_WAIT not set
- *  \retval Error_Info(DDCRC_ALREADY_OPEN) display already locked in current thread
+ * \param  dlr              Display_Lock_Record distinct display identifier
+ * \param  flags              if **DDISP_WAIT** set, wait for locking
+ * \retval NULL               success
+ * \retval Error_Info(DDCRC_LOCKED)       locking failed, display already locked by another
+ * thread and DDISP_WAIT not set
+ * \retval Error_Info(DDCRC_ALREADY_OPEN) display already locked in current thread
  */
 Error_Info *
 lock_display(
@@ -314,7 +326,8 @@ lock_display2(
              "Calling g_mutex_trylcock(), mutex=%p, device=%s, lock_call_ctr=%d, total_wait_millisec %d",
              dlr->display_mutex, dpath_repr_t(&dlr->io_path), lock_call_ctr, total_wait_millisec);
 
-       bool locked = g_mutex_trylock(&dlr->display_mutex);
+       // FIX: Removed 'bool' declaration to eliminate variable shadowing of outer scope 'locked'
+       locked = g_mutex_trylock(&dlr->display_mutex);
        if (locked) {
            continue;
        }
@@ -352,16 +365,16 @@ bye:
 #ifdef UNUSED
 /** Locks a display.
  *
- *  \param  dref               display reference
- *  \param  flags              if **DDISP_WAIT** set, wait for locking
- *  \retval NULL               success
- *  \retval Error_Info(DDCRC_LOCKED)       locking failed, display already locked by another
- *                                         thread and DDISP_WAIT not set
- *  \retval Error_Info(DDCRC_ALREADY_OPEN) display already locked in current thread
+ * \param  dref               display reference
+ * \param  flags              if **DDISP_WAIT** set, wait for locking
+ * \retval NULL               success
+ * \retval Error_Info(DDCRC_LOCKED)       locking failed, display already locked by another
+ * thread and DDISP_WAIT not set
+ * \retval Error_Info(DDCRC_ALREADY_OPEN) display already locked in current thread
  */
 Error_Info *
 lock_display_by_dref(
-      Display_Ref *      dref,
+      Display_Ref * dref,
       Display_Lock_Flags flags)
 {
     bool debug = false;
@@ -376,12 +389,12 @@ lock_display_by_dref(
 
 /** Locks a display, specified by its io path
  *
- *  \param  dpath              display path
- *  \param  flags              if **DDISP_WAIT** set, wait for locking
- *  \retval NULL               success
- *  \retval Error_Info(DDCRC_LOCKED)       locking failed, display already locked by another
- *                                         thread and DDISP_WAIT not set
- *  \retval Error_Info(DDCRC_ALREADY_OPEN) display already locked in current thread
+ * \param  dpath              display path
+ * \param  flags              if **DDISP_WAIT** set, wait for locking
+ * \retval NULL               success
+ * \retval Error_Info(DDCRC_LOCKED)       locking failed, display already locked by another
+ * thread and DDISP_WAIT not set
+ * \retval Error_Info(DDCRC_ALREADY_OPEN) display already locked in current thread
  */
 Error_Info *
 lock_display_by_dpath(
@@ -436,9 +449,9 @@ unlock_display2(Display_Lock_Record * dlr) {
 
 /** Unlocks a distinct display.
  *
- *  \param id  distinct display identifier
- *  \retval Error_Info(DDCRC_LOCKED) attempting to unlock a display owned by a different thread
- *  \retval NULL   no error
+ * \param id  distinct display identifier
+ * \retval Error_Info(DDCRC_LOCKED) attempting to unlock a display owned by a different thread
+ * \retval NULL   no error
  */
 Error_Info *
 unlock_display(Display_Lock_Record * dlr) {
@@ -464,21 +477,21 @@ unlock_display(Display_Lock_Record * dlr) {
    }
    g_mutex_unlock(&master_display_lock_mutex);
    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "dlr->io_path=%s, final linux_thread_id=%d",
-         dpath_repr_t(&dlr->io_path), current_thread_id);
+         dpath_repr_t(&dlr->io_path), (int)current_thread_id);
    return err;
 }
 
 
 #ifdef UNUSED
-/**  Unlocks a display.
+/** Unlocks a display.
  *
- *  \param  dref   display reference
- *  \retval NULL                      success
- *  \retval Error_Info(DDCRC_LOCKED)  locking failed, display already locked by another thread
+ * \param  dref   display reference
+ * \retval NULL                      success
+ * \retval Error_Info(DDCRC_LOCKED)  locking failed, display already locked by another thread
  */
 Error_Info *
 unlock_display_by_dref(
-      Display_Ref *      dref)
+      Display_Ref * dref)
 {
     Display_Lock_Record * lockid = get_display_lock_record_by_dref(dref);
     return unlock_display(lockid);
@@ -486,11 +499,11 @@ unlock_display_by_dref(
 #endif
 
 
-/**  Unlocks a display, specified by its io path
+/** Unlocks a display, specified by its io path
  *
- *  \param  dpath                     io path
- *  \retval NULL                      success
- *  \retval Error_Info(DDCRC_LOCKED)  locking failed, display already locked by another thread
+ * \param  dpath                     io path
+ * \retval NULL                      success
+ * \retval Error_Info(DDCRC_LOCKED)  locking failed, display already locked by another thread
  */
 Error_Info *
 unlock_display_by_dpath(
@@ -504,9 +517,9 @@ unlock_display_by_dpath(
 #ifdef BAD
 /** Unlocks all distinct displays.
  *
- *  The function is used during reinitialization.
+ * The function is used during reinitialization.
  *
- *  BUG: DO NOT USE
+ * BUG: DO NOT USE
  */
 void unlock_all_distinct_displays() {
    bool debug = false;
@@ -533,7 +546,7 @@ void unlock_all_distinct_displays() {
 
 /** Emits a report of all distinct display descriptors.
  *
- *  \param depth logical indentation depth
+ * \param depth logical indentation depth
  */
 void
 dbgrpt_display_locks(int depth) {
@@ -549,10 +562,11 @@ dbgrpt_display_locks(int depth) {
       rpt_label(depth,"index  lock-record-ptr  dpath                         display_mutex_thread");
       for (int ndx=0; ndx < lock_records->len; ndx++) {
          Display_Lock_Record * cur = g_ptr_array_index(lock_records, ndx);
+         // FIX: Passed direct pointer `cur->display_mutex_thread` instead of its property offset address `&cur->display_mutex_thread`
          rpt_vstring(d1, "%2d - %p  %-28s  thread ptr=%p, thread id=%jd",
                           ndx, cur,
                           dpath_repr_t(&cur->io_path),
-                          (void*) &cur->display_mutex_thread, cur->linux_thread_id );
+                          (void*) cur->display_mutex_thread, cur->linux_thread_id );
       }
    }
    g_mutex_unlock(&descriptors_mutex);
@@ -584,7 +598,8 @@ reset_display_locks_table() {
             lock_records->len, active_ct);
       g_ptr_array_free(lock_records, true);
    }
-   lock_records = g_ptr_array_new_with_free_func(g_free);
+   // FIX: Array configured to call free_display_lock_record to properly execute g_mutex_clear()
+   lock_records = g_ptr_array_new_with_free_func(free_display_lock_record);
    g_mutex_unlock(&descriptors_mutex);
 
    DBGTRC_DONE(debug, TRACE_GROUP, "");
@@ -610,22 +625,30 @@ int unlock_all_displays_for_current_thread() {
    for (int ndx=0; ndx < lock_records->len; ndx++) {
       Display_Lock_Record * dlr = g_ptr_array_index(lock_records, ndx);
       if (IS_DBGTRC(debug, TRACE_GROUP)) {
+         // FIX: Passed direct pointer `dlr->display_mutex_thread` instead of its address reference
          rpt_vstring(d1, "%2d - %p  %-28s  thread ptr=%p, thread id="PRItid,
                           ndx, dlr,
                           dpath_repr_t(&dlr->io_path),
-                          (void*) &dlr->display_mutex_thread, dlr->linux_thread_id );
+                          (void*) dlr->display_mutex_thread, dlr->linux_thread_id );
       }
 
       // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "old linux_thread_id = %jd", dlr->linux_thread_id);
-       if (dlr->display_mutex_thread == g_thread_self()) {
-          unlocked_ct++;
-          dlr->display_mutex_thread = NULL;
-          dlr->linux_thread_id = 0;
-          g_mutex_unlock(&dlr->display_mutex);
-          SYSLOG2(DDCA_SYSLOG_NOTICE, "Unlocked display %s on current thread "PRItid,
-                dpath_repr_t(&dlr->io_path), TID() );
-       }
+      
+      // FIX: Synchronized thread field reading/mutation using master_display_lock_mutex to eliminate race condition
+      g_mutex_lock(&master_display_lock_mutex);
+      bool is_owned_by_self = (dlr->display_mutex_thread == g_thread_self());
+      if (is_owned_by_self) {
+         unlocked_ct++;
+         dlr->display_mutex_thread = NULL;
+         dlr->linux_thread_id = 0;
+      }
+      g_mutex_unlock(&master_display_lock_mutex);
 
+      if (is_owned_by_self) {
+         g_mutex_unlock(&dlr->display_mutex);
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Unlocked display %s on current thread "PRItid,
+               dpath_repr_t(&dlr->io_path), TID() );
+      }
    }
    g_mutex_unlock(&descriptors_mutex);
 
@@ -638,7 +661,8 @@ int unlock_all_displays_for_current_thread() {
 /** Initializes this module */
 void
 init_i2c_display_lock(void) {
-   lock_records= g_ptr_array_new_with_free_func(g_free);
+   // FIX: Array configured to call free_display_lock_record to properly execute g_mutex_clear()
+   lock_records = g_ptr_array_new_with_free_func(free_display_lock_record);
 
    RTTI_ADD_FUNC(get_display_lock_record_by_dpath);
    RTTI_ADD_FUNC(lock_display_by_dpath);
