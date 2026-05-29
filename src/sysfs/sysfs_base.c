@@ -1371,51 +1371,90 @@ get_i2c_sysfs_driver_by_fd(int fd) {
 
 /** Gets the class of an I2C device,
  *  i.e. /sys/bus/i2c/devices/i2c-n/device/class
- *  or   /sys/bus/i2c/devices/i2c-n/device/device/device/class
+ *  or related adapter paths reachable through sysfs symlinks.
  *
  *  \param  busno   I2C bus number
  *  \return device class
  *          0 if not found (invalid bus number)
  */
 uint32_t
-get_i2c_device_sysfs_class(int busno) {
+get_i2c_device_sysfs_class(int busno)
+{
    bool debug = false;
+
    DBGTRC_STARTING(debug, TRACE_GROUP, "busno=%d", busno);
 
    uint32_t result = 0;
-   int pathno = 0;
-   char* device_path[3];
-   device_path[0] =  g_strdup_printf("/sys/bus/i2c/devices/i2c-%d", busno);
-   device_path[1] =  g_strdup_printf("/sys/bus/i2c/devices/i2c-%d/device", busno);
-   device_path[2] =  g_strdup_printf("/sys/bus/i2c/devices/i2c-%d/i2c-dev/i2c-%d/device", busno, busno);
-   
-   for (pathno = 0; pathno < 3; pathno++) {
-      char * rpath = realpath(device_path[pathno], NULL);
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "device_path=%s, rpath=%s", device_path[pathno], rpath);
-      if (rpath) {
-         char * adapter_path = sysfs_find_adapter(rpath);
-         // DBGF(debug, "adapter_path=%s", adapter_path);
-         if (adapter_path)  {
-            char * s_class = read_sysfs_attr(adapter_path, "class", /*verbose*/ true);
-            if (s_class) {
-               // DBGF(debug, "Found %s/class", adapter_path);
-               str_to_int(s_class, (int*) &result, 16);   // if fails, &result unchanged
-               free(s_class);
-            }
-            free(adapter_path);
+
+   static const char * path_templates[] = {
+      "/sys/bus/i2c/devices/i2c-%d",
+      "/sys/bus/i2c/devices/i2c-%d/device",
+      "/sys/bus/i2c/devices/i2c-%d/i2c-dev/i2c-%d/device",
+   };
+
+   const int path_ct =
+      sizeof(path_templates) / sizeof(path_templates[0]);
+
+   for (int pathno = 0; pathno < path_ct && result == 0; pathno++) {
+
+      char path[128];
+
+      if (pathno == 2)
+         g_snprintf(path, sizeof(path),
+                    path_templates[pathno],
+                    busno, busno);
+      else
+         g_snprintf(path, sizeof(path),
+                    path_templates[pathno],
+                    busno);
+
+      char *rpath = realpath(path, NULL);
+
+      DBGTRC_NOPREFIX(
+         debug,
+         DDCA_TRC_NONE,
+         "path=%s, rpath=%s",
+         path,
+         rpath ? rpath : "NULL");
+
+      if (!rpath)
+         continue;
+
+      char *adapter_path = sysfs_find_adapter(rpath);
+
+      if (adapter_path) {
+
+         char *s_class =
+            read_sysfs_attr(adapter_path, "class", false);
+
+         if (s_class) {
+            int parsed;
+
+            if (str_to_int(s_class, &parsed, 16))
+               result = (uint32_t) parsed;
+
+            free(s_class);
          }
-         free(rpath);
+
+         free(adapter_path);
       }
-      if (result)    // so pathno  is valid
-         break;
+
+      free(rpath);
    }
 
+   DBGTRC_DONE(
+      debug,
+      TRACE_GROUP,
+      "busno=%d, returning 0x%08x",
+      busno,
+      result);
 
-   free(device_path[0]);
-   free(device_path[1]);
-   free(device_path[2]);
+   SYSLOG2(
+      DDCA_SYSLOG_NOTICE,
+      "get_i2c_device_sysfs_class(%d) returning 0x%08x",
+      busno,
+      result);
 
-   DBGTRC_DONE(debug, TRACE_GROUP, "busno=%d, device_path=%d, Returning 0x%08x", busno, pathno, result);
    return result;
 }
 
@@ -1463,7 +1502,17 @@ ignorable_i2c_device_sysfs_name(const char * name, const char * driver) {
 bool
 sysfs_is_ignorable_i2c_device(int busno) {
    bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "busno=%d", busno);
+
+   static Bit_Set_256 checked_buses = {0};
+   static Bit_Set_256 ignorable_cache = {0};
+
+   if (bs256_contains(checked_buses, busno)) {
+      bool cached_ignorable = bs256_contains(ignorable_cache, busno);
+      // SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d (cached) is %s", busno, cached_ignorable ? "ignorable" : "not ignorable");
+      return cached_ignorable;
+   }
+
+   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "busno=%d (uncached)", busno); // This is already a SYSLOG2 equivalent if debug is on
 
    // It is possible for a display device to have an I2C bus
    // that should be ignored.  Recent AMD Navi board (e.g. RX 6000)
@@ -1472,32 +1521,51 @@ sysfs_is_ignorable_i2c_device(int busno) {
    // If not found, then base the result on the device's class.
 
    bool ignorable = false;
-   char * name = get_i2c_device_sysfs_name(busno);
-   char * driver = get_i2c_sysfs_driver_by_busno(busno);
+   char * name = get_i2c_device_sysfs_name(busno); // name can be NULL
+   // Make a copy of name for logging if it's not NULL, as it's freed later.
+   char * name_for_log = name ? g_strdup(name) : g_strdup("NULL");
+
    if (!streq(name,"DPMST")) {      // streq() handles NULL
       if (name) {
-         ignorable = ignorable_i2c_device_sysfs_name(name, driver);
-         // DBGF(debug, "   busno=%d, name=|%s|, ignorable_i2c_sysfs_name() returned %s",
-         //                 busno, name, sbool(ignorable));
+         // Optimization: perform name-based exclusion before expensive driver lookup
+         ignorable = ignorable_i2c_device_sysfs_name(name, NULL);
+         if (ignorable)
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d (%s) ignored by name prefix", busno, name);
+         if (!ignorable && name && (strstr(name, "nv") || strstr(name, "nvkm"))) {
+            char * driver = get_i2c_sysfs_driver_by_busno(busno); // driver can be NULL
+            ignorable = ignorable_i2c_device_sysfs_name(name, driver);
+            if (ignorable)
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d (%s) ignored by nouveau/nvkm driver check", busno, name);
+            free(driver);
+         }
       }
-
       if (!ignorable) {
          uint32_t class = get_i2c_device_sysfs_class(busno);
          DBGF(debug, "get_i2c_device_sysfs_class(%d) returned 0x%08x ", busno, class);
-         if (class == 0)
+         if (class == 0) {
             ignorable = true;
-         else {
+            SYSLOG2(DDCA_SYSLOG_DEBUG, "Bus %d (%s) ignored because sysfs class is 0", busno, name);
+         } else {
             DBGF(debug, "   class = 0x%08x", class);
-            uint32_t cl2 = class & 0xffff0000;
-            DBGF(debug, "   cl2 = 0x%08x", cl2);
-            ignorable = (cl2 != 0x030000 &&
-                         cl2 != 0x0a0000);    // docking station
+            uint32_t base_class = (class >> 16) & 0xff;
+            ignorable = (base_class != 0x03 &&
+                         base_class != 0x0a);    // docking station
+            if (ignorable) 
+               SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d (%s) ignored because class 0x%08x is not graphics/dock", busno, name_for_log, class);
          }
       }
+   } else { // streq(name,"DPMST")
+       ignorable = true;
+       SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d (%s) ignored because name is DPMST", busno, name_for_log);
    }
    free(name);    // safe if NULL
-   free(driver);  // ditto
+   free(name_for_log);
 
+   checked_buses = bs256_insert(checked_buses, busno);
+   if (ignorable) {
+      ignorable_cache = bs256_insert(ignorable_cache, busno);
+   }
+   SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d final decision: %s", busno, ignorable ? "ignorable" : "not ignorable");
    DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE,ignorable, "busno=%d", busno);
    return ignorable;
 }

@@ -54,6 +54,8 @@
 /** \endcond */
 
 #include "sysfs/sysfs_dpms.h"
+#include "sysfs/sysfs_base.h"
+#include "sysfs/sysfs_i2c_info.h"
 #include "sysfs/sysfs_sys_drm_connector.h"
 #include "i2c/i2c_bus_core.h"
 #include "ddc/ddc_displays.h"
@@ -93,7 +95,8 @@ Bit_Set_256 dw_get_present_i2c_buses() {
            if (name[0] == 'i' && name[1] == '2' && name[2] == 'c' && name[3] == '-') {
                int busno = atoi(name + 4);
                if (busno >= 0 && busno < I2C_BUS_MAX) {
-                  existing = bs256_insert(existing, busno);
+                  if (!sysfs_is_ignorable_i2c_device(busno))
+                      existing = bs256_insert(existing, busno);
                }
            }
        }

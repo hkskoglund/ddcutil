@@ -145,42 +145,56 @@ file_get_last_lines(
 
 /** Reads the first line of a file.
  *
- *  @param  fn          file name
- *  @param  verbose     if true, write message to stderr if unable to open file
+ * @param  fn          file name
+ * @param  verbose     if true, write message to stderr if unable to open file
  *
- *  @retval non-NULL pointer to line read (caller responsible for freeing)
- *  @retval NULL     if error or no lines in file
+ * @retval non-NULL pointer to line read (caller responsible for freeing)
+ * @retval NULL     if error or no lines in file
  */
 char *
 file_get_first_line(
       const char * fn,
       bool         verbose)
 {
+   bool debug = false; 
+   DBGF(debug, "Starting. fn=%s", fn);
+
    FILE * fp = fopen(fn, "r");
    char * single_line = NULL;
+   size_t len = 0;      // Initialized to 0 so getline handles allocation
+   ssize_t bytes_read; 
+
    if (!fp) {
-      if (verbose)
-         fprintf(stderr, "Error opening %s: %s\n", fn, strerror(errno));  // TODO: strerror() not thread safe
+      int errsv = errno; // Capture errno immediately before any other calls
+      if (verbose) {
+         fprintf(stderr, "Error opening %s: %s\n", fn, strerror(errsv));
+      }
    }
    else {
-      size_t len = 0;
-      ssize_t read;
-      // just one line:
-      read = getline(&single_line, &len, fp);
-      if (read == -1) {
-         if (verbose)
-           printf("Nothing to read from %s\n", fn);
-      }
-      else {
-         if (strlen(single_line) > 0) {
-            // single_line has trailing \n, replace it with '\0'
-            single_line[strlen(single_line)-1] = '\0';
-            // printf("\n%s", single_line);     // single_line has trailing \n
+      bytes_read = getline(&single_line, &len, fp);
+      
+      if (bytes_read == -1) {
+         int errsv = errno; // Capture errno immediately
+         if (verbose) {
+            fprintf(stderr, "%s reading from %s: %s\n", 
+                    (errsv != 0) ? "Error" : "Nothing", fn, strerror(errsv));
+         }
+         free(single_line); // Free buffer allocated by getline on failure/EOF
+         single_line = NULL; 
+      } 
+      else if (bytes_read > 0) {
+         // Safely strip trailing LF (\n) and optional CR (\r) if it precedes it
+         if (single_line[bytes_read - 1] == '\n') {
+            single_line[bytes_read - 1] = '\0';
+            if (bytes_read > 1 && single_line[bytes_read - 2] == '\r') {
+               single_line[bytes_read - 2] = '\0';
+            }
          }
       }
       fclose(fp);
    }
-   // printf("(%s) fn=|%s|, returning: %p -> |%s|\n", __func__, fn, single_line, single_line);
+
+   DBGF(debug, "Done. fn=|%s|, returning: %p -> |%s|", fn, (void*)single_line, single_line ? single_line : "NULL");
    return single_line;
 }
 
