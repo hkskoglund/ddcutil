@@ -31,13 +31,18 @@
 #define TRACE_GROUP  DDCA_TRC_NONE
 
 // Master table of sleep data for all displays
-GHashTable *    per_display_data_hash = NULL;
+GHashTable * per_display_data_hash = NULL;
 
 //
-// Locking
+// Unified Locking & Synchronization State
 //
-static GPrivate pdd_this_thread_has_lock;
-static GPrivate pdd_lock_depth; // GINT_TO_POINTER(0);
+static GMutex pdd_state_mutex;
+static GCond  pdd_state_cond;
+
+static bool   cross_thread_operation_active = false;
+static pid_t  cross_thread_operation_owner  = 0;
+
+static GPrivate pdd_lock_depth;
 static bool     debug_mutex = false;
 static int      pdd_lock_count = 0;
 static int      pdd_unlock_count = 0;
@@ -52,91 +57,10 @@ void dbgrpt_per_display_data_locks(int depth) {
    rpt_vstring(depth, "pdd_cross_thread_operation_blocked_count:  %-4d", pdd_cross_thread_operation_blocked_count);
 }
 
-static GMutex try_data_mutex;
 
-
-/** If **try_data_mutex** is not already locked by the current thread,
- *  lock it.
- *
- *  \remark
- *  This function is necessary because the behavior if a GLib mutex is
- *  relocked by the current thread is undefined.
- */
-
-// avoids locking if this thread already owns the lock, since behavior undefined
-bool pdd_lock_if_unlocked() {
-   bool debug = false;
-   debug = debug || debug_mutex;
-
-   bool lock_performed = false;
-   bool thread_has_lock = GPOINTER_TO_INT(g_private_get(&pdd_this_thread_has_lock));
-   DBGMSF(debug, "Already locked: %s", sbool(thread_has_lock));
-   if (!thread_has_lock) {
-      g_mutex_lock(&try_data_mutex);
-      lock_performed = true;
-      // should this be a depth counter rather than a boolean?
-      g_private_set(&pdd_this_thread_has_lock, GINT_TO_POINTER(true));
-      if (debug) {
-         intmax_t cur_thread_id = get_thread_id();
-         DBGMSG("Locked by thread %d", cur_thread_id);
-      }
-   }
-
-   DBGMSF(debug, "Returning: %s", sbool(lock_performed) );
-   return lock_performed;
-}
-
-
-/** Unlocks the **try_data_mutex** set by a call to #lock_if_unlocked
- *
- *  \param  unlock_requested perform unlock
- */
-void pdd_unlock_if_needed(bool unlock_requested) {
-   bool debug = false;
-   debug = debug || debug_mutex;
-   DBGMSF(debug, "unlock_requested=%s", sbool(unlock_requested));
-
-   if (unlock_requested) {
-      // is it actually locked?
-      bool currently_locked = GPOINTER_TO_INT(g_private_get(&pdd_this_thread_has_lock));
-      DBGMSF(debug, "currently_locked = %s", sbool(currently_locked));
-      if (currently_locked) {
-         g_private_set(&pdd_this_thread_has_lock, GINT_TO_POINTER(false));
-         if (debug) {
-            intmax_t cur_thread_id = get_thread_id();
-            DBGMSG("Unlocked by thread %d", cur_thread_id);
-         }
-         g_mutex_unlock(&try_data_mutex);
-      }
-   }
-
-   DBGMSF(debug, "Done");
-}
-
-
-static bool    cross_thread_operation_active = false;
-static GMutex  cross_thread_operation_mutex;
-static pid_t   cross_thread_operation_owner;
-
-// The locking strategy relies on the fact that in practice conflicts
-// will be rare, and critical sections short.
-// Operations are blocked only using a spin-lock.
-
-// The groups of operations:
-// - Operations that operate on the single Per_Display_Data instance
-//   associated with the currently executing thread.
-// - Operations that operate on a single Per_Display_Data instance,
-//   but possibly not from the thread associated with the Per_Display_Data instance.  ???
-// - Operations that operate on multiple Per_Display_Data instances.
-//   These are referred to as cross thread operations.
-//   Alt, perhaps clearer, refer to them as multi-thread data instances.
-
-/**
+/** * Locks the state to safely execute operations across all display data.
  */
 bool pdd_cross_display_operation_start(const char * caller) {
-   // Only 1 cross display action can be active at one time.
-   // All per_display actions must wait
-
    bool debug = false;
    debug = debug || debug_mutex;
 
@@ -148,29 +72,39 @@ bool pdd_cross_display_operation_start(const char * caller) {
       caller, display_lock_depth, pdd_lock_count, pdd_unlock_count);
 
    if (display_lock_depth == 0) {    // (A)
-   // if (!thread_has_lock) {
-      // display_lock_depth is per-thread, so must be unchanged from (A)
-      g_mutex_lock(&cross_thread_operation_mutex);
-      lock_performed = true;
-      cross_thread_operation_active = true;
-      pdd_lock_count++;
       Thread_Output_Settings * thread_settings = get_thread_settings();
       intmax_t cur_thread_id = thread_settings->tid;  // alt: get_thread_id()
+
+      g_mutex_lock(&pdd_state_mutex);
+
+      // If another thread is already doing a cross-thread operation, wait our turn
+      while (cross_thread_operation_active) {
+          g_cond_wait(&pdd_state_cond, &pdd_state_mutex);
+      }
+
+      lock_performed = true;
+      cross_thread_operation_active = true;
       cross_thread_operation_owner = cur_thread_id;
+      pdd_lock_count++;
+
+      g_mutex_unlock(&pdd_state_mutex);
+
       DBGMSF(debug, "          Locked performed by thread %d", cur_thread_id);
-      SLEEP_MILLIS_WITH_STATS(10);   // give all per-thread functions time to finish
    }
    display_lock_depth+=1;
    g_private_set(&pdd_lock_depth, GINT_TO_POINTER(display_lock_depth));
    DBGTRC_DONE(debug, DDCA_TRC_NONE,
-         "Caller: %s, pdd_display_lock_depth=%d, pdd_lock_count=%d, pdd_unlock_cound=%d, Returning lock_performed: %s,",
+         "Caller: %s, pdd_display_lock_depth=%d, pdd_lock_count=%d, pdd_unlock_count=%d, Returning lock_performed: %s,",
          caller, display_lock_depth, pdd_lock_count, pdd_unlock_count, sbool(lock_performed));
    return lock_performed;
 }
 
 
+/** * Ends the cross-thread operation and instantly wakes any waiting threads.
+ */
 void pdd_cross_display_operation_end(const char * caller) {
    bool debug = false;
+   debug = debug || debug_mutex;
    int display_lock_depth = GPOINTER_TO_INT(g_private_get(&pdd_lock_depth));
    DBGTRC_STARTING(debug, DDCA_TRC_NONE,
          "Caller: %s, display_lock_depth=%d, pdd_lock_count=%d, pdd_unlock_count=%d",
@@ -179,11 +113,17 @@ void pdd_cross_display_operation_end(const char * caller) {
    g_private_set(&pdd_lock_depth, GINT_TO_POINTER(display_lock_depth-1));
 
    if (display_lock_depth == 1) {
+      g_mutex_lock(&pdd_state_mutex);
+
       cross_thread_operation_active = false;
       cross_thread_operation_owner = 0;
       pdd_unlock_count++;
       assert(pdd_lock_count == pdd_unlock_count);
-      g_mutex_unlock(&cross_thread_operation_mutex);
+
+      // Wake up ALL threads that were waiting in pdd_cross_display_operation_block
+      g_cond_broadcast(&pdd_state_cond);
+
+      g_mutex_unlock(&pdd_state_mutex);
    }
    else {
       assert( pdd_lock_count > pdd_unlock_count );
@@ -195,19 +135,25 @@ void pdd_cross_display_operation_end(const char * caller) {
 
 
 /** Block execution of single Per_Display_Data operations when an operation
- *  involving multiple Per_Thead_Data instances is active.
+ * involving multiple Per_Thead_Data instances is active.
  */
 
 void pdd_cross_display_operation_block(const char * caller) {
-   // intmax_t cur_displayid = get_display_id();
    Thread_Output_Settings * thread_settings = get_thread_settings();
-   intmax_t cur_displayid = thread_settings->tid;
-   if (cross_thread_operation_active && cur_displayid != cross_thread_operation_owner) {
+   intmax_t cur_thread_id = thread_settings->tid;
+
+   g_mutex_lock(&pdd_state_mutex);
+
+   if (cross_thread_operation_active && cur_thread_id != cross_thread_operation_owner) {
       __sync_fetch_and_add(&pdd_cross_thread_operation_blocked_count, 1);
-      do {
-         SLEEP_MILLIS_WITH_STATS(10);
-      } while (cross_thread_operation_active);
+
+      // Wait efficiently until the cross-thread operation finishes
+      while (cross_thread_operation_active) {
+         g_cond_wait(&pdd_state_cond, &pdd_state_mutex);
+      }
    }
+
+   g_mutex_unlock(&pdd_state_mutex);
 }
 
 
@@ -239,13 +185,13 @@ const char * user_multiplier_source_name(User_Multiplier_Source source) {
 /** Sets the default sleep multiplier factor, used for the creation of any new displays.
  * This is a global value and is a floating point number.
  *
- *  @param multiplier
+ * @param multiplier
  *
- *  @remark Intended for use only during program initialization.  If used
- *          more generally, get and set of default sleep multiplier needs to
- *          be protected by a lock.
- *  @todo
- *  Add Sleep_Event_Type bitfield to make sleep factor dependent on event type?
+ * @remark Intended for use only during program initialization.  If used
+ * more generally, get and set of default sleep multiplier needs to
+ * be protected by a lock.
+ * @todo
+ * Add Sleep_Event_Type bitfield to make sleep factor dependent on event type?
  */
 void pdd_set_default_sleep_multiplier_factor(
         DDCA_Sleep_Multiplier multiplier, User_Multiplier_Source source)
@@ -265,7 +211,7 @@ void pdd_set_default_sleep_multiplier_factor(
 
 /** Gets the default sleep multiplier factor.
  *
- *  @return sleep multiplier factor
+ * @return sleep multiplier factor
  */
 DDCA_Sleep_Multiplier pdd_get_default_sleep_multiplier_factor() {
    bool debug = false;
@@ -275,72 +221,9 @@ DDCA_Sleep_Multiplier pdd_get_default_sleep_multiplier_factor() {
 }
 
 
-#ifdef UNUSED
-/** Sets the sleep multiplier factor for the current display.
- *
- *  @param factor  sleep multiplier factor
- */
-void pdd_set_sleep_multiplier_factor(Per_Display_Data * data, DDCA_Sleep_Multiplier factor) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "factor = %6.3f", factor);
-   assert(factor >= 0);
-   data->default_user_sleep_multiplier = factor;
-   DBGTRC_DONE(debug, DDCA_TRC_NONE, "");
-}
-
-
-/** Gets the sleep multiplier factor for the current display.
- *
- *  @return sleep multiplier factor
- */
-DDCA_Sleep_Multiplier pdd_get_sleep_multiplier_factor(Per_Display_Data * data) {
-   bool debug = false;
-   DDCA_Sleep_Multiplier result = data->default_user_sleep_multiplier;
-   DBGTRC(debug, DDCA_TRC_NONE, "Returning %6.3f", result );
-   return result;
-}
-#endif
-
-
-#ifdef UNUSED
-// apply the sleep-multiplier to any existing displays
-// it will be set for new displays from global_sleep_multiplier_factor
-void set_sleep_multiplier_factor_all(DDCA_Sleep_Multiplier factor) {
-   // needs mutex
-   bool debug = false;
-   DBGMSF(debug, "Starting. factor = %5.2f", factor);
-   if (display_sleep_data_hash) {
-      GHashTableIter iter;
-      gpointer key, value;
-      g_hash_table_iter_init (&iter,display_sleep_data_hash);
-      while (g_hash_table_iter_next (&iter, &key, &value)) {
-         Per_Display_Data * data = value;
-         DBGMSF(debug, "Thread id: %d", data->display_id);
-         data->default_user_sleep_multiplier = factor;
-      }
-   }
-}
-
-default_dynamic_sleep_enabled
-
-void set_global_sleep_multiplier_factor(DDCA_Sleep_Multiplier factor) {
-   bool debug = false;
-   DBGMSF(debug, "factor = %5.2f", factor);
-   global_sleep_multiplier_factor = factor;
-   // set_sleep_multiplier_factor_all(factor);   // only applies to new displays, do not change existing displays
-}
-
-
-DDCA_Sleep_Multiplier get_global_sleep_multiplier_factor() {
-   return global_sleep_multiplier_factor;
-}
-#endif
-
-
-
 /** Initializes a newly allocated #Per_Display_Data struct
  *
- *  @parampdd  pointer to instance to initialize
+ * @parampdd  pointer to instance to initialize
  */
 void pdd_init_pdd(Per_Display_Data * pdd) {
    bool debug = false;
@@ -358,12 +241,10 @@ void pdd_init_pdd(Per_Display_Data * pdd) {
    }
    pdd->dynamic_sleep_active = true;
 
-   for (int ndx=0; ndx < RETRY_OP_COUNT; ndx++) {
-      pdd->try_stats[0].retry_op = WRITE_ONLY_TRIES_OP;
-      pdd->try_stats[1].retry_op = WRITE_READ_TRIES_OP;
-      pdd->try_stats[2].retry_op = MULTI_PART_READ_OP;
-      pdd->try_stats[3].retry_op = MULTI_PART_WRITE_OP;
-   }
+   pdd->try_stats[0].retry_op = WRITE_ONLY_TRIES_OP;
+   pdd->try_stats[1].retry_op = WRITE_READ_TRIES_OP;
+   pdd->try_stats[2].retry_op = MULTI_PART_READ_OP;
+   pdd->try_stats[3].retry_op = MULTI_PART_WRITE_OP;
 
    pdd->min_successful_sleep_multiplier = -1.0;
    pdd->max_successful_sleep_multiplier = -1.0;
@@ -378,53 +259,68 @@ void pdd_init_pdd(Per_Display_Data * pdd) {
 
 
 /** Gets the #Per_Display_Data struct for a specified display.
- *  If the struct does not already exist, it is allocated and initialized.
+ * If the struct does not already exist, it is allocated and initialized.
  *
- *  @param  dpath  device access path
- *  @return pointer to #Per_Display_Data struct
+ * @param  dpath  device access path
+ * @return pointer to #Per_Display_Data struct
  *
- *  @remark
- *  Historical comment from per-thread data.  Does this still matter?
- *  The structs are maintained centrally rather than using a thread-local pointer
- *  to a block on the heap because the of a problems when the thread is closed.
- *  Valgrind complains of access errors for closed threads, even though the
- *  struct is on the heap and still readable.
+ * @remark
+ * Historical comment from per-thread data.  Does this still matter?
+ * The structs are maintained centrally rather than using a thread-local pointer
+ * to a block on the heap because the of a problems when the thread is closed.
+ * Valgrind complains of access errors for closed threads, even though the
+ * struct is on the heap and still readable.
  */
 Per_Display_Data * pdd_get_per_display_data(DDCA_IO_Path dpath, bool create_if_not_found) {
    bool debug = false;
+   debug = debug || debug_mutex;
    DBGTRC_STARTING(debug, TRACE_GROUP, "Getting per display data for %s, create_if_not_found = %s",
          dpath_repr_t(&dpath), sbool(create_if_not_found));
 
-   bool this_function_owns_lock = pdd_lock_if_unlocked();
+   // 1. Wait out any ongoing cross-thread iterations first
+   pdd_cross_display_operation_block(__func__);
+
+   // 2. Lock the state mutex specifically for hash-table access
+   g_mutex_lock(&pdd_state_mutex);
+
    assert(per_display_data_hash);    // allocated by init_display_data_module()
    int hval = dpath_hash(dpath);
    Per_Display_Data * pdd = g_hash_table_lookup(per_display_data_hash, GINT_TO_POINTER(hval));
+
    if (!pdd && create_if_not_found) {
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Per_Display_Data not found for %s", dpath_repr_t(&dpath));
+
       pdd = g_new0(Per_Display_Data, 1);
       pdd->dpath = dpath;
+
+      // Note: Setting GPrivate needs to be done carefully if it's the first time
+      // this thread initializes data, but g_private_set is thread-safe on its own.
       g_private_set(&pdd_lock_depth, GINT_TO_POINTER(0));
+
       pdd_init_pdd(pdd);
 
       g_hash_table_insert(per_display_data_hash, GINT_TO_POINTER(hval), pdd);
+
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Created Per_Display_Data struct for %s", dpath_repr_t(&pdd->dpath));
       DBGMSF(debug, "per_display_data_hash size=%d", g_hash_table_size(per_display_data_hash));
       if (debug)
          dbgrpt_per_display_data(pdd, 1);
    }
-   pdd_unlock_if_needed(this_function_owns_lock);
+
+   g_mutex_unlock(&pdd_state_mutex);
+
    DBGTRC_NOPREFIX(  debug, TRACE_GROUP, "Device dpath:%s", dpath_repr_t(&dpath) );
    DBGTRC_RET_STRUCT(debug, TRACE_GROUP, Per_Display_Data, dbgrpt_per_display_data, pdd);
    return pdd;
 }
 
 /** Controls whether dynamic sleep is to be applied to sleep multiplier
- *  calls, even when dynamic sleep is enabled.
+ * calls, even when dynamic sleep is enabled.
  *
- *  Used to temporarily suspend dynamic sleep multiplier adjustment.
+ * Used to temporarily suspend dynamic sleep multiplier adjustment.
  *
- *  @param  pdd     #Per_Display_Data instance
- *  @param  onoff
+ * @param  pdd     #Per_Display_Data instance
+ * @param  onoff
  */
 bool pdd_set_dynamic_sleep_active(Per_Display_Data * pdd, bool onoff) {
    bool old = pdd->dynamic_sleep_active;
@@ -440,11 +336,11 @@ bool pdd_is_dynamic_sleep_active(Per_Display_Data * pdd) {
 
 /** Notes use of the current sleep multiplier.
  *
- *  Updates both the most_recent_adjusted_sleep_multiplier and
- *  if the use was successful, final_adjusted_sleep_multiplier.
+ * Updates both the most_recent_adjusted_sleep_multiplier and
+ * if the use was successful, final_adjusted_sleep_multiplier.
  *
- *  @param  pdd         #Per_Display_Data instance
- *  @param  successful  was the use successful
+ * @param  pdd         #Per_Display_Data instance
+ * @param  successful  was the use successful
  */
 void pdd_record_adjusted_sleep_multiplier(Per_Display_Data * pdd, bool successful) {
    assert(pdd);
@@ -487,10 +383,10 @@ void pdd_record_adjusted_sleep_multiplier(Per_Display_Data * pdd, bool successfu
 
 /** Output a debug report of a #Per_Display_Data struct.
  *
- *  @param  data   pointer to #Per_Display_Data struct
- *  @param  depth  logical indentation level
+ * @param  data   pointer to #Per_Display_Data struct
+ * @param  depth  logical indentation level
  *
- *  // relies on caller for possible blocking
+ * // relies on caller for possible blocking
  */
 void dbgrpt_per_display_data(Per_Display_Data * pdd, int depth) {
    int d1 = depth+1;
@@ -511,7 +407,11 @@ void dbgrpt_per_display_data(Per_Display_Data * pdd, int depth) {
    rpt_vstring(d1, "cur_loop_null_adjustment_occurred                        : %s", sbool(pdd->cur_loop_null_adjustment_occurred));
    rpt_vstring(d1, "successful_sleep_multiplier_ct                           : %d", pdd->successful_sleep_multiplier_ct);
    rpt_vstring(d1, "total_successful_sleep_multiplier                        : %5.2f", pdd->total_successful_sleep_multiplier);
-   rpt_vstring(d1, "average successful sleep _multiplier                     : %3.2f", pdd->total_successful_sleep_multiplier/pdd->successful_sleep_multiplier_ct);
+
+   double avg = (pdd->successful_sleep_multiplier_ct == 0) ? -1.0f :
+                (pdd->total_successful_sleep_multiplier / pdd->successful_sleep_multiplier_ct);
+   rpt_vstring(d1, "average successful sleep _multiplier                     : %3.2f", avg);
+
    rpt_vstring(d1, "min_successful_sleep_multiplier                          : %3.2f", pdd->min_successful_sleep_multiplier);
    rpt_vstring(d1, "max_successful_sleep_multiplier                          : %3.2f", pdd->max_successful_sleep_multiplier);
 
@@ -526,12 +426,12 @@ void dbgrpt_per_display_data(Per_Display_Data * pdd, int depth) {
 
 
 /** Applies a specified function with signature GFunc to all
- *  #Per_Display_Data instances.
+ * #Per_Display_Data instances.
  *
- *  @param  func  function to apply
- *  \param  arg   an arbitrary argument passed as a pointer
+ * @param  func  function to apply
+ * \param  arg   an arbitrary argument passed as a pointer
  *
- *  This is a multi-instance operation.
+ * This is a multi-instance operation.
  */
 void pdd_apply_all(Pdd_Func func, void * arg) {
    pdd_cross_display_operation_start(__func__);
@@ -552,12 +452,12 @@ void pdd_apply_all(Pdd_Func func, void * arg) {
 
 
 /** Apply a given function to all #Per_Display_Data structs, ordered by display id.
- *  Note that this report includes structs for displays that have been closed.
+ * Note that this report includes structs for displays that have been closed.
  *
- *  @param func function to apply
- *  @param arg pointer or integer value
+ * @param func function to apply
+ * @param arg pointer or integer value
  *
- *  This is a multi-instance operation.
+ * This is a multi-instance operation.
  */
 void pdd_apply_all_sorted(Pdd_Func func, void * arg) {
    bool debug = false;
@@ -605,91 +505,9 @@ bool pdd_is_dynamic_sleep_enabled() {
 }
 
 
-#ifdef UNUSED
-void pdd_reset_per_display_data(Per_Display_Data * data, void* arg ) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "data = %p, dpath=%s", data, dpath_repr_t(&data->dpath));
-
-   Per_Display_Data * pdd = data;
-   pdd->total_sleep_time_millis = 0.0;
-
-#ifdef NO   // does not apply
-   if (pdd->dsa0_data)
-      dsa0_reset(pdd->dsa0_data);
-   if (pdd->dsa1_data)
-      dsa1_reset_data(pdd->dsa1_data);
-   if (dsa2_enabled)
-      dsa2_reset(pdd->dsa2_data);
-#endif
-
-   for (int retry_type = 0; retry_type < 4; retry_type++) {
-      for (int ndx = 0; ndx < MAX_MAX_TRIES+2; ndx++) {
-         pdd->try_stats[retry_type].counters[ndx] = 0;
-      }
-   }
-
-   DBGTRC_DONE(debug, DDCA_TRC_NONE, "");
-}
-
-
-void pdd_reset_all() {
-   pdd_cross_display_operation_block(__func__);
-   pdd_apply_all(pdd_reset_per_display_data, NULL);
-   pdd_cross_display_operation_end(__func__);
-}
-#endif
-
-
-#ifdef UNUSED
-/** Emits a brief summary of a #Per_Display_Data instance,
- *  showing the display id number and description.
- *
- *  pdd   pointer to #Per_Display_Data instance
- *  arg   logical indentation
- *
- *  @note
- *  This function has a GFunc signature
- *  @note
- *  Called only by multi-display-data functions that hold lock
- */
-void pdd_display_summary(Per_Display_Data * pdd, void * arg) {
-   int depth = GPOINTER_TO_INT(arg);
-   int d1 = depth+1;
-   pdd_cross_display_operation_block(__func__);
-
-   // simple but ugly
-   // rpt_vstring(depth, "Thread: %d. Description:%s",
-   //             pdd->display_id, pdd->description);
-
-   // rpt_vstring(depth, "Thread: %d", pdd->display_id);
-   // char * header = "Description: ";
-
-   char header[100];
-   g_snprintf(header, 100, "Display path %s: ", dpath_repr_t(&pdd->dpath));
-   rpt_vstring(d1, "%s", header);
-}
-
-
-/** Emits a brief summary (display id and description) for each
- * #Per_Display_Data instance.
- *
- *  @param  depth   logical indentation depth
- */
-void pdd_list_displays(int depth) {
-   // bool this_function_owns_lock = pdd_lock_if_unlocked();
-
-   int d1 = depth +1;
-   // rpt_label(depth, "Have data for displays:");
-   rpt_label(depth, "Report has per-display data for displays:");
-   pdd_apply_all_sorted(pdd_display_summary, GINT_TO_POINTER(d1));
-   rpt_nl();
-}
-#endif
-
-
 /** Function called for option "--vstats errors"
  *
- *  @param depth  logical indentation depth
+ * @param depth  logical indentation depth
  */
 void pdd_report_all_per_display_error_counts(int depth) {
    bool debug = false;
@@ -702,7 +520,7 @@ void pdd_report_all_per_display_error_counts(int depth) {
 
 /** Function called for option "--vstats calls"
  *
- *  @param depth  logical indentation depth
+ * @param depth  logical indentation depth
  */
 void pdd_report_all_per_display_call_stats(int depth) {
    bool debug = false;
@@ -715,9 +533,9 @@ void pdd_report_all_per_display_call_stats(int depth) {
 
 /** Reports "--vstats elapsed" or "--istats elapsed" data for a single display
  *
- *  @param  pdd    Per_Display_Data
- *  @param  include_dsa_internal report internal dsa stats, if available
- *  @param depth  logical indentation depth
+ * @param  pdd    Per_Display_Data
+ * @param  include_dsa_internal report internal dsa stats, if available
+ * @param depth  logical indentation depth
  */
 void pdd_report_elapsed(Per_Display_Data * pdd, bool include_dsa_internal, int depth) {
    // DBGMSG("include_dsa_internal=%s", sbool(include_dsa_internal));
@@ -769,9 +587,9 @@ void pdd_report_elapsed(Per_Display_Data * pdd, bool include_dsa_internal, int d
 
 /** Reports "--vstats elapsed" or "--istats elapsed" data for all displays
  *
- *  @param  pdd    Per_Display_Data
- *  @param  include_dsa_internal report internal dsa stats, if available
- *  @param depth  logical indentation depth
+ * @param  pdd    Per_Display_Data
+ * @param  include_dsa_internal report internal dsa stats, if available
+ * @param depth  logical indentation depth
  */
 void pdd_report_all_per_display_elapsed_stats(bool include_dsa_internal, int depth) {
    rpt_label(depth, "Per display elapsed time");
@@ -788,8 +606,8 @@ void pdd_report_all_per_display_elapsed_stats(bool include_dsa_internal, int dep
 
 /** Resets the sleep-multiplier value for a display
  *
- *  @param  pdd         #Per_Display_Data instance
- *  @param  multiplier  new sleep-multiplier value
+ * @param  pdd         #Per_Display_Data instance
+ * @param  multiplier  new sleep-multiplier value
  */
 void pdd_reset_multiplier(Per_Display_Data * pdd, DDCA_Sleep_Multiplier multiplier) {
    pdd->user_sleep_multiplier = multiplier;
@@ -802,13 +620,13 @@ void pdd_reset_multiplier(Per_Display_Data * pdd, DDCA_Sleep_Multiplier multipli
 
 /** Returns the sleep-multiplier in effect for the specified display.
  *
- *  The sleep-multiplier is, in descending order
- *  - Obtained from the dynamic sleep algorithm, if one is in effect
- *  - Obtained from the command line or configuration file
- *  - Default sleep-multiplier (1.0)
+ * The sleep-multiplier is, in descending order
+ * - Obtained from the dynamic sleep algorithm, if one is in effect
+ * - Obtained from the command line or configuration file
+ * - Default sleep-multiplier (1.0)
  *
- *  @param  pdd Per_Display_Data for the display
- *  @return sleep-multiplier
+ * @param  pdd Per_Display_Data for the display
+ * @return sleep-multiplier
  */
 DDCA_Sleep_Multiplier pdd_get_adjusted_sleep_multiplier(Per_Display_Data * pdd) {
    bool debug = false;
@@ -829,11 +647,11 @@ DDCA_Sleep_Multiplier pdd_get_adjusted_sleep_multiplier(Per_Display_Data * pdd) 
 
 /** Called from the retry loop when a retryable failure occurs in a write-read operation.
  *
- *  Note this is NOT called when the final try in a write-read loop fails.
+ * Note this is NOT called when the final try in a write-read loop fails.
  *
- *  @param  pdd              per display data instance
- *  @param  ddcrc            status code of write-read operation
- *  @param  remaining_tries  tries remaining in loop
+ * @param  pdd              per display data instance
+ * @param  ddcrc            status code of write-read operation
+ * @param  remaining_tries  tries remaining in loop
  *
  *
  */
@@ -851,11 +669,11 @@ void pdd_note_retryable_failure(Per_Display_Data * pdd, DDCA_Status ddcrc, int r
 
 /** Called after then final try in a write-read retry loop, which may have succeeded or failed.
  *
- *  @param  pdd
- *  @param  ddcrc
- *  @param  tries  number of tries that occurred
+ * @param  pdd
+ * @param  ddcrc
+ * @param  tries  number of tries that occurred
  *
- *  Resets the per-loop counters for the next retryable operation.
+ * Resets the per-loop counters for the next retryable operation.
  */
 void  pdd_record_final(Per_Display_Data * pdd, DDCA_Status ddcrc, int tries) {
    if (pdd->dynamic_sleep_active) {
@@ -911,6 +729,9 @@ void init_per_display_data() {
    RTTI_ADD_FUNC(pdd_cross_display_operation_end);
    RTTI_ADD_FUNC(pdd_get_adjusted_sleep_multiplier);
 
+   g_mutex_init(&pdd_state_mutex);
+   g_cond_init(&pdd_state_cond);
+
    per_display_data_hash = g_hash_table_new_full(g_direct_hash, NULL, NULL, per_display_data_destroy);
 }
 
@@ -918,5 +739,7 @@ void terminate_per_display_data() {
    if (per_display_data_hash) {
       g_hash_table_destroy(per_display_data_hash);
    }
+   g_mutex_clear(&pdd_state_mutex);
+   g_cond_clear(&pdd_state_cond);
 }
 
