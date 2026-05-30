@@ -26,6 +26,8 @@ typedef struct {
    char         marker[4];
    DDCA_IO_Path io_path;
    GMutex       display_mutex;
+   GCond        display_cond;             // Signaled when the lock is released
+   bool         is_locked;                // Predicate: true if display is busy
    GThread *    display_mutex_thread;     // thread owning mutex
    intmax_t     linux_thread_id;
 } Display_Lock_Record;
