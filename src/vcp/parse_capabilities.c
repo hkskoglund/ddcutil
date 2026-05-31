@@ -375,7 +375,7 @@ parse_vcp_segment(
          }
       }
       if (!feature_code_ok) {
-         char * s = g_strdup_printf("Feature %.*s (Invalid code)",1,st);
+         char * s = g_strdup_printf("Feature %.*s (Invalid code)", len, st);
          g_ptr_array_add(messages, s);
          // f0printf(ferr(), "Feature: %.*s (invalid code)\n", 1, st);
          if (result == CAPABILITIES_VALID)
@@ -386,10 +386,12 @@ parse_vcp_segment(
          // find matching )
          char * value_end = find_closing_paren(pos, end);
          if (value_end == end) {
-            g_ptr_array_add(messages, g_strdup("Value parse terminated without closing parenthesis") );
-            // TODO: recover from error, this is bad data from the monitor
-            result = CAPABILITIES_INVALID;
-            goto bye;  // Error is fatal
+            char * s = g_strdup_printf("VCP code 0x%02x: Value segment |%.*s| lacks closing parenthesis", cur_feature_id, (int)(end - pos), pos);
+            g_ptr_array_add(messages, s);
+            // Recover: Treat the rest of the segment as the value, or skip it
+            result = CAPABILITIES_USABLE;
+            pos = end; 
+            goto bye;
          }
          value_start = pos+1;
          value_len = value_end - (pos + 1);
@@ -496,7 +498,7 @@ parse_vcp_segment_new(
          }
       }
       if (!feature_code_ok) {
-         char * s = g_strdup_printf("Feature %.*s (Invalid code)",1,st);
+         char * s = g_strdup_printf("Feature %.*s (Invalid code)", len, st);
          g_ptr_array_add(messages, s);
          // f0printf(ferr(), "Feature: %.*s (invalid code)\n", 1, st);
          if (result == CAPABILITIES_VALID)
@@ -569,11 +571,11 @@ struct {
  *          BUT NOT THE LOCATIONS IT ADDRESSES
  */
 static Capabilities_Segment *
-next_capabilities_segment(char * start, int len, GPtrArray* messages, char * capabilities_staring_start)
+next_capabilities_segment(char * start, int len, GPtrArray* messages, char * capabilities_starting_start)
 {
    bool debug = false;
    DBGMSF(debug, "Starting. len=%d, start=%p -> |%.*s|", len, start, len, start);
-   const char * global_start = capabilities_staring_start; // was: start;
+   const char * global_start = capabilities_starting_start; // was: start;
    char * end = start+len;
    Capabilities_Segment * segment = calloc(1, sizeof(Capabilities_Segment));
    // n. Apple Cinema Display precedes segment name with blank
@@ -698,7 +700,7 @@ Parsed_Capabilities * parse_capabilities(
 
    // DBGMSG("Initial buf_len=%d, buf_start=%p -> |%.*s|", buf_len, buf_start, buf_len, buf_start);
    // Apple Cinema display violates spec, does not surround capabilities string with parens
-   if (buf_start[0] == '(') {
+   if (buf_len > 0 && buf_start[0] == '(') {
       if (buf_start[buf_len-1] != ')') {
             g_ptr_array_add(pcaps->messages,
                             g_strdup("Capabilities string lacks closing parenthesis"));
@@ -715,11 +717,15 @@ Parsed_Capabilities * parse_capabilities(
    while (buf_len > 0) {
       Capabilities_Segment * seg =
          next_capabilities_segment(buf_start, buf_len, pcaps->messages, capabilities_string_start);
+      if (!seg) {
+         pcaps->caps_validity = update_validity(pcaps->caps_validity, CAPABILITIES_USABLE);
+         break;
+      }
       if (seg->name_start == NULL)  {
          // error condition encountered
-         pcaps->caps_validity = CAPABILITIES_INVALID;
+         pcaps->caps_validity = update_validity(pcaps->caps_validity, CAPABILITIES_USABLE);
          free(seg);
-         break;
+         break; // Stop parsing instead of infinite loop
       }
       buf_start = seg->remainder_start;
       buf_len   = seg->remainder_len;
@@ -916,4 +922,3 @@ void test_parse_caps() {
 void init_parse_capabilities() {
    RTTI_ADD_FUNC(parse_capabilities);
 }
-

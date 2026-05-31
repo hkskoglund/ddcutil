@@ -48,7 +48,7 @@ static int      pdd_lock_count = 0;
 static int      pdd_unlock_count = 0;
 static int      pdd_cross_thread_operation_blocked_count = 0;
 
-DDCA_Sleep_Multiplier       default_user_sleep_multiplier = 1.0; // may be changed by --sleep-multiplier option
+DDCA_Sleep_Multiplier       default_user_sleep_multiplier = 2.0; // may be changed by --sleep-multiplier option
 User_Multiplier_Source default_user_multiplier_source = Default;
 
 void dbgrpt_per_display_data_locks(int depth) {
@@ -742,4 +742,3 @@ void terminate_per_display_data() {
    g_mutex_clear(&pdd_state_mutex);
    g_cond_clear(&pdd_state_cond);
 }
-

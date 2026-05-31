@@ -65,6 +65,10 @@ void show_flock(const char * filename, bool dest_syslog) {
    execute_shell_cmd_rpt(cmd, 1);  // *** TEMP ***
    
    GPtrArray * pids = execute_shell_cmd_collect(cmd);
+   if (!pids) {
+      rpt_label(1, "Could not retrieve process IDs holding the lock.");
+      goto bye;
+   }
    for (int ndx = 0; ndx < pids->len; ndx++) {
       char * spid = g_ptr_array_index(pids, ndx);
       rpt_vstring(2, "%s", spid);
@@ -81,12 +85,14 @@ void show_flock(const char * filename, bool dest_syslog) {
    }
    g_ptr_array_free(pids, true);
 
+bye:
    if (dest_syslog) {
       Null_Terminated_String_Array ntsa = end_capture_as_ntsa();
       for (int ndx = 0; ntsa[ndx]; ndx++) {
          char * s = ntsa[ndx];
+         if (*s != '\0')
+            s++;
          SYSLOG2(DDCA_SYSLOG_NOTICE, "%s", s);
-         // s++; // Note: Removed s++ as it incorrectly increments the local pointer without effect.
       }
       ntsa_free(ntsa, true);
    }
@@ -119,22 +125,26 @@ void explore_flock(int fd, const char * filename) {
    execute_shell_cmd_rpt(cmd, 1);
    
    GPtrArray * pids_locking_inode = execute_shell_cmd_collect(cmd);
-   rpt_vstring(1, "Processing locking inode %jd:", inode);
-   for (int ndx = 0; ndx < pids_locking_inode->len; ndx++) {
-      // cast to avoid coverity warning:
-      rpt_vstring(2, "%s", (char*) g_ptr_array_index(pids_locking_inode, ndx));
+   if (pids_locking_inode) {
+      rpt_vstring(1, "Processing locking inode %jd:", inode);
+      for (int ndx = 0; ndx < pids_locking_inode->len; ndx++) {
+         // cast to avoid coverity warning:
+         rpt_vstring(2, "%s", (char*) g_ptr_array_index(pids_locking_inode, ndx));
+      }
+      g_ptr_array_free(pids_locking_inode, true);
    }
-   g_ptr_array_free(pids_locking_inode, true); // FIXED: Memory Leak
 
    g_snprintf(cmd, sizeof(cmd), "cat /proc/%jd/status | grep -E -e Name -e State -e '^Pid:'", pid);
    execute_shell_cmd_rpt(cmd, 1);
    
    GPtrArray * pids = execute_shell_cmd_collect(cmd);
-   for (int ndx = 0; ndx < pids->len; ndx++) {
-      // cast to avoid coverity warning
-      rpt_vstring(3, "%s", (char *) g_ptr_array_index(pids, ndx));
+   if (pids) {
+      for (int ndx = 0; ndx < pids->len; ndx++) {
+         // cast to avoid coverity warning
+         rpt_vstring(3, "%s", (char *) g_ptr_array_index(pids, ndx));
+      }
+      g_ptr_array_free(pids, true);
    }
-   g_ptr_array_free(pids, true); // FIXED: Memory Leak
 }
 
 #ifdef EXPERIMENTAL_FLOCK_RECOVERY
@@ -190,7 +200,7 @@ Status_Errno flock_lock_by_fd(int fd, const char * filename, bool wait) {
    DBGTRC_STARTING(debug, DDCA_TRC_BASE, "fd=%d, filename=%s, wait=%s", fd, filename, SBOOL(wait));
 
    int operation = LOCK_EX | LOCK_NB;
-   int total_wait_millisec = 0;
+   uint64_t total_wait_millisec = 0;
    uint64_t max_wait_millisec = wait ? flock_max_wait_millisec : 0;
    
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
@@ -202,7 +212,7 @@ Status_Errno flock_lock_by_fd(int fd, const char * filename, bool wait) {
 
    while (true) {
       DBGTRC_NOPREFIX(debug || debug_flock, DDCA_TRC_NONE,
-            "Calling flock(%d,0x%04x), filename=%s flock_call_ctr=%d, total_wait_millisec %d...",
+            "Calling flock(%d,0x%04x), filename=%s flock_call_ctr=%d, total_wait_millisec %" PRIu64 "...",
             fd, operation, filename, flock_call_ctr, total_wait_millisec);
 
       flock_call_ctr++;
@@ -224,7 +234,7 @@ Status_Errno flock_lock_by_fd(int fd, const char * filename, bool wait) {
             filename, flock_call_ctr, psc_desc(-errsv));
 
       if (total_wait_millisec > max_wait_millisec) {
-         DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "Max wait time %" PRIu64 " milliseconds exceeded after %d flock() calls",
+         DBGTRC_NOPREFIX(true, TRACE_GROUP, "Max wait time %" PRIu64 " milliseconds exceeded after %d flock() calls",
                max_wait_millisec, flock_call_ctr);
          SYSLOG2(DDCA_SYSLOG_ERROR, "Max wait time %" PRIu64 " milliseconds exceeded after %d flock() calls",
                max_wait_millisec, flock_call_ctr);
@@ -264,8 +274,8 @@ Status_Errno flock_lock_by_fd(int fd, const char * filename, bool wait) {
          SYSLOG2(DDCA_SYSLOG_NOTICE, "flock() for %s succeeded after %d calls", filename, flock_call_ctr);
       }
    } else {
-      DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "flock() for %s failed on %d calls", filename, flock_call_ctr);
-      if (IS_DBGTRC(true, DDCA_TRC_NONE)) {
+      DBGTRC_NOPREFIX(true, TRACE_GROUP, "flock() for %s failed on %d calls", filename, flock_call_ctr);
+      if (IS_DBGTRC(true, TRACE_GROUP)) {
          DBGMSG("Flock diagnostics:");
          show_flock(filename, false);
          show_backtrace(0);

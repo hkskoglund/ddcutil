@@ -879,9 +879,23 @@ Error_Info * i2c_check_open_bus_alive(Display_Handle * dh) {
 
    // 5. Check Power/Sleep State (DPMS) 
    // Checked FIRST because a sleeping monitor will cause x37 to appear unresponsive.
-   if (dpms_check_drm_asleep_by_businfo(businfo)) {
-      err = ERRINFO_NEW(DDCRC_DPMS_ASLEEP, "/dev/i2c-%d is asleep", businfo->busno);
-      goto exit_trace;
+   for (tryctr = 0; tryctr < max_tries; tryctr++) {
+      if (tryctr > 0) {
+         SLEEP_MILLIS_WITH_SYSLOG2(DDCA_SYSLOG_WARNING, retry_delay_ms, 
+                                   "Retrying DPMS check for /dev/i2c-%d (%d/%d)", 
+                                   businfo->busno, tryctr + 1, max_tries);
+      }
+      if (!dpms_check_drm_asleep_by_businfo(businfo)) {
+         if (tryctr > 0) {
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "/dev/i2c-%d: DPMS state 'On' confirmed after %d retries", 
+                    businfo->busno, tryctr);
+         }
+         break;
+      }
+      if (tryctr == max_tries - 1) {
+         err = ERRINFO_NEW(DDCRC_DPMS_ASLEEP, "/dev/i2c-%d is asleep", businfo->busno);
+         goto exit_trace;
+      }
    }
 
    // 6. Check Slave Address x37 Responsiveness

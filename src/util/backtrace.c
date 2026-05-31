@@ -52,7 +52,9 @@ static char * extract_function(char * bt_line, bool name_only) {
    char * result = NULL;
    char * start = strchr(bt_line, '(');
    if (!start) {
-      result = g_strdup("???");
+      // If we can't find the function name via '(', return the whole line.
+      // This preserves at least the binary name and memory address.
+      result = g_strdup(bt_line);
    }
    else {
       start++;          // character after paren
@@ -216,4 +218,3 @@ void backtrace_to_syslog(int syslog_priority, int stack_adjust) {
       g_ptr_array_free(callstack, true);
    }
 }
-

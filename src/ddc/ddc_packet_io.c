@@ -862,6 +862,14 @@ evaluate_ddc_error(
       break;
 
    case -EIO:
+   case -EREMOTEIO:
+   result.retryable      = true;
+   result.fatal_io_error = true;
+   DBGTRC_NOPREFIX(debug, TRACE_GROUP,
+         "Transport error, retrying: %s",
+         psc_name_code(psc));
+   break;
+
    case -EBADF:
    case -ENXIO:
       result.retryable    = false;
@@ -1271,7 +1279,7 @@ ddc_write_read_with_retry(
        * Detect probable monitor disconnect after
        * fatal transport-level failures.
        */
-      if ((psc == -EIO || psc == -ENXIO) &&
+      if ((psc == -EIO || psc == -ENXIO || psc == -EREMOTEIO) &&
           execution_mode == MODE_LIBDDCUTIL)
       {
          Error_Info * err =
@@ -1346,6 +1354,14 @@ ddc_write_read_with_retry(
                dh,
                psc,
                adjusted_remaining);
+
+         /*
+          * If the error was a transport-level failure (Linux errno), it likely
+          * bypassed the internal DDC spec timeouts. Add a recovery delay.
+          */
+         if (eval.fatal_io_error || psc == -EBUSY) {
+            TUNED_SLEEP_WITH_TRACE(dh, SE_POST_WRITE, "Retry recovery delay");
+         }
       }
    }
 
@@ -1611,9 +1627,13 @@ ddc_write_only_with_retry(
       int remaining_tries = max_tries - tryctr;
       if (remaining_tries > 0) {
          pdd_note_retryable_failure_by_dh(dh, psc, remaining_tries);
+
+         if (eval.fatal_io_error || psc == -EBUSY) {
+            TUNED_SLEEP_WITH_TRACE(dh, SE_POST_WRITE, "Retry recovery delay");
+         }
       }
 
-      if ((psc == -EIO || psc == -ENXIO) && execution_mode == MODE_LIBDDCUTIL) {
+      if ((psc == -EIO || psc == -ENXIO || psc == -EREMOTEIO) && execution_mode == MODE_LIBDDCUTIL) {
          Error_Info * err = i2c_check_open_bus_alive(dh);
          if (err) {
             if (err->status_code == DDCRC_DISCONNECTED)

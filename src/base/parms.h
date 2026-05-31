@@ -137,10 +137,10 @@
 // Retry interval and max tries when checking that a display handle
 // is still valid
 #define CHECK_OPEN_BUS_ALIVE_RETRY_MILLISEC 200
-#define CHECK_OPEN_BUS_ALIVE_MAX_TRIES 10
+#define CHECK_OPEN_BUS_ALIVE_MAX_TRIES 20
 
 // During bus detection, retry interval and max tries for X37 detection
-#define DETECT_X37_MAX_TRIES 10
+#define DETECT_X37_MAX_TRIES 20
 #define DETECT_X37_RETRY_MILLISEC 400
 
 
@@ -155,7 +155,7 @@
 
 // When checking that DDC communication has become enabled,
 // checks occur at increasing multiples of this value.
-#define WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLISEC 500
+#define WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLISEC 2000
 
 //
 // *** Miscellaneous

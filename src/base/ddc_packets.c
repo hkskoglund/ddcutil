@@ -272,7 +272,7 @@ create_empty_ddc_packet(int max_size, const char * tag) {
    packet->type = DDC_PACKET_TYPE_NONE;
    packet->parsed.raw_parsed = NULL;
 
-   DBGTRC_RET_STRUCT(debug, TRACE_GROUP, DDC_Packet, dbgrpt_packet, packet);
+   DBGTRC_RET_STRUCT(debug, TRACE_GROUP, "DDC_Packet", dbgrpt_packet, packet);
    return packet;
 }
 
@@ -623,8 +623,6 @@ create_ddc_base_response_packet(
 
    ASSERT_IFF(result==DDCRC_OK, *packet_ptr_loc);
    DBGTRC_RET_DDCRC2(debug, TRACE_GROUP, result, *packet_ptr_loc, "*packet_ptr_loc=%p", *packet_ptr_loc);
-   if (*packet_ptr_loc && IS_DBGTRC(debug,TRACE_GROUP))
-      dbgrpt_packet(*packet_ptr_loc, 2);
    return result;
 }
 
@@ -695,8 +693,6 @@ create_ddc_response_packet(
 
    ASSERT_IFF( result==DDCRC_OK, *packet_ptr_loc);
    DBGTRC_RET_DDCRC2(debug, TRACE_GROUP, result, *packet_ptr_loc, "*packet_ptr_loc=%p", *packet_ptr_loc);
-   if (*packet_ptr_loc && IS_DBGTRC(debug,TRACE_GROUP))
-      dbgrpt_packet(*packet_ptr_loc, 2);
    return result;
 }
 
@@ -1025,14 +1021,15 @@ create_ddc_typed_response_packet(
       }
    }
 
+   if ( (debug || IS_TRACING()) && *packet_ptr_loc)
+      dbgrpt_packet(*packet_ptr_loc, 2);
+
    if (rc != DDCRC_OK && *packet_ptr_loc) {
       free_ddc_packet(*packet_ptr_loc);
       *packet_ptr_loc = NULL;
    }
 
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "*packet_ptr_loc=%p", *packet_ptr_loc);
-   if ( (debug || IS_TRACING()) && rc >= 0)
-      dbgrpt_packet(*packet_ptr_loc, 2);
 
    ASSERT_IFF(rc == 0, *packet_ptr_loc);
    return rc;
@@ -1263,4 +1260,3 @@ void init_ddc_packets() {
    RTTI_ADD_FUNC(create_ddc_typed_response_packet);
    RTTI_ADD_FUNC(interpret_vcp_feature_response_std);
 }
-
