@@ -157,10 +157,11 @@ typedef struct {
  *  #Successful_Invocation structs
  *
  *  @param  size  buffer size (number of entries)
- *  @return newly allocated #Circular_Integer_Buffer
+ *  @return newly allocated #Circular_Invocation_Result_Buffer
  */
 static Circular_Invocation_Result_Buffer *
 cirb_new(int size) {
+   assert(size > 0);
    Circular_Invocation_Result_Buffer * cirb = calloc(1, sizeof(Circular_Invocation_Result_Buffer));
    cirb->values = calloc(size, sizeof(Successful_Invocation));
    cirb->size = size;
@@ -183,12 +184,14 @@ cirb_free(Circular_Invocation_Result_Buffer * cirb) {
 
 /** Appends a #Successful_Invocation struct to a #Circular_Invocation_Result_Buffer.
  *
- *  @param   cirb  pointer to #Circular_Integer_Buffer
+ *  @param   cirb  pointer to #Circular_Invocation_Result_Buffer
  *  @param   value value to append
  */
 static void
 cirb_add(Circular_Invocation_Result_Buffer* cirb, Successful_Invocation value) {
    bool debug = false;
+   assert(cirb);
+   assert(cirb->values);
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "cirb=%p, cirb->nextpos=%2d, cirb->ct=%2d, value=%s",
          cirb, cirb->nextpos, cirb->ct, si_repr_t(value));
     cirb->values[cirb->nextpos] = value;
@@ -212,6 +215,7 @@ static int
 cirb_logical_to_physical_index(Circular_Invocation_Result_Buffer *cirb, int logical) {
    bool debug = false;
    int physical = -1;
+   assert(cirb);
    if (logical < cirb->ct) {
       physical = (cirb->ct < cirb->size)
                        ? logical
@@ -229,7 +233,7 @@ cirb_logical_to_physical_index(Circular_Invocation_Result_Buffer *cirb, int logi
  *
  *  @param  cirb     pointer to a #Circular_Invocation_Result_Buffer
  *  @param  logical  logical index, 0 based
- *  @return #Successful_Invocation_Result value, {-1, -1, 0} if not found
+ *  @return #Successful_Invocation value, {-1, -1, 0} if not found
  */
 static Successful_Invocation
 cirb_get_logical(Circular_Invocation_Result_Buffer *cirb, int logical) {
@@ -480,7 +484,7 @@ dsa2_reset_results_table(int busno, DDCA_Sleep_Multiplier sleep_multiplier)
 
 /** Returns the #Results_Table for an I2C bus number
  *
- *  @param  bus number
+ *  @param  bus I2C bus number
  *  @return pointer to #Results_Table (may be newly created)
  */
 Results_Table *
@@ -707,11 +711,11 @@ int dsa2_next_retry_step(int prev_step, int remaining_tries)
     int adjustment = (remaining_steps + divisor - 1) / divisor;
 
     result_step = prev_step + adjustment;
+    // Clamp the result to step_last
     if (result_step > step_last)
        result_step = step_last;
 
 bye:
-    // Clamp the result to step_last
     DBGTRC_DONE(debug, TRACE_GROUP, "Returning: %d", result_step);
     return result_step;
 }
@@ -753,7 +757,7 @@ dsa2_adjust_for_rcnt_successes(Results_Table * rtable) {
    Successful_Invocation latest_values[Max_Recent_Values];
    int actual_lookback = cirb_get_latest(
                               rtable->recent_values,
-                              10,     // rtable->lookback,
+                              rtable->cur_lookback,
                               latest_values);
    assert(actual_lookback > 0);
    int max_tryct = 0;
@@ -817,8 +821,6 @@ dsa2_adjust_for_rcnt_successes(Results_Table * rtable) {
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "latest_avg_tryct = %4.1f", rtable->latest_avg_tryct_10/10.0);
       if (next_step < step_last) {
          next_step = rtable->cur_step + 1;
-         rtable->total_steps_up++;
-         rtable->adjustments_up++;
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno=%d, Incremented cur_step. New value: %d",
                                             rtable->busno, next_step);
       }
@@ -836,8 +838,6 @@ dsa2_adjust_for_rcnt_successes(Results_Table * rtable) {
 
       if (next_step > floor) {
          next_step = rtable->cur_step - 1;
-         rtable->total_steps_down++;
-         rtable->adjustments_down++;
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno=%d, Decremented cur_step. New value: %d", rtable->busno, next_step);
       }
       else {
@@ -1362,9 +1362,10 @@ dsa2_restore_persistent_stats() {
          bool ok = (piecect >= min_pieces);
          if (ok) {
             busno = i2c_name_to_busno(pieces[fieldndx++]);    // field 0
-            rtable = new_results_table(busno);
-            // rtable->initial_step_from_cache = true;
             ok = (busno >= 0 && busno <= I2C_BUS_MAX);
+            if (ok) 
+               rtable = new_results_table(busno);
+            // rtable->initial_step_from_cache = true;
          }
          assert(!ok || rtable);
 
