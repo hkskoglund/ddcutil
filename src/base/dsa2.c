@@ -428,7 +428,7 @@ get_edid_checkbyte(int busno) {
    if (!bus_info)
       SEVEREMSG("i2c_find_bus_info_by_busno(%d) failed!", busno);
    assert(bus_info);
-   Byte checkbyte = bus_info->edid->bytes[127];
+   Byte checkbyte = (bus_info->edid) ? bus_info->edid->bytes[127] : 0;
    DBGTRC_EXECUTED(debug, TRACE_GROUP, "busno=%d, returning 0x%02x", busno, checkbyte);
    return checkbyte;
 }
@@ -486,12 +486,13 @@ dsa2_get_results_table_by_busno(int busno, bool create_if_not_found) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "busno=%d, create_if_not_found=%s",
                                          busno, sbool(create_if_not_found));
-   assert(busno <= I2C_BUS_MAX);
+   assert(busno >= 0 && busno <= I2C_BUS_MAX);
+   Byte current_checkbyte = get_edid_checkbyte(busno);
    Results_Table * rtable = results_tables[busno];
    if (rtable) {
       rtable->state |= RTABLE_BUS_DETECTED;
       if ( (rtable->state & RTABLE_FROM_CACHE) && !(rtable->state & RTABLE_EDID_VERIFIED)) {
-         if (get_edid_checkbyte(busno) != rtable->edid_checksum_byte) {
+         if (current_checkbyte != rtable->edid_checksum_byte) {
             LOGABLE_MSG(DDCA_SYSLOG_NOTICE,
                "Discarding cached sleep adjustment data for bus /dev/i2c-%d. EDID has changed.", busno);
             DBGTRC_NOPREFIX(debug, TRACE_GROUP, "EDID verification failed. busno=%d", busno);
@@ -511,7 +512,7 @@ dsa2_get_results_table_by_busno(int busno, bool create_if_not_found) {
       rtable->cur_step = initial_step;
       rtable->cur_retry_loop_step = initial_step;
       rtable->state = RTABLE_BUS_DETECTED;
-      rtable->edid_checksum_byte = get_edid_checkbyte(busno);
+      rtable->edid_checksum_byte = current_checkbyte;
    }
    DBGTRC_RET_STRUCT(debug, TRACE_GROUP, "Results_Table", dbgrpt_results_table, rtable);
    return rtable;
@@ -754,7 +755,6 @@ dsa2_adjust_for_rcnt_successes(Results_Table * rtable) {
                               latest_values);
    assert(actual_lookback > 0);
    int max_tryct = 0;
-   int min_tryct = 99;
    int total_tryct = 0;
 
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "actual_lookback=%d", actual_lookback);
@@ -762,8 +762,6 @@ dsa2_adjust_for_rcnt_successes(Results_Table * rtable) {
       total_tryct += latest_values[ndx].tryct;
       if (latest_values[ndx].tryct > max_tryct)
             max_tryct = latest_values[ndx].tryct;
-      if (latest_values[ndx].tryct < min_tryct)
-            min_tryct = latest_values[ndx].tryct;
    }
    int last_value_pos = actual_lookback - 1;
    int most_recent_step = latest_values[last_value_pos].required_step;
@@ -796,8 +794,8 @@ dsa2_adjust_for_rcnt_successes(Results_Table * rtable) {
       g_ptr_array_free(svals, true);
    }
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-         "max_tryct = %d, min_tryct = %d, total_tryct = %d, most_recent_step=%d",
-         max_tryct, min_tryct, total_tryct, most_recent_step);
+         "max_tryct = %d, total_tryct = %d, most_recent_step=%d",
+         max_tryct, total_tryct, most_recent_step);
    // show_backtrace(0);
 
 
@@ -816,14 +814,14 @@ dsa2_adjust_for_rcnt_successes(Results_Table * rtable) {
    {
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "latest_avg_tryct = %4.1f", rtable->latest_avg_tryct_10/10.0);
       if (next_step < step_last) {
-         next_step = rtable->cur_step++;
+         next_step = rtable->cur_step + 1;
          rtable->total_steps_up++;
          rtable->adjustments_up++;
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno=%d, Incremented cur_step. New value: %d",
-                                            rtable->busno, rtable->cur_step);
+                                            rtable->busno, next_step);
       }
       else {
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Not inccrementing cur_step above step_last=%d", step_last);
+            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Not incrementing cur_step above step_last=%d", step_last);
       }
    }
    else
@@ -831,12 +829,14 @@ dsa2_adjust_for_rcnt_successes(Results_Table * rtable) {
             && dsa2_too_few_errors(max_tryct, total_tryct, actual_lookback)
             && rtable->cur_step > 0)
    {
-      int floor = MIN(rtable->null_msg_max_step_for_success, 3);  // is this a good number?
+      // Use a safe floor; don't go below the last known null-message step or the absolute floor
+      int floor = MAX(rtable->null_msg_max_step_for_success, dsa2_step_floor);
+
       if (next_step > floor) {
          next_step = rtable->cur_step - 1;
          rtable->total_steps_down++;
          rtable->adjustments_down++;
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno=%d, Decremented cur_step. New value: %d", rtable->busno, rtable->cur_step);
+         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno=%d, Decremented cur_step. New value: %d", rtable->busno, next_step);
       }
       else {
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Not decrementing cur_step below floor=%d", floor);
@@ -852,7 +852,7 @@ dsa2_adjust_for_rcnt_successes(Results_Table * rtable) {
 }
 
 
-/** Called at the bottom of each try loop that fails in #ddc_read_write_with_retry().
+/** Called at the bottom of each try loop that fails in ddc_write_read_with_retry().
  *
  *  Based on the number of tries remaining, may increment the retry_loop_step
  *  for the next step execution in the current loop.
@@ -864,9 +864,13 @@ dsa2_adjust_for_rcnt_successes(Results_Table * rtable) {
 void
 dsa2_note_retryable_failure(Results_Table * rtable, DDCA_Status ddcrc,  int remaining_tries) {
    bool debug = false;
+   assert(rtable);
+   if (!dsa2_enabled) {
+      return;
+   }
+
    DBGTRC_STARTING(debug, TRACE_GROUP, "busno=%d, rtable=%p, ddcrc=%s, remaining_tries=%d, dsa2_enabled=%s",
          rtable->busno, rtable, psc_name(ddcrc), remaining_tries, sbool(dsa2_enabled));
-   assert(rtable);
    rtable->retryable_failure_ct++;
    if (ddcrc == DDCRC_NULL_RESPONSE) {
       rtable->cur_retry_loop_null_msg_ct++;
@@ -890,13 +894,13 @@ dsa2_note_retryable_failure(Results_Table * rtable, DDCA_Status ddcrc,  int rema
  *  a #Successful_Invocation record is added to the Circular Invocation
  *  Response buffer. The results table for the bus is updated.
  *  Depending on how many tries were required, the current step
- *  may be adjusted up or down. The cur_retry_loop_step is reset to the
- *  (possibly updated) cur_loop_step, ready to be used on the next
+ *  may be adjusted up or down. The cur_retry_loop_step is reset to
+ *  cur_step, ready to be used on the next
  *  #ddc_write_read_with_retry() operation.
  *
  *  If ddcrc != 0 (the operation failed, either because of a fatal error
- *  or retries exhausted) it's not clear what to do.  Currently just
- *  cur_retry_loop_step is set to the global initial_step.
+ *  or retries exhausted), the current step is incremented to provide 
+ *  a longer sleep for the next operation.
  *
  *  @param  rtable  #Results_Table for device
  *  @param  ddcrc   #ddc_write_read_with_retry() return code
@@ -946,23 +950,19 @@ dsa2_record_final(
                "busno=%d, Incremented cur_step for null_msg_ct=%d. New value: %d",
                rtable->busno, rtable->cur_retry_loop_null_msg_ct, next_cur_step);
       }
-      else if (tries > Target_Max_Tries){    // 4
+      else if (tries > Target_Max_Tries){
          // Too many tries. Unconditionally increase rtable->cur_step
          next_cur_step = MIN(rtable->cur_retry_loop_step+1, step_last);
          DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-               "busno=%d, Incremented cur_step for tries > 4. New value: %d",
+               "busno=%d, Incremented cur_step for tries > Target_Max_Tries. New value: %d",
                rtable->busno, next_cur_step);
       }
-      else if (tries > 2) {
-         rtable->remaining_interval -= 1;
-         if (rtable->remaining_interval == 0) {
+      else {
+         rtable->remaining_interval--;
+         if (rtable->remaining_interval <= 0) {
             next_cur_step = dsa2_adjust_for_rcnt_successes(rtable);
             rtable->remaining_interval = adjustment_interval;
          }
-      }
-      else {
-         next_cur_step = dsa2_adjust_for_rcnt_successes(rtable);
-         rtable->remaining_interval = adjustment_interval;
       }
    }
 
@@ -1133,7 +1133,7 @@ dsa2_save_persistent_stats() {
       goto bye;
    }
    // DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Opened %s", stats_fn);
-   for (int ndx = 0; ndx < I2C_BUS_MAX; ndx++) {
+   for (int ndx = 0; ndx <= I2C_BUS_MAX; ndx++) {
       if (results_tables[ndx] && (results_tables[ndx]->state & RTABLE_BUS_DETECTED))
          results_tables_ct++;
    }
@@ -1163,7 +1163,7 @@ dsa2_save_persistent_stats() {
    }
 #endif
 
-   for (int ndx = 0; ndx < I2C_BUS_MAX; ndx++) {
+   for (int ndx = 0; ndx <= I2C_BUS_MAX; ndx++) {
       if (results_tables[ndx]) {
          Results_Table * rtable = results_tables[ndx];
          if (debug)
@@ -1208,7 +1208,10 @@ dsa2_save_persistent_stats() {
          fputc('\n', stats_file);
       }
    }
-   fclose(stats_file);
+   if (fclose(stats_file) != 0) {
+      result = -errno;
+      MSG_W_SYSLOG(DDCA_SYSLOG_ERROR, "Error closing %s: %s", stats_fn, strerror(errno));
+   }
 bye:
    free(stats_fn);
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result,
@@ -1359,7 +1362,7 @@ dsa2_restore_persistent_stats() {
             busno = i2c_name_to_busno(pieces[fieldndx++]);    // field 0
             rtable = new_results_table(busno);
             // rtable->initial_step_from_cache = true;
-            ok = (busno >= 0);
+            ok = (busno >= 0 && busno <= I2C_BUS_MAX);
          }
          assert(!ok || rtable);
 
@@ -1412,7 +1415,7 @@ dsa2_restore_persistent_stats() {
          }
          else {
             rtable->state = RTABLE_FROM_CACHE;
-            results_tables[busno] = rtable;
+            results_tables[rtable->busno] = rtable;
             if (debug)
                dbgrpt_results_table(rtable, 1);
          }
