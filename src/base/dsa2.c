@@ -253,6 +253,8 @@ cirb_get_latest(Circular_Invocation_Result_Buffer * cirb,
                 int ct,
                 Successful_Invocation latest_values[])
 {
+   assert(cirb && latest_values);
+   assert(ct <= cirb->size); 
    if (ct < 0)
       ct = cirb->ct;
 
@@ -593,7 +595,7 @@ dsa2_reset_multiplier(DDCA_Sleep_Multiplier multiplier) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "multiplier=%5.2f", multiplier);
    initial_step = dsa2_multiplier_to_step(multiplier);
-   for (int ndx = 0; ndx < I2C_BUS_MAX; ndx++) {
+   for (int ndx = 0; ndx <= I2C_BUS_MAX; ndx++) {
       if (results_tables[ndx]) {
          Results_Table * rtable = results_tables[ndx];
          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Processing Results_Table for /dev/i2c-%d", rtable->busno);
@@ -1403,10 +1405,9 @@ dsa2_restore_persistent_stats() {
          }
 
          // field 1: start from field 7, format 2: start from field 5
-         if (piecect >= min_pieces) {   // handle no Successful_Invocation data
-            for (int ndx = min_pieces; ndx < piecect; ndx++) {
-               ok = ok && cirb_parse_and_add(rtable->recent_values, pieces[ndx]);
-            }
+         for (int ndx = min_pieces; ok && ndx < piecect; ndx++) {
+            // handle no Successful_Invocation data by loop condition
+            ok = cirb_parse_and_add(rtable->recent_values, pieces[ndx]);
          }
          if (!ok) {
             all_ok = false;
