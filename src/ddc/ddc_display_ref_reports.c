@@ -294,7 +294,10 @@ ddc_report_display_by_dref(Display_Ref * dref, int depth) {
             dref_short_name_t(dref->actual_display));
       break;
    case DISPNO_INVALID:   // -1
-      rpt_vstring(depth, "Invalid display");
+      if (businfo && (businfo->flags & (I2C_BUS_LVDS_OR_EDP | I2C_BUS_APPARENT_LAPTOP | I2C_BUS_LAPTOP)))
+         rpt_vstring(depth, "Display laptop");
+      else
+         rpt_vstring(depth, "Invalid display");
       break;
    case 0:          // valid display, no assigned display number
       d1 = depth;   // adjust indent  ??
