@@ -644,14 +644,14 @@ static bool vdbgtrc(
                            (tag_output) ? " (J)" : "");
             }
             syslog(LOG_DEBUG, "%s%s", (tag_output) ? "&&" : "", syslog_msg);
-            free(syslog_msg);
+            g_free(syslog_msg);
          }
          else if ( (options & DBGTRC_OPTIONS_SEVERE) && test_emit_syslog(DDCA_SYSLOG_ERROR)) {
             char * syslog_msg = g_strdup_printf("%s(%-30s) %s%s%s",
                                      thread_prefix, funcname, retval_info, base_msg,
                                      (tag_output) ? " (K)" : ""  );
             syslog(LOG_ERR, "%s%s", (tag_output) ? "&&" : "", syslog_msg);
-            free(syslog_msg);
+            g_free(syslog_msg);
          }
          else if (redirect_reports_to_syslog) {
             syslog(LOG_NOTICE, "%s%s(%-30s) %s%s%s",
@@ -1205,7 +1205,7 @@ Null_Terminated_String_Array
 end_capture_as_ntsa() {
    char * result = end_capture();
    Null_Terminated_String_Array lines = strsplit(result, "\n");
-   free(result);
+   g_free(result);
    return lines;
 }
 
@@ -1318,7 +1318,7 @@ void detect_stdout_stderr_redirection() {
          free(s);
       }
       DBG("Init system: %s", initsys);
-      free(initsys);
+      g_free(initsys);
 
       char * journalstream = getenv("JOURNAL_STREAM");  // do not free
       DBG("$JOURNAL_STREAM = %s", journalstream);

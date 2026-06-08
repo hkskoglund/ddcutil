@@ -277,7 +277,7 @@ get_fallback_hiddev_edid(int fd, struct hiddev_devinfo * dev_info) {
                           dev_info->busnum, dev_info->devnum, dev_info->vendor, dev_info->product);
 
    Parsed_Edid * parsed_edid = NULL;
-   char * edid_source;
+   char * edid_source = NULL;
    struct model_sn_pair * model_sn = NULL;
 
    // Special handling for Eizo monitors
@@ -334,7 +334,7 @@ get_fallback_hiddev_edid(int fd, struct hiddev_devinfo * dev_info) {
 
    if (model_sn)
       free_model_sn_pair(model_sn);
-   if (parsed_edid)
+   if (parsed_edid && edid_source)
       STRLCPY(parsed_edid->edid_source, edid_source, EDID_SOURCE_FIELD_SIZE);
    DBGTRC_DONE(debug, TRACE_GROUP, "Returning: %p", parsed_edid);
    return parsed_edid;

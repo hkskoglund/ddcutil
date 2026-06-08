@@ -46,6 +46,8 @@ static DDCA_Feature_Value_Entry xca_v22_osd_button_sh_values[];
 
 static bool vcp_feature_codes_initialized = false;
 
+static VCP_Feature_Table_Entry * vcp_feature_ptr_map[256];
+
 //
 // Functions implementing the VCPINFO command
 //
@@ -1089,16 +1091,9 @@ vcp_find_feature_by_hexid(DDCA_Vcp_Feature_Code id) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "id=0x%02x", id);
 
-   int ndx = 0;
-   VCP_Feature_Table_Entry * result = NULL;
-   for (;ndx < vcp_feature_code_count; ndx++) {
-      if (id == vcp_code_table[ndx].code) {
-         result = &vcp_code_table[ndx];
-         break;
-      }
-   }
+   VCP_Feature_Table_Entry * result = vcp_feature_ptr_map[id];
 
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "ndx=%d, result=%p", ndx, result);
+   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "result=%p", result);
    DBGTRC_RET_STRUCT(debug, TRACE_GROUP, "VCP_Feature_Table_Entry", dbgrpt_vcp_entry, result);
    return result;
 }
@@ -4467,9 +4462,9 @@ void init_vcp_feature_codes() {
 #endif
    for (int ndx=0; ndx < vcp_feature_code_count; ndx++) {
       memcpy( vcp_code_table[ndx].marker, VCP_FEATURE_TABLE_ENTRY_MARKER, 4);
+      vcp_feature_ptr_map[vcp_code_table[ndx].code] = &vcp_code_table[ndx];
    }
    init_func_name_table();
    // dbgrpt_func_name_table(0);
    vcp_feature_codes_initialized = true;
 }
-

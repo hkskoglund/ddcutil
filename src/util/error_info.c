@@ -158,8 +158,8 @@ errinfo_free(Error_Info * erec){
          errinfo_report(erec, 2);
       }
 
-      free(erec->detail);
-      free(erec->func);
+      g_free(erec->detail);
+      g_free(erec->func);
 
       if (erec->cause_ct > 0) {
          DBGF(debug, "Freeing %d causes...", erec->cause_ct);
@@ -167,7 +167,7 @@ errinfo_free(Error_Info * erec){
             errinfo_free(erec->causes[ndx]);
          }
          DBGF(debug, "Freeing erec->causes = %p", erec->causes);
-         free(erec->causes);
+         g_free(erec->causes);
       }
 #ifdef ALT
       if (erec->causes_alt) {
@@ -179,7 +179,7 @@ errinfo_free(Error_Info * erec){
 
       erec->marker[3] = 'x';
       DBGF(debug, "Freeing %p", erec);
-      free(erec);
+      g_free(erec);
 
    }
 
@@ -267,7 +267,7 @@ errinfo_set_detail(
 {
    VALID_ERROR_INFO_PTR(erec);
    if (erec->detail) {
-      free(erec->detail);
+      g_free(erec->detail);
       erec->detail = NULL;
    }
    va_list ap;
@@ -287,7 +287,7 @@ Error_Info * errinfo_copy(Error_Info* old) {
    bool debug = false;
    DBGF(debug, "Starting. old=%p", (void*) old);
 
-   Error_Info * new = calloc(1, sizeof(Error_Info));
+   Error_Info * new = g_new0(Error_Info, 1);
    memcpy(new->marker, old->marker, 4);
    new->status_code = old->status_code;
    if (old->func)
@@ -299,7 +299,7 @@ Error_Info * errinfo_copy(Error_Info* old) {
    if (new->cause_ct == 0)
       new->causes = empty_list;
    else {
-      new->causes = calloc(new->max_causes+1, sizeof(Error_Info*));
+      new->causes = g_malloc0_n(new->max_causes + 1, sizeof(Error_Info *));
       DBGF(debug, "Allocated new->causes=%p, new->cause_ct=%d", (void*) new->causes, new->cause_ct);
    }
    for (int ndx = 0; ndx < new->cause_ct; ndx++) {
@@ -330,23 +330,14 @@ errinfo_add_cause(
 
    if (parent->cause_ct == parent->max_causes) {
       int new_max = parent->max_causes + CAUSE_ALLOC_INCREMENT;
-#ifdef ALT
-      Error_Info **  new_causes = calloc(new_max+1, sizeof(Error_Info *) );
-      memcpy(new_causes, parent->causes, parent->cause_ct * sizeof(Error_Info *) );
-      free(parent->causes);
-      parent->causes = new_causes;
-#endif
       if (parent->causes == empty_list) {
          DBGF(debug, "empty_list");
-         parent->causes = calloc(new_max+1, sizeof(Error_Info *) );
+         parent->causes = g_malloc0_n(new_max + 1, sizeof(Error_Info *));
       }
       else {
-         // works, but requires _GNU_SOURCE feature test macro:
-         // parent->causes = reallocarray(parent->causes, new_max+1, sizeof(Error_Info*) );
-         void * new_causes = calloc(new_max+1, sizeof(Error_Info*) );
-         memcpy(new_causes, parent->causes, parent->max_causes * sizeof(Error_Info *) );
-         free(parent->causes);
-         parent->causes = new_causes;
+         parent->causes = g_realloc_n(parent->causes, new_max + 1, sizeof(Error_Info *));
+         // Initialize the new portion of the array to NULL
+         memset(parent->causes + parent->max_causes, 0, (new_max - parent->max_causes + 1) * sizeof(Error_Info *));
       }
       parent->max_causes = new_max;
    }
@@ -392,7 +383,7 @@ errinfo_newv(
    bool debug = false;
    DBGF(debug, "Starting. status_code=%d, func=%s, detail=%s", status_code, func, detail);
 
-   Error_Info * erec = calloc(1, sizeof(Error_Info));
+   Error_Info * erec = g_new0(Error_Info, 1);
    memcpy(erec->marker, ERROR_INFO_MARKER, 4);
    erec->status_code = status_code;
    erec->causes = empty_list;
@@ -993,12 +984,12 @@ errinfo_summary(Error_Info * erec) {
    else {
       char * causes = errinfo_causes_string(erec);
       buf1 = g_strdup_printf("Error_Info[%s in %s, causes: %s]", rc_name, erec->func, causes);
-      free(causes);
+      g_free(causes);
    }
    int required_size = strlen(buf1) + 1;
 
    char * buf = get_thread_dynamic_buffer(&esumm_key, &esumm_len_key, required_size);
    strcpy(buf, buf1);
-   free(buf1);
+   g_free(buf1);
    return buf;
 }

@@ -160,8 +160,9 @@ int modulate_rc(int rc, Retcode_Range_Id range_id){
    bool debug = false;
    if (debug)
       printf("(%s) rc=%d, range_id=%d\n", __func__, rc, range_id);
-   assert(range_id == RR_ADL);
-   // assert( abs(rc) <= RCRANGE_BASE_MAX );
+
+   assert(range_id < retcode_range_ct);
+
    int base = retcode_range_table[range_id].base;
    if (rc != 0) {
       if (rc < 0)
@@ -187,9 +188,9 @@ int modulate_rc(int rc, Retcode_Range_Id range_id){
  * argument to this function.
  */
 int demodulate_rc(int rc, Retcode_Range_Id range_id) {
-   // TODO: check that rc is in the specified modulation range
-   // assert( abs(rc) > RCRANGE_BASE_MAX );
-   assert(range_id == RR_ADL);
+   assert(range_id < retcode_range_ct);
+   assert(abs(rc) >= retcode_range_table[range_id].base);
+
    int base = retcode_range_table[range_id].base;
    if (rc != 0) {
       if (rc < 0)
@@ -210,18 +211,16 @@ int demodulate_rc(int rc, Retcode_Range_Id range_id) {
 Retcode_Range_Id get_modulation(Public_Status_Code rc) {
    int ndx = 0;
    int abs_rc = abs(rc);
-   Retcode_Range_Id range_id = RR_ERRNO;  // assignment to avoid compiler warning
    for (;ndx < retcode_range_ct; ndx++) {
       if (abs_rc >= retcode_range_table[ndx].base && abs_rc <= retcode_range_table[ndx].max) {
-         range_id = retcode_range_table[ndx].id;
-         assert (range_id == ndx);
-         break;
+         assert(retcode_range_table[ndx].id == ndx);
+         return (Retcode_Range_Id)ndx;
       }
    }
-   assert(ndx < retcode_range_ct);    // fails if not found
-
-   // printf("(%s) rc=%d, returning %d\n", __func__, rc, range_id);
-   return range_id;
+   
+   fprintf(stderr, "(%s) Fatal: Status code %d out of defined ranges\n", __func__, rc);
+   assert(false);
+   return RR_ERRNO; 
 }
 
 
@@ -269,72 +268,39 @@ Status_Code_Info * find_status_code_info(Public_Status_Code status_code) {
 
 #define GSC_WORKBUF_SIZE 300
 
-/** Returns only the description string for a #Public_Status_Code.
- *  Synthesizes a description if information for the status code cannot be found.
- *
- *  @param  psc  status code number (negative for error, positive for (rare) variant of success)
- *  @return string description of status code
- *
- *  @remark
- *  The value returned is valid until the next call of this function in the
- *  same thread. Caller should not free.
- */
-char * psc_text(Public_Status_Code psc) {
-   static GPrivate  psc_desc_key = G_PRIVATE_INIT(g_free);
-   char * workbuf = get_thread_fixed_buffer(&psc_desc_key, GSC_WORKBUF_SIZE);
+static char * psc_format_internal(Public_Status_Code psc, int type) {
+   static GPrivate psc_buffer_key = G_PRIVATE_INIT(g_free);
+   char * workbuf = get_thread_fixed_buffer(&psc_buffer_key, GSC_WORKBUF_SIZE);
    Status_Code_Info * pinfo = find_status_code_info(psc);
+
    if (pinfo) {
-      if (pinfo->description)
-         snprintf(workbuf, GSC_WORKBUF_SIZE, "%s", pinfo->description);
-      else
-         snprintf(workbuf, GSC_WORKBUF_SIZE, "%s", pinfo->name);
-   }
-   else {
+      switch (type) {
+         case 0: // psc_text
+            snprintf(workbuf, GSC_WORKBUF_SIZE, "%s", pinfo->description ? pinfo->description : pinfo->name);
+            break;
+         case 1: // psc_desc
+            snprintf(workbuf, GSC_WORKBUF_SIZE, "%s(%d): %s", pinfo->name, psc, pinfo->description);
+            break;
+         case 2: // psc_name_code
+            snprintf(workbuf, GSC_WORKBUF_SIZE, "%s(%d)", pinfo->name, psc);
+            break;
+      }
+   } else {
       snprintf(workbuf, GSC_WORKBUF_SIZE, "%d", psc);
    }
    return workbuf;
+}
+
+char * psc_text(Public_Status_Code psc) {
+   return psc_format_internal(psc, 0);
 }
 
 char * psc_desc(Public_Status_Code psc) {
-   static GPrivate  psc_desc_key = G_PRIVATE_INIT(g_free);
-   char * workbuf = get_thread_fixed_buffer(&psc_desc_key, GSC_WORKBUF_SIZE);
-
-   Status_Code_Info * pinfo = find_status_code_info(psc);
-   if (pinfo) {
-      snprintf(workbuf, GSC_WORKBUF_SIZE, "%s(%d): %s",
-               pinfo->name, psc, pinfo->description);
-   }
-   else {
-      snprintf(workbuf, GSC_WORKBUF_SIZE, "%d",
-               psc );
-   }
-   return workbuf;
+   return psc_format_internal(psc, 1);
 }
 
-
-/** Returns a string containing the symbolic name of a #Public_Status_Code,
- *  followed by its numeric value.
- *
- *  If the code is not recognized, the string contains only the numeric value.
- *
- *  @param  psc  status code number
- *  @return string description of status code
- *
- *  @remark
- *  The value returned is valid until the next call of this function in the
- *  same thread. Caller should not free.
- */
 char * psc_name_code(Public_Status_Code psc) {
-   static GPrivate  psc_desc_key = G_PRIVATE_INIT(g_free);
-   char * workbuf = get_thread_fixed_buffer(&psc_desc_key, GSC_WORKBUF_SIZE);
-   Status_Code_Info * pinfo = find_status_code_info(psc);
-   if (pinfo) {
-      snprintf(workbuf, GSC_WORKBUF_SIZE, "%s(%d)", pinfo->name, psc);
-   }
-   else {
-      snprintf(workbuf, GSC_WORKBUF_SIZE, "%d", psc);
-   }
-   return workbuf;
+   return psc_format_internal(psc, 2);
 }
 
 #undef GSC_WORKBUF_SIZE
