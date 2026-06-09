@@ -34,11 +34,12 @@ endif
 libdw = static_library(
   'dw',
   dw_sources,
-  include_directories: include_directories('..', '../public', '../..'),
+  include_directories: project_inc,
   dependencies: dw_deps,
 )
 
 dw_dep = declare_dependency(
   link_with: libdw,
-  include_directories: project_inc
+  include_directories: project_inc,
+  dependencies: dw_deps
 )

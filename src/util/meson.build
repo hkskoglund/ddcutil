@@ -1,21 +1,6 @@
 util_inc = include_directories('.')
 
 # -----------------------------
-# Options (MUST come from top-level)
-# -----------------------------
-
-usb      = get_option('usb')
-udev     = get_option('udev')
-dbus     = get_option('dbus')
-drm      = get_option('drm')
-x11      = get_option('x11')
-
-targetbsd = get_option('targetbsd')
-envcmds   = get_option('envcmds')
-failsim   = get_option('failsim')
-systemd   = get_option('systemd')
-
-# -----------------------------
 # Base sources
 # -----------------------------
 
@@ -126,11 +111,12 @@ endif
 libutil = static_library(
   'util',
   util_sources,
-  include_directories: [project_inc, util_inc],
+  include_directories: project_inc + [util_inc],
   dependencies: util_deps
 )
 
 util_dep = declare_dependency(
   link_with: libutil,
-  include_directories: [project_inc, util_inc]
+  include_directories: project_inc + [util_inc],
+  dependencies: util_deps
 )

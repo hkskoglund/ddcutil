@@ -55,27 +55,21 @@ if get_option('asan')
   add_link_arguments('-fsanitize=address', language: 'c')
 endif
 
-usb = get_option('usb')
-udev = get_option('udev')
-dbus = get_option('dbus')
-drm = get_option('drm')
-x11 = get_option('x11')
-envcmds = get_option('envcmds')
-testcases = get_option('testcases')
+# -----------------------------
+# Options & Variables
+# -----------------------------
+usb              = get_option('usb')
+udev             = get_option('udev')
+dbus             = get_option('dbus')
+drm              = get_option('drm')
+x11              = get_option('x11')
+envcmds          = get_option('envcmds')
+testcases        = get_option('testcases')
 install_lib_only = get_option('install_lib_only')
-
-# It is cleaner to keep dependencies as individual variables for use in targets,
-# but you can use a dictionary to organize project metadata for a summary.
-build_configuration = {
-  'USB support': usb,
-  'Udev support': udev,
-  'DBus support': dbus,
-  'DRM support': drm,
-  'X11 support': x11,
-  'Environment commands': envcmds,
-  'Testcases': testcases,
-  'Install lib only': install_lib_only,
-}
+lib              = get_option('lib')
+targetbsd        = get_option('targetbsd')
+failsim          = get_option('failsim')
+systemd          = get_option('systemd')
 
 # Global include paths used by various subdirectories
 inc_root = include_directories('.')
@@ -93,14 +87,19 @@ if get_option('doxygen')
 endif
 
 summary({
-  'USB': get_option('usb'),
-  'Udev': get_option('udev'),
-  'DBus': get_option('dbus'),
-  'DRM': get_option('drm'),
-  'X11': get_option('x11'),
-  'Env commands': get_option('envcmds'),
-  'Testcases': get_option('testcases'),
-  'Install lib only': get_option('install_lib_only'),
+  'USB': usb,
+  'Udev': udev,
+  'DBus': dbus,
+  'DRM': drm,
+  'X11': x11,
+  'Env commands': envcmds,
+  'Testcases': testcases,
+  'Install lib only': install_lib_only,
+  'Build library': lib,
+  'Systemd support': systemd,
+  'BSD Target': targetbsd,
+  'Failure simulation': failsim,
+  'ASAN': get_option('asan'),
 }, section: 'Features', bool_yn: true)
 summary({
   'Build type': get_option('buildtype'),
