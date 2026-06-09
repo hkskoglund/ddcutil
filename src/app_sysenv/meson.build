@@ -1,4 +1,4 @@
-if envcmds
+if use_envcmds
   app_sysenv_sources = [
     'app_sysenv_services.c',
     'query_sysenv.c',
@@ -17,18 +17,18 @@ if envcmds
     'query_sysenv_xref.c',
   ]
 
-  if usb
+  if use_usb
     app_sysenv_sources += 'query_sysenv_usb.c'
   endif
 
-  if drm
+  if use_drm
     app_sysenv_sources += 'query_sysenv_drm.c'
   endif
 
   app_sysenv_inc = project_inc
 
   app_sysenv_deps = [glib_dep]
-  if drm
+  if use_drm
     app_sysenv_deps += libdrm_dep
   endif
 

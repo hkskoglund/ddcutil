@@ -37,7 +37,7 @@ util_sources = files([
 # Platform-specific
 # -----------------------------
 
-if not targetbsd
+if not use_targetbsd
   util_sources += files([
     'sysfs_filter_functions.c',
     'sysfs_i2c_util.c'
@@ -48,7 +48,7 @@ endif
 # Device ID backend
 # -----------------------------
 
-if usb or envcmds
+if use_usb or use_envcmds
   util_sources += files('device_id_util.c')
 endif
 
@@ -56,7 +56,7 @@ endif
 # Optional subsystems
 # -----------------------------
 
-if udev
+if use_udev
   util_sources += files([
     'udev_usb_util.c',
     'udev_util.c',
@@ -64,26 +64,26 @@ if udev
   ])
 endif
 
-if failsim
+if use_failsim
   util_sources += files('failsim.c')
 endif
 
-if drm
+if use_drm
   util_sources += files([
     'libdrm_util.c',
     'libdrm_aux_util.c'
   ])
 endif
 
-if dbus
+if use_dbus
   util_sources += files('dbus_util.c')
 endif
 
-if systemd
+if use_systemd
   util_sources += files('systemd_util.c')
 endif
 
-if x11
+if use_x11
   util_sources += files('x11_util.c')
 endif
 
@@ -92,19 +92,19 @@ endif
 # -----------------------------
 
 util_deps = [glib_dep, jansson_dep]
-if dbus
+if use_dbus
   util_deps += [gio_dep, gobj_dep]
 endif
-if usb
+if use_usb
   util_deps += usb_dep
 endif
-if udev
+if use_udev
   util_deps += udev_dep
 endif
-if drm
+if use_drm
   util_deps += libdrm_dep
 endif
-if x11
+if use_x11
   util_deps += x11_deps
 endif
 

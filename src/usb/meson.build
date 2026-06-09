@@ -6,7 +6,7 @@ usb_sources = [
   'usb_vcp.c',
 ]
 
-if usb
+if use_usb
   libusb = static_library(
     'usb',
     usb_sources,

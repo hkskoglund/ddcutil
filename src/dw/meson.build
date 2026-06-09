@@ -2,7 +2,7 @@ dw_sources = [
   'dw_status_events.c',
 ]
 
-if udev
+if use_udev
   dw_sources += [
     'dw_common.c',
     'dw_main.c',
@@ -15,7 +15,7 @@ if udev
     'dw_services.c',
   ]
 
-  if x11
+  if use_x11
     dw_sources += [
       'dw_xevent.c',
       'dw_watch_x11.c',
@@ -24,10 +24,10 @@ if udev
 endif
 
 dw_deps = [glib_dep, gio_dep, jansson_dep, libdrm_dep]
-if udev
+if use_udev
   dw_deps += udev_dep
 endif
-if x11
+if use_x11
   dw_deps += x11_deps
 endif
 

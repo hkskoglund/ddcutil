@@ -33,7 +33,7 @@ base_sources = [
   'display_retry_data.c',
 ]
 
-if get_option('drm')
+if use_drm
   base_sources += files('drm_connector_state.c')
 endif
 

@@ -1,6 +1,6 @@
 project('ddcutil', 'c',
   version: '2.2.7',
-  meson_version: '>= 0.56.0',
+  meson_version: '>= 0.58.0',
   default_options: [
     'c_std=c11',
     'warning_level=1',
@@ -27,9 +27,15 @@ libdrm_dep = dependency('libdrm', version: '>= 2.4.67', required: get_option('dr
 gio_dep    = dependency('gio-2.0', required: get_option('dbus'))
 gobj_dep   = dependency('gobject-2.0', required: get_option('dbus'))
 
+x11_opt = get_option('x11')
 x11_deps = []
-if get_option('x11')
-  x11_deps = [dependency('x11'), dependency('xext'), dependency('xrandr')]
+if not x11_opt.disabled()
+  dep_x11    = dependency('x11', required: x11_opt)
+  dep_xext   = dependency('xext', required: x11_opt)
+  dep_xrandr = dependency('xrandr', required: x11_opt)
+  if dep_x11.found() and dep_xext.found() and dep_xrandr.found()
+    x11_deps = [dep_x11, dep_xext, dep_xrandr]
+  endif
 endif
 
 add_project_arguments([
@@ -52,24 +58,25 @@ endif
 # -----------------------------
 # Options & Variables
 # -----------------------------
-usb                      = get_option('usb')
-udev                     = get_option('udev')
-dbus                     = get_option('dbus')
-drm                      = get_option('drm')
-x11                      = get_option('x11')
-envcmds                  = get_option('envcmds')
-testcases                = get_option('testcases')
+use_usb                  = usb_dep.found()
+use_udev                 = udev_dep.found()
+use_dbus                 = gio_dep.found() and gobj_dep.found()
+use_drm                  = libdrm_dep.found()
+use_x11                  = x11_deps.length() > 0
+use_envcmds              = get_option('envcmds')
+use_testcases            = get_option('testcases')
 install_lib_only         = get_option('install_lib_only')
-lib                      = get_option('lib')
-targetbsd                = get_option('targetbsd')
-failsim                  = get_option('failsim')
-systemd                  = get_option('systemd')
-watch_displays           = get_option('watch-displays')
-static_functions_visible = get_option('static-functions-visible')
+use_lib                  = get_option('lib')
+use_targetbsd            = get_option('targetbsd')
+use_failsim              = get_option('failsim')
+use_build_timestamp      = get_option('build_timestamp')
+use_systemd              = get_option('systemd')
+use_watch_displays       = get_option('watch-displays')
+use_static_functions_visible = get_option('static-functions-visible')
 
-if not drm and watch_displays
+if not use_drm and use_watch_displays
   warning('DRM disabled, forcing display watch disabled')
-  watch_displays = false
+  use_watch_displays = false
 endif
 
 conf_data = configuration_data()
@@ -83,52 +90,52 @@ conf_data.set('VERSION_VMAJOR', version_array[0].to_int())
 conf_data.set('VERSION_VMINOR', version_array[1].to_int())
 conf_data.set('VERSION_VMICRO', version_array[2].to_int())
 
-if targetbsd
+if use_targetbsd
   conf_data.set('TARGET_BSD', 1)
 else
   conf_data.set('TARGET_LINUX', 1)
 endif
 
-if lib
+if use_lib
   conf_data.set('BUILD_SHARED_LIB', 1)
 endif
-if usb
+if use_usb
   conf_data.set('ENABLE_USB', 1)
 endif
-if udev
+if use_udev
   conf_data.set('ENABLE_UDEV', 1)
 endif
-if dbus
+if use_dbus
   conf_data.set('USE_DBUS', 1)
 endif
-if drm
+if use_drm
   conf_data.set('USE_LIBDRM', 1)
 endif
-if watch_displays
+if use_watch_displays
   conf_data.set('WATCH_DISPLAYS', 1)
 endif
-if x11
+if use_x11
   conf_data.set('USE_X11', 1)
 endif
-if failsim
+if use_failsim
   conf_data.set('ENABLE_FAILSIM', 1)
 endif
-if systemd
+if use_systemd
   conf_data.set('USE_SYSTEMD', 1)
 endif
-if get_option('build_timestamp')
+if use_build_timestamp
   conf_data.set('BUILD_TIMESTAMP', 1)
 endif
-if envcmds
+if use_envcmds
   conf_data.set('ENABLE_ENVCMDS', 1)
 endif
-if testcases
+if use_testcases
   conf_data.set('INCLUDE_TESTCASES', 1)
 endif
 if get_option('asan')
   conf_data.set('WITH_ASAN', 1)
 endif
-if static_functions_visible
+if use_static_functions_visible
   conf_data.set('STATIC_FUNCTIONS_VISIBLE', 1)
 endif
 
@@ -145,31 +152,38 @@ subdir('src')
 subdir('data')
 subdir('man')
 
-if get_option('doxygen')
+if not get_option('doxygen').disabled()
   subdir('docs') # docs/meson.build should handle docs/doxygen
 endif
 
 summary({
-  'USB': usb,
-  'Udev': udev,
-  'DBus': dbus,
-  'DRM': drm,
-  'X11': x11,
-  'Env commands': envcmds,
-  'Testcases': testcases,
+  'USB (libusb)': use_usb,
+  'Udev (libudev)': use_udev,
+  'DRM (libdrm)': use_drm,
+  'X11 (Xrandr)': use_x11,
+  'DBus (GIO)': use_dbus,
+}, section: 'I/O Backends', bool_yn: true)
+
+summary({
+  'Environment commands': use_envcmds,
+  'Watch displays': use_watch_displays,
+  'Systemd support': use_systemd,
+  'BSD Target': use_targetbsd,
+  'Failure simulation': use_failsim,
+  'Static functions visible': use_static_functions_visible,
+  'Build timestamp': use_build_timestamp,
+  'Config.h generated': true,
+}, section: 'Project Features', bool_yn: true)
+
+summary({
+  'Build library': use_lib,
   'Install lib only': install_lib_only,
-  'Build library': lib,
-  'Systemd support': systemd,
-  'BSD Target': targetbsd,
-  'Watch displays': watch_displays,
-  'Static functions visible': static_functions_visible,
-  'Failure simulation': failsim,
+  'Testcases': use_testcases,
   'ASAN': get_option('asan'),
   'Doxygen': get_option('doxygen'),
   'Docbase': get_option('docbase'),
-  'Config.h generated': true,
-  'Build timestamp': get_option('build_timestamp'),
-}, section: 'Features', bool_yn: true)
+}, section: 'Build Options', bool_yn: true)
+
 summary({
   'Build type': get_option('buildtype'),
   'Library version': lib_version,

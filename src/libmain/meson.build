@@ -32,27 +32,27 @@ libtool_current = 10
 libtool_revision = 1
 libtool_age = 5
 
-if usb
+if use_usb
   libddcutil_deps += usb_dep
 endif
 
-if get_option('x11')
+if use_x11
   x11_dep = dependency('x11')
   xrandr_dep = dependency('xrandr')
   xext_dep = dependency('xext')
   libddcutil_deps += [x11_dep, xrandr_dep, xext_dep]
 endif
 
-if get_option('drm')
+if use_drm
   libddcutil_deps += libdrm_dep
 endif
 
-if get_option('udev')
+if use_udev
   udev_dep = dependency('libudev')
   libddcutil_deps += udev_dep
 endif
 
-if get_option('usb')
+if use_usb
   libddcutil_links += libusb
 endif
 

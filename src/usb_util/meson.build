@@ -9,7 +9,7 @@ usb_util_sources = [
   'hid_report_descriptor.c',
 ]
 
-if get_option('usb')
+if use_usb
   libusbutil = static_library(
     'usbutil',
     usb_util_sources,
