@@ -11,8 +11,7 @@ if use_usb
     'usb',
     usb_sources,
     include_directories: include_directories('..', '../public', '../..'),
-    dependencies: [glib_dep, usb_dep],
-    link_with: libusbutil,
+    dependencies: [glib_dep, usb_dep, usb_util_dep],
   )
 
   usb_lib_dep = declare_dependency(

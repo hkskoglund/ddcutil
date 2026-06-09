@@ -49,7 +49,7 @@ pkg_conf.set('libdir', '${prefix}' / get_option('libdir'))
 pkg_conf.set('includedir', '${prefix}' / get_option('includedir'))
 pkg_conf.set('VERSION', meson.project_version())
 pkg_conf.set('PACKAGE', meson.project_name())
-pkg_conf.set('REQUIRED_PACKAGES', '') # Commented out in .pc.in, but required for configuration
+pkg_conf.set('REQUIRED_PACKAGES', ', '.join(required_pkgs))
 
 configure_file(
   input: 'ddcutil.pc.in',

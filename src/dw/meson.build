@@ -23,7 +23,10 @@ if use_udev
   endif
 endif
 
-dw_deps = [glib_dep, gio_dep, jansson_dep, libdrm_dep]
+dw_deps = [glib_dep, gio_dep, jansson_dep]
+if use_drm
+  dw_deps += libdrm_dep
+endif
 if use_udev
   dw_deps += udev_dep
 endif

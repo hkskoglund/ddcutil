@@ -28,19 +28,12 @@ libddcutil_links = [
 #
 # SONAME (soversion) is calculated as CURRENT - AGE
 # Full library version string is calculated as (CURRENT - AGE).AGE.REVISION
-libtool_current = 10
-libtool_revision = 1
-libtool_age = 5
-
 if use_usb
   libddcutil_deps += usb_dep
 endif
 
 if use_x11
-  x11_dep = dependency('x11')
-  xrandr_dep = dependency('xrandr')
-  xext_dep = dependency('xext')
-  libddcutil_deps += [x11_dep, xrandr_dep, xext_dep]
+  libddcutil_deps += x11_deps
 endif
 
 if use_drm
@@ -48,7 +41,6 @@ if use_drm
 endif
 
 if use_udev
-  udev_dep = dependency('libudev')
   libddcutil_deps += udev_dep
 endif
 
@@ -59,13 +51,13 @@ endif
 libddcutil = shared_library(
   'libddcutil',
   sharedlib_sources,
-  include_directories: include_directories('..', '../public', '../..'),
+  include_directories: project_inc,
   dependencies: libddcutil_deps,
   link_with: libddcutil_links,
   name_prefix: '',
   # The SONAME (API version)
-  soversion: (libtool_current - libtool_age).to_string(),
+  soversion: lib_soversion,
   # The full library version
-  version: '@0@.@1@.@2@'.format(libtool_current - libtool_age, libtool_age, libtool_revision),
+  version: lib_version,
   install: true
 )

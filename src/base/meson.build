@@ -48,7 +48,7 @@ build_details_h = configure_file(
 libbase = static_library(
   'base',
   [base_sources, build_details_h],
-  include_directories: include_directories('..', '../public', '../..'),
+  include_directories: project_inc,
   dependencies: [glib_dep, libdrm_dep], # Assuming glib_dep and libdrm_dep are defined in parent meson.build
 )
 

@@ -10,15 +10,20 @@ project('ddcutil', 'c',
 
 # Library versioning (from configure.ac LT_CURRENT:REVISION:AGE)
 lt_current  = 10
-lt_revision = 0
+lt_revision = 1
 lt_age      = 5
 lib_version   = '@0@.@1@.@2@'.format(lt_current - lt_age, lt_age, lt_revision)
 lib_soversion = '@0@'.format(lt_current - lt_age)
 
 # Mandatory Dependencies
 glib_dep = dependency('glib-2.0', version: '>= 2.40')
+required_pkgs = ['glib-2.0 >= 2.40', 'gio-2.0', 'gobject-2.0']
+
 jansson_dep = dependency('jansson', version: '>= 2.0')
+required_pkgs += 'jansson >= 2.0'
+
 acl_dep = dependency('libacl')
+required_pkgs += 'libacl'
 
 # Optional Dependencies
 udev_dep   = dependency('libudev', required: get_option('udev'))
@@ -35,6 +40,7 @@ if not x11_opt.disabled()
   dep_xrandr = dependency('xrandr', required: x11_opt)
   if dep_x11.found() and dep_xext.found() and dep_xrandr.found()
     x11_deps = [dep_x11, dep_xext, dep_xrandr]
+    required_pkgs += ['x11', 'xrandr', 'xext']
   endif
 endif
 
@@ -71,6 +77,14 @@ use_targetbsd            = get_option('targetbsd')
 use_failsim              = get_option('failsim')
 use_build_timestamp      = get_option('build_timestamp')
 use_systemd              = get_option('systemd')
+
+if usb_dep.found()
+  required_pkgs += 'libusb-1.0 >= 1.0.15'
+endif
+if libdrm_dep.found()
+  required_pkgs += 'libdrm >= 2.4.67'
+endif
+
 use_watch_displays       = get_option('watch-displays')
 use_static_functions_visible = get_option('static-functions-visible')
 

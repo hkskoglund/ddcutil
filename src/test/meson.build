@@ -1,4 +1,4 @@
-if testcases
+if use_testcases
   testcases_sources = [
     'i2c/i2c_testutil.c',
     'testcase_table.c',
