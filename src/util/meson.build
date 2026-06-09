@@ -120,7 +120,7 @@ if drm
   util_deps += libdrm_dep
 endif
 if x11
-  util_deps += [x11_dep, xext_dep, xrandr_dep]
+  util_deps += x11_deps
 endif
 
 libutil = static_library(

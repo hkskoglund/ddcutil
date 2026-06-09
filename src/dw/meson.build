@@ -28,7 +28,7 @@ if udev
   dw_deps += udev_dep
 endif
 if x11
-  dw_deps += [x11_dep, xrandr_dep, xext_dep]
+  dw_deps += x11_deps
 endif
 
 libdw = static_library(
