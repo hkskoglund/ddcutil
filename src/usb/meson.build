@@ -10,7 +10,7 @@ if use_usb
   libusb = static_library(
     'usb',
     usb_sources,
-    include_directories: include_directories('..', '../public', '../..'),
+    include_directories: project_inc,
     dependencies: [glib_dep, usb_dep, usb_util_dep],
   )
 

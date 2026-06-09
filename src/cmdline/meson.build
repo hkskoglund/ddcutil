@@ -7,7 +7,7 @@ cmdline_sources = [
 libcmdline = static_library(
   'cmdline',
   cmdline_sources,
-  include_directories: include_directories('..', '../public', '../..'),
+  include_directories: project_inc,
   dependencies: [glib_dep],
 )
 

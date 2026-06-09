@@ -12,7 +12,7 @@ if get_option('lib')
   }
 
   # Sample clients should only use public headers and the root (for config.h)
-  sample_inc = [inc_root, internal_inc, public_inc]
+  sample_inc = [inc_root, include_directories('..')]
 
   foreach name, src : sample_programs
     executable(name, src,

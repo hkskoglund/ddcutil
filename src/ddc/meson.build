@@ -22,7 +22,7 @@ ddc_sources = [
 libddc = static_library(
   'ddc',
   ddc_sources,
-  include_directories: include_directories('..', '../public', '../..'),
+  include_directories: project_inc,
   dependencies: [glib_dep, libdrm_dep, jansson_dep],
 )
 

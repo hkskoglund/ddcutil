@@ -18,7 +18,7 @@ endif
 libapp_ddcutil = static_library(
   'app_ddcutil',
   app_ddcutil_sources,
-  include_directories: include_directories('..', '../public', '../..'),
+  include_directories: project_inc,
   dependencies: [glib_dep, libdrm_dep],
 )
 

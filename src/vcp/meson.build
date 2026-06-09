@@ -9,7 +9,7 @@ vcp_sources = [
 libvcp = static_library(
   'vcp',
   vcp_sources,
-  include_directories: include_directories('..', '../public', '../..'),
+  include_directories: project_inc,
   dependencies: [glib_dep],
 )
 

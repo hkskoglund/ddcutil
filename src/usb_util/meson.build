@@ -13,7 +13,7 @@ if use_usb
   libusbutil = static_library(
     'usbutil',
     usb_util_sources,
-    include_directories: include_directories('..', '../public', '../..'),
+    include_directories: project_inc,
     dependencies: [glib_dep],
   )
 
