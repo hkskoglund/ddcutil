@@ -44,12 +44,6 @@ add_project_arguments([
   '-Werror=int-conversion',
 ], language: 'c')
 
-if host_machine.system() == 'linux'
-  add_project_arguments('-DTARGET_LINUX', language: 'c')
-elif host_machine.system().contains('bsd')
-  add_project_arguments('-DTARGET_BSD', language: 'c')
-endif
-
 if get_option('asan')
   add_project_arguments(['-fsanitize=address', '-fno-omit-frame-pointer'], language: 'c')
   add_link_arguments('-fsanitize=address', language: 'c')
@@ -70,6 +64,43 @@ lib              = get_option('lib')
 targetbsd        = get_option('targetbsd')
 failsim          = get_option('failsim')
 systemd          = get_option('systemd')
+
+conf_data = configuration_data()
+conf_data.set_quoted('PACKAGE_NAME', meson.project_name())
+conf_data.set_quoted('PACKAGE_VERSION', meson.project_version())
+
+if host_machine.system() == 'linux'
+  conf_data.set('TARGET_LINUX', 1)
+elif host_machine.system().contains('bsd')
+  conf_data.set('TARGET_BSD', 1)
+endif
+
+if usb
+  conf_data.set('HAVE_USB', 1)
+endif
+if udev
+  conf_data.set('HAVE_UDEV', 1)
+endif
+if dbus
+  conf_data.set('HAVE_DBUS', 1)
+endif
+if drm
+  conf_data.set('HAVE_DRM', 1)
+endif
+if x11
+  conf_data.set('HAVE_X11', 1)
+endif
+if failsim
+  conf_data.set('HAVE_FAILSIM', 1)
+endif
+if systemd
+  conf_data.set('HAVE_SYSTEMD', 1)
+endif
+if get_option('build_timestamp')
+  conf_data.set('BUILD_TIMESTAMP', 1)
+endif
+
+configure_file(output: 'config.h', configuration: conf_data)
 
 # Global include paths used by various subdirectories
 inc_root = include_directories('.')
@@ -103,6 +134,7 @@ summary({
 }, section: 'Features', bool_yn: true)
 summary({
   'Build type': get_option('buildtype'),
+  'Library version': lib_version,
   'prefix': get_option('prefix'),
   'libdir': get_option('libdir'),
   'datadir': get_option('datadir'),
