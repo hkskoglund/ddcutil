@@ -58,9 +58,9 @@ endif
 
 if udev
   util_sources += files([
-    'udev_i2c_util.c',
     'udev_usb_util.c',
-    'udev_util.c'
+    'udev_util.c',
+    'udev_i2c_util.c'
   ])
 endif
 

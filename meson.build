@@ -10,7 +10,7 @@ project('ddcutil', 'c',
 
 # Library versioning (from configure.ac LT_CURRENT:REVISION:AGE)
 lt_current  = 10
-lt_revision = 1
+lt_revision = 0
 lt_age      = 5
 lib_version   = '@0@.@1@.@2@'.format(lt_current - lt_age, lt_age, lt_revision)
 lib_soversion = '@0@'.format(lt_current - lt_age)
@@ -52,52 +52,84 @@ endif
 # -----------------------------
 # Options & Variables
 # -----------------------------
-usb              = get_option('usb')
-udev             = get_option('udev')
-dbus             = get_option('dbus')
-drm              = get_option('drm')
-x11              = get_option('x11')
-envcmds          = get_option('envcmds')
-testcases        = get_option('testcases')
-install_lib_only = get_option('install_lib_only')
-lib              = get_option('lib')
-targetbsd        = get_option('targetbsd')
-failsim          = get_option('failsim')
-systemd          = get_option('systemd')
+usb                      = get_option('usb')
+udev                     = get_option('udev')
+dbus                     = get_option('dbus')
+drm                      = get_option('drm')
+x11                      = get_option('x11')
+envcmds                  = get_option('envcmds')
+testcases                = get_option('testcases')
+install_lib_only         = get_option('install_lib_only')
+lib                      = get_option('lib')
+targetbsd                = get_option('targetbsd')
+failsim                  = get_option('failsim')
+systemd                  = get_option('systemd')
+watch_displays           = get_option('watch-displays')
+static_functions_visible = get_option('static-functions-visible')
+
+if not drm and watch_displays
+  warning('DRM disabled, forcing display watch disabled')
+  watch_displays = false
+endif
 
 conf_data = configuration_data()
 conf_data.set_quoted('PACKAGE_NAME', meson.project_name())
 conf_data.set_quoted('PACKAGE_VERSION', meson.project_version())
+conf_data.set_quoted('VERSION', meson.project_version())
+conf_data.set_quoted('VERSION_VSUFFIX', 'DEV')
 
-if host_machine.system() == 'linux'
-  conf_data.set('TARGET_LINUX', 1)
-elif host_machine.system().contains('bsd')
+version_array = meson.project_version().split('.')
+conf_data.set('VERSION_VMAJOR', version_array[0].to_int())
+conf_data.set('VERSION_VMINOR', version_array[1].to_int())
+conf_data.set('VERSION_VMICRO', version_array[2].to_int())
+
+if targetbsd
   conf_data.set('TARGET_BSD', 1)
+else
+  conf_data.set('TARGET_LINUX', 1)
 endif
 
+if lib
+  conf_data.set('BUILD_SHARED_LIB', 1)
+endif
 if usb
-  conf_data.set('HAVE_USB', 1)
+  conf_data.set('ENABLE_USB', 1)
 endif
 if udev
-  conf_data.set('HAVE_UDEV', 1)
+  conf_data.set('ENABLE_UDEV', 1)
 endif
 if dbus
-  conf_data.set('HAVE_DBUS', 1)
+  conf_data.set('USE_DBUS', 1)
 endif
 if drm
-  conf_data.set('HAVE_DRM', 1)
+  conf_data.set('USE_LIBDRM', 1)
+endif
+if watch_displays
+  conf_data.set('WATCH_DISPLAYS', 1)
 endif
 if x11
-  conf_data.set('HAVE_X11', 1)
+  conf_data.set('USE_X11', 1)
 endif
 if failsim
-  conf_data.set('HAVE_FAILSIM', 1)
+  conf_data.set('ENABLE_FAILSIM', 1)
 endif
 if systemd
-  conf_data.set('HAVE_SYSTEMD', 1)
+  conf_data.set('USE_SYSTEMD', 1)
 endif
 if get_option('build_timestamp')
   conf_data.set('BUILD_TIMESTAMP', 1)
+endif
+if envcmds
+  conf_data.set('ENABLE_ENVCMDS', 1)
+endif
+if testcases
+  conf_data.set('INCLUDE_TESTCASES', 1)
+endif
+if get_option('asan')
+  conf_data.set('WITH_ASAN', 1)
+endif
+if static_functions_visible
+  conf_data.set('STATIC_FUNCTIONS_VISIBLE', 1)
 endif
 
 configure_file(output: 'config.h', configuration: conf_data)
@@ -129,8 +161,13 @@ summary({
   'Build library': lib,
   'Systemd support': systemd,
   'BSD Target': targetbsd,
+  'Watch displays': watch_displays,
+  'Static functions visible': static_functions_visible,
   'Failure simulation': failsim,
   'ASAN': get_option('asan'),
+  'Doxygen': get_option('doxygen'),
+  'Docbase': get_option('docbase'),
+  'Build timestamp': get_option('build_timestamp'),
 }, section: 'Features', bool_yn: true)
 summary({
   'Build type': get_option('buildtype'),
