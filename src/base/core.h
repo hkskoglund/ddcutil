@@ -1,6 +1,7 @@
 /** @file core.h
  * Core functions and global variables.
  *
+ *
  * File core.c provides a collection of inter-dependent services at the core
  * of the **ddcutil** application.
  *
@@ -12,6 +13,10 @@
 
 // Copyright (C) 2014-2026 Sanford Rockowitz <rockowitz@minsoft.com>
 // SPDX-License-Identifier: GPL-2.0-or-later
+
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 
 #ifndef BASE_CORE_H_
 #define BASE_CORE_H_

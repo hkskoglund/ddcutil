@@ -8,6 +8,10 @@
 
 // Adapted from source code at http://www.signal11.us/oss/udev/
 
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 /** \cond */
 #include <assert.h>
 #include <fcntl.h>

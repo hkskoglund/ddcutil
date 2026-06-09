@@ -81,7 +81,7 @@ bool dpms_is_x11_asleep() {
 #define DPMSModeOn 0
 #endif
 
-   if (streq(xdg_session_type, "x11")) {
+   if (xdg_session_type && streq(xdg_session_type, "x11")) {
       // state indicates whether or not DPMS is enabled (TRUE) or disabled (FALSE).
       // power_level indicates the current power level (one of DPMSModeOn,
       // DPMSModeStandby, DPMSModeSuspend, or DPMSModeOff.)
@@ -198,9 +198,9 @@ bool dpms_check_drm_asleep_by_businfo(I2C_Bus_Info * businfo) {
    bool asleep = false;
    // ASSERT_IFF( !(businfo->flags&I2C_BUS_DRM_CONNECTOR_CHECKED), !businfo->drm_connector_found_by);
    char * xdg_session_type = getenv("XDG_SESSION_TYPE");
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "XDG_SESSION_TYPE = |%s|", xdg_session_type);
+   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "XDG_SESSION_TYPE = |%s|", xdg_session_type ? xdg_session_type : "(null)");
    bool sysfs_reliable = is_sysfs_reliable_for_busno(businfo->busno);
-   if (streq(xdg_session_type, "x11") && !sysfs_reliable) {
+   if (xdg_session_type && streq(xdg_session_type, "x11") && !sysfs_reliable) {
       char * s = g_strdup_printf(
                  "is_sysfs_reliable_for_busno(%d) returned false and session_type = X11. "
                  "Using X11 to determine if display is asleep",
@@ -275,5 +275,3 @@ void init_sysfs_dpms() {
    RTTI_ADD_FUNC(dpms_check_drm_asleep_by_dref);
    // RTTI_ADD_FUNC(dpms_check_x11_asleep);
 }
-
-

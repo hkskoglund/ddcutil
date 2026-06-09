@@ -291,7 +291,7 @@ int ini_file_load(
                      DBGF(debug, "old value = %p -> %s", old_value, old_value);
                      char * new_value = g_strdup_printf("%s %s", old_value, value);  // free's old_value
                      DBGF(debug, "Replacing %s -> %p = %s", full_key, new_value, new_value);
-                     g_hash_table_replace(ini_file_hash, strdup(full_key), new_value);
+                     g_hash_table_replace(ini_file_hash, g_strdup(full_key), new_value);
                      if (debug) {
                         char * updated_value = g_hash_table_lookup(ini_file_hash, full_key);
                         DBGF(debug, "updated value = %p = %s", updated_value, updated_value);
@@ -299,7 +299,7 @@ int ini_file_load(
                   }
                   else {
                      DBGF(debug, "Inserting %s -> %s", full_key, value);
-                     g_hash_table_insert(ini_file_hash, strdup(full_key), strdup(value));
+                     g_hash_table_insert(ini_file_hash, g_strdup(full_key), g_strdup(value));
                   }
                }
                else {

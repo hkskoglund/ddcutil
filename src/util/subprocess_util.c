@@ -3,12 +3,15 @@
  * Functions to execute shell commands
  */
 
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 // Copyright (C) 2014-2026 Sanford Rockowitz <rockowitz@minsoft.com>
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 /** \cond */
 #include <assert.h>
-#include <glib-2.0/glib.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +19,7 @@
 #include <syslog.h>
 /** \endcond */
 
+#include <glib-2.0/glib.h> // Keep glib-2.0/glib.h after _GNU_SOURCE for getline
 #include "config.h"
 
 #include "debug_util.h"
@@ -24,6 +28,7 @@
 #include "report_util.h"
 #include "string_util.h"
 
+#include <sys/wait.h> // For WEXITSTATUS
 #include "subprocess_util.h"
 
 
@@ -148,7 +153,7 @@ GPtrArray * execute_shell_cmd_collect1(
        // int errsv = errno;
        char * emsg = g_strdup_printf("Unable to execute command \"%s\": %s", shell_cmd, strerror(errno));
        if (emsg_loc)
-          *emsg_loc = strdup(emsg);
+          *emsg_loc = g_strdup(emsg);
        else
           fprintf(stderr, "%s", emsg);
        free(emsg);
@@ -166,8 +171,8 @@ GPtrArray * execute_shell_cmd_collect1(
              if (str_ends_with(a_line, "not found")) {
                 // printf("(%s) found \"not found\"\n", __func__);
                 ok = false;
-                if (emsg_loc)
-                   *emsg_loc = strdup(a_line);
+                if (emsg_loc) // g_strdup is safer here as a_line might be freed by getline's internal logic
+                   *emsg_loc = g_strdup(a_line);
                 else
                    fprintf(stderr, "%s\n", a_line);
                 break;

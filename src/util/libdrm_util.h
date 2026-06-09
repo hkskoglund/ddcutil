@@ -8,6 +8,8 @@
 #ifndef LIBDRM_UTIL_H_
 #define LIBDRM_UTIL_H_
 
+#include "data_structures.h"
+
 /** \cond */
 #include <stdbool.h>
 #include <xf86drm.h>

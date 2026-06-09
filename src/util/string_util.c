@@ -6,6 +6,10 @@
 // Copyright (C) 2014-2026 Sanford Rockowitz <rockowitz@minsoft.com>
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 /** \cond */
 #include <assert.h>
 #include <ctype.h>
@@ -16,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <syslog.h>
 /** \endcond */
 
@@ -1875,4 +1880,3 @@ char * canonicalize_possible_hex_value(char * string_value) {
    // DBGMSG("string_value=|%s|, returning |%s|", string_value, buf);
    return buf;
 }
-

@@ -329,7 +329,6 @@ lock_display2(
              "Calling g_mutex_trylcock(), mutex=%p, device=%s, lock_call_ctr=%d, total_wait_millisec %d",
              dlr->display_mutex, dpath_repr_t(&dlr->io_path), lock_call_ctr, total_wait_millisec);
 
-       // Removed 'bool' declaration to eliminate variable shadowing of outer scope 'locked'
        locked = g_mutex_trylock(&dlr->display_mutex);
        if (locked) {
            continue;
@@ -574,7 +573,6 @@ dbgrpt_display_locks(int depth) {
       for (int ndx=0; ndx < lock_records->len; ndx++) {
          Display_Lock_Record * cur = g_ptr_array_index(lock_records, ndx);
          g_mutex_lock(&cur->display_mutex);
-         // Passed direct pointer `cur->display_mutex_thread` instead of its property offset address `&cur->display_mutex_thread`
          rpt_vstring(d1, "%2d - %p  %-28s  thread ptr=%p, thread id=%jd",
                           ndx, cur,
                           dpath_repr_t(&cur->io_path),
@@ -651,7 +649,6 @@ int unlock_all_displays_for_current_thread() {
       g_mutex_lock(&dlr->display_mutex); // Acquire monitor lock
 
       if (IS_DBGTRC(debug, TRACE_GROUP)) {
-         // Passed direct pointer `dlr->display_mutex_thread` instead of its address reference
          rpt_vstring(d1, "%2d - %p  %-28s  thread ptr=%p, thread id="PRItid,
                           ndx, dlr,
                           dpath_repr_t(&dlr->io_path),

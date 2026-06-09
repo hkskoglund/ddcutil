@@ -968,7 +968,15 @@ AS_IF( [ grep suse /etc/os-release > /dev/null], [
    AC_MSG_RESULT( [target is not SUSE ] )
    ] )
 
+dnl =========================
+dnl Meson coexistence support
+dnl =========================
 
+AC_MSG_NOTICE([Meson build system available via 'meson setup build'])
+
+AC_CHECK_PROG(MESON, meson, meson, no)
+
+AM_CONDITIONAL([HAVE_MESON], [test "$MESON" != "no"])
 
 ###
 ### Generate output   

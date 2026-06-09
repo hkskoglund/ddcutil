@@ -31,9 +31,7 @@
 #include "util/edid.h"
 #include "util/file_util.h"
 #include "util/glib_util.h"
-#ifdef USE_LIBDRM
 #include "util/libdrm_aux_util.h"
-#endif
 #include "util/libdrm_util.h"
 #include "util/report_util.h"
 #include "util/string_util.h"

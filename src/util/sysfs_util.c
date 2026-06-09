@@ -3,6 +3,11 @@
   * Functions for reading /sys file system
   */
 
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
+
 // Copyright (C) 2016-2024 Sanford Rockowitz <rockowitz@minsoft.com>
 // SPDX-License-Identifier: GPL-2.0-or-later
 
@@ -776,4 +781,3 @@ rpt_attr_note_subdir(
 
    return found;
 }
-

@@ -39,11 +39,10 @@
 
 #include "app_interrogate.h"
 
-// Default trace class for this file
-static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_TOP;
-
 #ifdef ENABLE_ENVCMDS
 
+// Default trace class for this file
+static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_TOP;
 static void reset_stats() {
    ddc_reset_stats_main();
 }
@@ -113,9 +112,8 @@ void app_interrogate(Parsed_Cmd * parsed_cmd)
 
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
-#endif
 
 void init_app_interrogate() {
    RTTI_ADD_FUNC(app_interrogate);
 }
-
+#endif

@@ -29,6 +29,7 @@ extern uint16_t   xevent_watch_loop_millisec;
 extern _Atomic bool is_system_preparing_for_sleep;
 extern _Atomic bool dw_resume_scan_needed;
 extern _Atomic uint64_t last_bus_scan_nanos;
+extern bool enable_dw_start_check_dev_i2c_devices_rw;
 extern GCancellable *   dw_watch_cancellable;
 extern GMutex     master_dw_mutex;
 extern bool       watch_laptops;

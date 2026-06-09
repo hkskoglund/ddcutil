@@ -1,0 +1,21 @@
+option('usb', type: 'boolean', value: true)
+option('udev', type: 'boolean', value: true)
+option('dbus', type: 'boolean', value: true)
+option('drm', type: 'boolean', value: true)
+option('x11', type: 'boolean', value: true)
+
+option('systemd', type: 'boolean', value: true)
+option('envcmds', type: 'boolean', value: true)
+
+option('failsim', type: 'boolean', value: false)
+option('targetbsd', type: 'boolean', value: false)
+
+option('asan', type: 'boolean', value: false)
+
+option('lib', type: 'boolean', value: true)
+option('install_lib_only', type: 'boolean', value: false)
+option('build_timestamp', type: 'boolean', value: true)
+
+option('doxygen', type: 'boolean', value: false)
+option('docbase', type: 'boolean', value: false)
+option('testcases', type: 'boolean', value: false)

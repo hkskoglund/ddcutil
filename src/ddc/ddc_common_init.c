@@ -26,6 +26,7 @@
 #include "util/subprocess_util.h"
 #include "util/sysfs_i2c_util.h"
 #include "util/timestamp.h"
+#include "util/linux_util.h" // Explicitly include for install_segv_handler
 #include "util/traced_function_stack.h"
 
 #include "base/core.h"
@@ -480,9 +481,10 @@ init_experimental_options(Parsed_Cmd* parsed_cmd) {
    if (parsed_cmd->flags2 & CMD_FLAG2_F24)
       enable_write_detect_to_status = true;
 #endif
-
+#ifdef WATCH_DISPLAYS
    if (parsed_cmd->flags2 & CMD_FLAG2_F27)
       enable_dw_start_check_dev_i2c_devices_rw = false;
+#endif
    if (parsed_cmd->flags2 & CMD_FLAG2_F28)
       enable_ddci_init_check_dev_i2c_devices_rw = false;
 #ifdef LAPTOPS_IGNORABLE
@@ -506,8 +508,10 @@ init_experimental_options(Parsed_Cmd* parsed_cmd) {
       else
          rpt_label(0, "--i5 value must be greater than 1");
    }
+#ifdef WATCH_DISPLAYS
    if (parsed_cmd->flags2 & CMD_FLAG2_I9_SET)
         dw_start_watch_delay_ms  = parsed_cmd->i9;
+#endif
 }
 
 

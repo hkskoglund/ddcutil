@@ -5,6 +5,10 @@
  *  a directed graph.
  */
 
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 // Copyright (C) 2018-2024 Sanford Rockowitz <rockowitz@minsoft.com>
 // SPDX-License-Identifier: GPL-2.0-or-later
 
@@ -97,4 +101,3 @@ int file_getlines(
       printf("(%s) Done. returning: %d\n", __func__, rc);
    return rc;
 }
-

@@ -9,6 +9,7 @@
 /** \cond **/
 #include <glib-2.0/glib.h>
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "util/coredefs.h"
 #include "util/edid.h"
@@ -172,7 +173,7 @@ char * interpret_dref_flags_t(Dref_Flags flags);
  */
 typedef struct _display_ref {
    char                     marker[4];
-   uint                     dref_id;
+   uint32_t                     dref_id;
    DDCA_IO_Path             io_path;
    int                      usb_bus;
    int                      usb_device;

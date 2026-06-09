@@ -3,6 +3,10 @@
 // Copyright (C) 2025-2026 Sanford Rockowitz <rockowitz@minsoft.com>
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 #ifndef COMMON_INLINES_H_
 #define COMMON_INLINES_H_
 
@@ -10,8 +14,14 @@
 extern "C" {
 #endif
 
-#include <sys/syscall.h>
 #include <unistd.h>
+#include <sys/syscall.h>
+
+#ifdef __linux__
+/* syscall() prototype may be missing if _GNU_SOURCE was not defined early enough */
+long syscall(long number, ...);
+#endif
+
 
 // TODO: merge tid(), pid() with linux_errno.c/h
 
@@ -27,7 +37,7 @@ static inline pid_t tid() {
 static inline pid_t pid() {
    static __thread pid_t process_id;
    if (!process_id)
-      process_id = syscall(SYS_getpid);
+      process_id = getpid();
    return process_id;
 }
 

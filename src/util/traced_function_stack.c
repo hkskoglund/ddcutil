@@ -140,14 +140,14 @@ void collect_traced_function_stack(GPtrArray* collector,
       int adjusted_len = full_len - stack_adjust;
       if (adjusted_len > 0) {
          DBGF(debug, PRItid"traced function stack (addr=%p, adjusted_len=%d:", TID(), stack, adjusted_len );
-         if (reverse) {
+         if (reverse) { // most recent first
             for (int ndx =  full_len-1; ndx >=stack_adjust ; ndx--) {
-               g_ptr_array_add(collector, strdup(g_queue_peek_nth(stack, ndx)));
+               g_ptr_array_add(collector, g_strdup((char*)g_queue_peek_nth(stack, ndx)));
             }
-         }
+         } // most recent last
          else {
-            for (int ndx = stack_adjust; ndx < full_len; ndx++) {
-               g_ptr_array_add(collector, strdup(g_queue_peek_nth(stack, ndx)));
+            for (int ndx = stack_adjust; ndx < full_len; ndx++) { // most recent last
+               g_ptr_array_add(collector, g_strdup((char*)g_queue_peek_nth(stack, ndx)));
             }
          }
       }
@@ -236,12 +236,12 @@ GPtrArray * get_current_traced_function_stack_contents(bool most_recent_last) {
    int qsize = g_queue_get_length(traced_function_stack);
    if (most_recent_last) {
       for (int ndx = 0; ndx < qsize; ndx++) {
-         g_ptr_array_add(callstack, strdup((char*) g_queue_peek_nth(traced_function_stack, ndx)));
+         g_ptr_array_add(callstack, g_strdup((char*) g_queue_peek_nth(traced_function_stack, ndx)));
       }
    }
    else {
       for (int ndx = qsize-1; ndx >= 0; ndx--) {
-          g_ptr_array_add(callstack, strdup((char*) g_queue_peek_nth(traced_function_stack, ndx)));
+          g_ptr_array_add(callstack, g_strdup((char*) g_queue_peek_nth(traced_function_stack, ndx)));
        }
    }
    return callstack;
@@ -600,4 +600,3 @@ void dbgrpt_all_traced_function_stacks() {
    }
 }
 #endif
-

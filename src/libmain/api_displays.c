@@ -470,10 +470,10 @@ ddca_redetect_displays() {
    }
 
    DDCA_Status ddcrc = 0;
+   Error_Info * erec = NULL;
 #ifdef WATCH_DISPLAYS
    bool perform_detect = true;
 
-   Error_Info * erec = NULL;
 //   g_mutex_lock(ddca_redetect_active_mutex);
    if (ddca_redetect_active) {
 	   SYSLOG2(DDCA_SYSLOG_ERROR, "Calling ddca_redetect_displays() when already active");

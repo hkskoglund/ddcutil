@@ -1,3 +1,7 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 /** @file msg_util.c
  *
  *  Creates standardized prefix (time, thread, etc.) for messages,
@@ -65,7 +69,7 @@ bool __thread msg_decoration_suspended = false;
  *  @param bufsz        buffer size
  *  @param dest_syslog  message destination is the system log
  */
-char * get_msg_decoration(char * buf, uint bufsz, bool dest_syslog)
+char * get_msg_decoration(char * buf, guint bufsz, bool dest_syslog)
 {
    if (!buf || bufsz == 0)
       return buf;
