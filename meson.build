@@ -167,6 +167,7 @@ summary({
   'ASAN': get_option('asan'),
   'Doxygen': get_option('doxygen'),
   'Docbase': get_option('docbase'),
+  'Config.h generated': true,
   'Build timestamp': get_option('build_timestamp'),
 }, section: 'Features', bool_yn: true)
 summary({
