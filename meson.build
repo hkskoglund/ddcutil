@@ -161,7 +161,7 @@ summary({
   'Udev (libudev)': use_udev,
   'DRM (libdrm)': use_drm,
   'X11 (Xrandr)': use_x11,
-  'DBus (GIO)': use_dbus,
+  'DBus (GDBus/GIO)': use_dbus,
 }, section: 'I/O Backends', bool_yn: true)
 
 summary({
