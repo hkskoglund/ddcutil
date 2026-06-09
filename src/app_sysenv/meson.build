@@ -1,5 +1,5 @@
 if use_envcmds
-  app_sysenv_sources = [
+  app_sysenv_sources = files([
     'app_sysenv_services.c',
     'query_sysenv.c',
     'query_sysenv_access.c',
@@ -15,14 +15,14 @@ if use_envcmds
     'query_sysenv_simplified_sys_bus_pci_devices.c',
     'query_sysenv_sysfs.c',
     'query_sysenv_xref.c',
-  ]
+  ])
 
   if use_usb
-    app_sysenv_sources += 'query_sysenv_usb.c'
+    app_sysenv_sources += files('query_sysenv_usb.c')
   endif
 
   if use_drm
-    app_sysenv_sources += 'query_sysenv_drm.c'
+    app_sysenv_sources += files('query_sysenv_drm.c')
   endif
 
   app_sysenv_inc = project_inc

@@ -13,7 +13,7 @@ lt_current  = 10
 lt_revision = 1
 lt_age      = 5
 lib_version   = '@0@.@1@.@2@'.format(lt_current - lt_age, lt_age, lt_revision)
-lib_soversion = '@0@'.format(lt_current - lt_age)
+lib_soversion = (lt_current - lt_age).to_string()
 
 # Mandatory Dependencies
 glib_dep = dependency('glib-2.0', version: '>= 2.40')
