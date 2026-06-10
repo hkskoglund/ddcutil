@@ -104,6 +104,9 @@ endif
 if use_drm
   util_deps += libdrm_dep
 endif
+if use_systemd
+  util_deps += systemd_dep
+endif
 if use_x11
   util_deps += x11_deps
 endif

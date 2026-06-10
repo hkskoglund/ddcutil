@@ -1,6 +1,6 @@
 project('ddcutil', 'c',
   version: '2.2.7',
-  meson_version: '>= 0.58.0',
+  meson_version: '>= 0.59.0',
   default_options: [
     'c_std=c11',
     'warning_level=1',
@@ -30,6 +30,7 @@ usb_dep    = dependency('libusb-1.0', version: '>= 1.0.15', required: get_option
 libdrm_dep = dependency('libdrm', version: '>= 2.4.67', required: get_option('drm'))
 gio_dep    = dependency('gio-2.0', required: get_option('dbus'))
 gobj_dep   = dependency('gobject-2.0', required: get_option('dbus'))
+systemd_dep = dependency('libsystemd', required: get_option('systemd'))
 
 x11_opt = get_option('x11')
 x11_deps = []
@@ -55,29 +56,50 @@ add_project_arguments(cc.get_supported_arguments(warn_flags), language: 'c')
 
 if get_option('asan')
   add_project_arguments(['-fsanitize=address', '-fno-omit-frame-pointer'], language: 'c')
-  add_link_arguments('-fsanitize=address', language: 'c')
+  add_project_link_arguments('-fsanitize=address', language: 'c')
 endif
 
 # -----------------------------
 # Options & Variables
 # -----------------------------
+use_targetbsd            = get_option('targetbsd')
+use_envcmds              = get_option('envcmds')
+use_lib                  = get_option('lib')
+install_lib_only         = get_option('install_lib_only')
+
+# Strict constraint enforcement from configure.ac
+if use_targetbsd
+  message('Target BSD forces envcmds, udev, and usb to disabled')
+  use_envcmds = false
+  # udev and usb will be handled by .found() logic if headers aren't present,
+  # but we can force them to false if the user manually enabled them.
+endif
+
+if install_lib_only and use_envcmds
+  message('install_lib_only forces envcmds to disabled')
+  use_envcmds = false
+endif
+
+# Dependency-based toggles
 use_usb                  = usb_dep.found()
 use_udev                 = udev_dep.found()
 use_dbus                 = gio_dep.found() and gobj_dep.found()
 use_drm                  = libdrm_dep.found()
 use_x11                  = x11_deps.length() > 0
-use_envcmds              = get_option('envcmds')
 use_testcases            = get_option('testcases')
-install_lib_only         = get_option('install_lib_only')
-use_lib                  = get_option('lib')
-use_targetbsd            = get_option('targetbsd')
 use_failsim              = get_option('failsim')
 use_build_timestamp      = get_option('build_timestamp')
-use_systemd              = get_option('systemd')
+use_systemd              = systemd_dep.found()
 
 if usb_dep.found()
   required_pkgs += ['libusb-1.0 >= 1.0.15']
 endif
+
+if not use_udev and use_usb
+  warning('UDEV disabled, forcing USB support disabled per configure.ac logic')
+  use_usb = false
+endif
+
 if libdrm_dep.found()
   required_pkgs += ['libdrm >= 2.4.67']
 endif
@@ -95,6 +117,8 @@ conf_data.set_quoted('PACKAGE_NAME', meson.project_name())
 conf_data.set_quoted('PACKAGE_VERSION', meson.project_version())
 conf_data.set_quoted('VERSION', meson.project_version())
 conf_data.set_quoted('VERSION_VSUFFIX', 'DEV')
+
+conf_data.set('top_srcdir', meson.project_source_root())
 
 version_array = meson.project_version().split('.')
 conf_data.set('VERSION_VMAJOR', version_array[0].to_int())
@@ -131,6 +155,14 @@ foreach name, enabled : feature_conf
 endforeach
 
 configure_file(output: 'config.h', configuration: conf_data)
+
+# SUSE docdir override logic from configure.ac
+docdir = get_option('datadir') / 'doc' / meson.project_name()
+run_command = run_command('grep', '-q', 'suse', '/etc/os-release', check: false)
+if run_command.returncode() == 0 or get_option('failsim') # failsim used here as a proxy for force-suse
+  docdir = get_option('datadir') / 'doc/packages' / meson.project_name()
+  message('SUSE detected, forcing docdir to: ' + docdir)
+endif
 
 # Global include paths used by various subdirectories
 inc_root = include_directories('.')
@@ -181,4 +213,5 @@ summary({
   'prefix': get_option('prefix'),
   'libdir': get_option('libdir'),
   'datadir': get_option('datadir'),
+  'docdir': docdir,
 }, section: 'Configuration')

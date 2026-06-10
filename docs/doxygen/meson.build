@@ -3,10 +3,18 @@ doxygen = find_program('doxygen', required: get_option('doxygen'))
 # File name for the documentation tarball, equivalent to $(PACKAGE_TARNAME)-doxy-$(PACKAGE_VERSION).tar.gz
 docpkg_name = '@0@-doxy-@1@.tar.gz'.format(meson.project_name(), meson.project_version())
 
+# Generate doxyfile from doxyfile.in, using project-wide configuration data.
+# This replaces the AC_CONFIG_FILES([docs/doxygen/doxyfile]) from configure.ac.
+doxyfile_generated = configure_file(
+  input: 'doxyfile.in',
+  output: 'doxyfile',
+  configuration: conf_data, # conf_data is defined in the root meson.build and accessible here.
+)
+
 # Target to run doxygen and produce the stamp file.
 # This replicates the "doxygen.stamp: doxyfile" rule from Makefile.am.
 doxygen_stamp = custom_target('doxygen.stamp',
-  input: 'doxyfile',
+  input: doxyfile_generated, # Use the generated doxyfile as input
   output: 'doxygen.stamp',
   command: [
     'sh', '-c',
@@ -25,5 +33,5 @@ doxygen_tarball = custom_target('doxygen-tarball',
     'tar chof - html | gzip -9 -c > @OUTPUT@'
   ],
   install: true,
-  install_dir: get_option('datadir') / 'doc' / meson.project_name()
+  install_dir: docdir
 )

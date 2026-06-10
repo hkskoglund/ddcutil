@@ -1,4 +1,4 @@
-if get_option('doxygen')
+if get_option('doxygen').allowed()
   subdir('doxygen')
 
   if get_option('docbase')

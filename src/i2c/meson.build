@@ -1,11 +1,11 @@
-i2c_sources = [
+i2c_sources = files([
   'i2c_bus_core.c',
   'i2c_bus_selector.c',
   'i2c_edid.c',
   'i2c_execute.c',
   'i2c_services.c',
   'i2c_strategy_dispatcher.c',
-]
+])
 
 i2c_inc = include_directories('.')
 

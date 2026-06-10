@@ -1,23 +1,33 @@
-option('usb', type: 'feature', value: 'auto')
-option('udev', type: 'feature', value: 'auto')
-option('dbus', type: 'feature', value: 'auto')
-option('drm', type: 'feature', value: 'auto')
-option('x11', type: 'feature', value: 'auto')
+# -----------------------------------------------------------------------------
+# Compilation Backends & Features (Multi-state: enabled, disabled, auto)
+# -----------------------------------------------------------------------------
+option('usb', type: 'feature', value: 'auto', description: 'Enable USB support via libusb')
+option('udev', type: 'feature', value: 'auto', description: 'Enable Udev support via libudev')
+option('dbus', type: 'feature', value: 'auto', description: 'Enable DBus support via GIO/GObject')
+option('drm', type: 'feature', value: 'auto', description: 'Enable DRM support via libdrm')
+option('x11', type: 'feature', value: 'auto', description: 'Enable X11 support via Xrandr/Xext')
+option('systemd', type: 'feature', value: 'auto', description: 'Enable systemd support via libsystemd')
+option('doxygen', type: 'feature', value: 'enabled', description: 'Generate API documentation with Doxygen')
 
-option('systemd', type: 'boolean', value: true)
-option('envcmds', type: 'boolean', value: true)
+# -----------------------------------------------------------------------------
+# Build Targets & Library Generation
+# -----------------------------------------------------------------------------
+option('lib', type: 'boolean', value: true, description: 'Build shared library and API components')
+option('install_lib_only', type: 'boolean', value: false, description: 'Only install the shared library, skipping the CLI binary')
+option('testcases', type: 'boolean', value: false, description: 'Include internal testcases')
 
-option('failsim', type: 'boolean', value: false)
-option('targetbsd', type: 'boolean', value: false)
+# -----------------------------------------------------------------------------
+# Component Feature Flags
+# -----------------------------------------------------------------------------
+option('envcmds', type: 'boolean', value: true, description: 'Enable environment query commands')
+option('watch-displays', type: 'boolean', value: true, description: 'Enable display watching capabilities')
+option('docbase', type: 'boolean', value: false, description: 'Install Debian doc-base files')
 
-option('asan', type: 'boolean', value: false)
-
-option('lib', type: 'boolean', value: true)
-option('install_lib_only', type: 'boolean', value: false)
-option('build_timestamp', type: 'boolean', value: true)
-
-option('doxygen', type: 'feature', value: 'disabled')
-option('docbase', type: 'boolean', value: false)
-option('testcases', type: 'boolean', value: false)
-option('watch-displays', type: 'boolean', value: true)
-option('static-functions-visible', type: 'boolean', value: false)
+# -----------------------------------------------------------------------------
+# Platform & Debugging Tweaks
+# -----------------------------------------------------------------------------
+option('failsim', type: 'boolean', value: false, description: 'Enable failure simulation subsystem')
+option('targetbsd', type: 'boolean', value: false, description: 'Target FreeBSD/OpenBSD instead of Linux')
+option('asan', type: 'boolean', value: false, description: 'Enable AddressSanitizer memory checking')
+option('static-functions-visible', type: 'boolean', value: false, description: 'Make static functions globally visible for debugging')
+option('build_timestamp', type: 'boolean', value: true, description: 'Include build timestamp generation')

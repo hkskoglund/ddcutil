@@ -361,10 +361,16 @@ char * strtrim(const char * s) {
  * @return extracted substring, in newly allocated memory
  */
 char * substr(const char * s, size_t startpos, size_t ct) {
-   if (startpos + ct > strlen(s))
-      ct = strlen(s) - startpos;
+   size_t slen = strlen(s);
+   if (startpos >= slen) {
+      ct = 0;
+   } else if (ct > slen - startpos) {
+      ct = slen - startpos;
+   }
+
    char * result = calloc(ct+1, sizeof(char));
-   strncpy(result, s+startpos, ct);
+   if (ct > 0)
+      memcpy(result, s+startpos, ct);
    result[ct] = '\0';
    return result;
 }

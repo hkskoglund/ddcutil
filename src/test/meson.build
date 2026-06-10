@@ -1,13 +1,13 @@
 if use_testcases
-  testcases_sources = [
+  testcases_sources = files([
     'i2c/i2c_testutil.c',
     'testcase_table.c',
-    'testcases.c',
-  ]
+    'testcases.c'
+  ])
 else
-  testcases_sources = [
-    'testcase_mock_table.c',
-  ]
+  testcases_sources = files([
+    'testcase_mock_table.c'
+  ])
 endif
 
 test_inc = project_inc
