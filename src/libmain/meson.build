@@ -49,12 +49,11 @@ if use_usb
 endif
 
 libddcutil = shared_library(
-  'libddcutil',
+  'ddcutil',
   sharedlib_sources,
   include_directories: project_inc,
   dependencies: libddcutil_deps,
   link_with: libddcutil_links,
-  name_prefix: '',
   # The SONAME (API version)
   soversion: lib_soversion,
   # The full library version

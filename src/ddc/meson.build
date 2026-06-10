@@ -1,4 +1,4 @@
-ddc_sources = [
+ddc_sources = files([
   'ddc_common_init.c',
   'ddc_displays.c',
   'ddc_display_ref_reports.c',
@@ -17,7 +17,7 @@ ddc_sources = [
   'ddc_vcp.c',
   'ddc_vcp_version.c',
   'ddc_try_data.c',
-]
+])
 
 libddc = static_library(
   'ddc',

@@ -1,4 +1,4 @@
-base_sources = [
+base_sources = files([
   'base_services.c',
   'build_info.c',
   'build_timestamp.c',
@@ -31,18 +31,19 @@ base_sources = [
   'vcp_version.c',
   'per_display_data.c',
   'display_retry_data.c',
-]
+])
 
 if use_drm
   base_sources += files('drm_connector_state.c')
 endif
 
-# Use configure_file to generate build_details.h, which forces recompilation of build_timestamp.c
+# Use custom_target to generate build_details.h, which forces recompilation of build_timestamp.c
 # This replaces the Makefile.am rule for build_details.h
-build_details_h = configure_file(
+build_details_h = custom_target('build_details',
   output: 'build_details.h',
-  command: ['echo', '// dummy file to force rebuild of build_timestamp.c'],
-  capture: true
+  command: ['echo', '// build timestamp update'],
+  capture: true,
+  build_always_stale: true
 )
 
 libbase = static_library(
@@ -54,5 +55,6 @@ libbase = static_library(
 
 base_dep = declare_dependency(
   link_with: libbase,
-  include_directories: project_inc
+  include_directories: project_inc,
+  dependencies: [glib_dep, libdrm_dep]
 )

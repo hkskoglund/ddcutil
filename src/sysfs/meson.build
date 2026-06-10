@@ -1,4 +1,4 @@
-sysfs_sources = [
+sysfs_sources = files([
   'sysfs_base.c',
   'sysfs_conflicting_drivers.c',
   'sysfs_dpms.c',
@@ -7,7 +7,7 @@ sysfs_sources = [
   'sysfs_sys_drm_connector.c',
   'sysfs_top.c',
   'sysfs_services.c',
-]
+])
 
 libsysfs = static_library(
   'sysfs',

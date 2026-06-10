@@ -1,0 +1,982 @@
+./data/meson.build
+# Data and configuration files installation
+
+install_lib_only = get_option('install_lib_only')
+
+if not install_lib_only
+  # Resource files
+  install_data('etc/modprobe.d/nvidia-i2c.conf',
+    install_dir: get_option('sysconfdir') / 'modprobe.d'
+  )
+  install_data('etc/udev/rules.d/60-ddcutil-i2c.rules',
+    install_dir: get_option('sysconfdir') / 'udev' / 'rules.d'
+  )
+  install_data('etc/udev/rules.d/60-ddcutil-usb.rules',
+    install_dir: get_option('sysconfdir') / 'udev' / 'rules.d'
+  )
+  install_data('etc/X11/xorg.conf.d/90-nvidia-i2c.conf',
+    install_dir: get_option('sysconfdir') / 'X11' / 'xorg.conf.d'
+  )
+
+  # Udev rules (installed relative to prefix per Makefile.am logic)
+  install_data('usr/lib/udev/rules.d/60-ddcutil-i2c.rules',
+    install_dir: get_option('libdir') / 'udev' / 'rules.d'
+  )
+
+  # Kernel modules load configuration
+  install_data('usr/lib/modules-load.d/ddcutil.conf',
+    install_dir: get_option('libdir') / 'modules-load.d'
+  )
+
+  # CMake Find module
+  if get_option('lib')
+    install_data('cmake/ddcutil/FindDDCUtil.cmake',
+      install_dir: get_option('libdir') / 'cmake' / 'ddcutil'
+    )
+  endif
+endif
+
+# Pkg-config file generation
+pkg_conf = configuration_data({
+  'prefix': get_option('prefix'),
+  'exec_prefix': '${prefix}',
+  'libdir': '${prefix}' / get_option('libdir'),
+  'includedir': '${prefix}' / get_option('includedir'),
+  'VERSION': meson.project_version(),
+  'PACKAGE': meson.project_name(),
+  'REQUIRED_PACKAGES': ', '.join(required_pkgs),
+})
+
+configure_file(
+  input: 'ddcutil.pc.in',
+  output: 'ddcutil.pc',
+  configuration: pkg_conf,
+  install: get_option('lib'),
+  install_dir: get_option('libdir') / 'pkgconfig'
+)./docs/doxygen/meson.build
+doxygen = find_program('doxygen', required: true)
+
+# File name for the documentation tarball, equivalent to $(PACKAGE_TARNAME)-doxy-$(PACKAGE_VERSION).tar.gz
+docpkg_name = '@0@-doxy-@1@.tar.gz'.format(meson.project_name(), meson.project_version())
+
+# Target to run doxygen and produce the stamp file.
+# This replicates the "doxygen.stamp: doxyfile" rule from Makefile.am.
+doxygen_stamp = custom_target('doxygen.stamp',
+  input: 'doxyfile',
+  output: 'doxygen.stamp',
+  command: [
+    'sh', '-c',
+    '@0@ @INPUT@ && echo Timestamp > @OUTPUT@'.format(doxygen.full_path())
+  ],
+  build_by_default: true
+)
+
+# Target to create the compressed tarball of the generated HTML.
+# This replicates the "$(docpkg): doxygen.stamp" rule and the tar command.
+doxygen_tarball = custom_target('doxygen-tarball',
+  input: doxygen_stamp,
+  output: docpkg_name,
+  command: [
+    'sh', '-c',
+    'tar chof - html | gzip -9 -c > @OUTPUT@'
+  ],
+  install: true,
+  install_dir: get_option('datadir') / 'doc' / meson.project_name()
+)./docs/meson.build
+if get_option('doxygen')
+  subdir('doxygen')
+
+  if get_option('docbase')
+    # Equivalent to docbase_DATA = ddcutil-c-api
+    # This also handles EXTRA_DIST as Meson includes installed data in dist
+    install_data('ddcutil-c-api',
+      install_dir: get_option('datadir') / 'doc-base'
+    )
+
+    install_docs = find_program('install-docs', required: false)
+    if install_docs.found()
+      # Equivalent to install-data-hook and uninstall-hook logic.
+      # Note: This script runs during the installation phase.
+      meson.add_install_script(install_docs, '--install-changed')
+
+      # Since Meson has no native uninstall-hook, we provide a run_target
+      # to allow manual execution of the registry update after uninstallation.
+      run_target('uninstall-docs',
+        command: [install_docs, '--install-changed']
+      )
+    endif
+  endif
+endif
+./man/meson.build
+install_lib_only = get_option('install_lib_only')
+
+if not install_lib_only
+  install_man('ddcutil.1')
+endif./src/app_ddcutil/meson.build
+app_ddcutil_sources = files([
+  'app_capabilities.c',
+  'app_dumpload.c',
+  'app_dynamic_features.c',
+  'app_experimental.c',
+  'app_getvcp.c',
+  'app_probe.c',
+  'app_ddcutil_services.c',
+  'app_setvcp.c',
+  'app_vcpinfo.c',
+  'app_watch.c',
+])
+
+if get_option('envcmds')
+  app_ddcutil_sources += files('app_interrogate.c')
+endif
+
+libapp_ddcutil = static_library(
+  'app_ddcutil',
+  app_ddcutil_sources,
+  include_directories: project_inc,
+  dependencies: [glib_dep, libdrm_dep],
+)
+
+app_ddcutil_dep = declare_dependency(
+  link_with: libapp_ddcutil,
+  include_directories: project_inc
+)./src/app_sysenv/meson.build
+if use_envcmds
+  app_sysenv_sources = files([
+    'app_sysenv_services.c',
+    'query_sysenv.c',
+    'query_sysenv_access.c',
+    'query_sysenv_base.c',
+    'query_sysenv_dmidecode.c',
+    'query_sysenv_i2c.c',
+    'query_sysenv_logs.c',
+    'query_sysenv_modules.c',
+    'query_sysenv_procfs.c',
+    'query_sysenv_sysfs_common.c',
+    'query_sysenv_original_sys_scans.c',
+    'query_sysenv_detailed_bus_pci_devices.c',
+    'query_sysenv_simplified_sys_bus_pci_devices.c',
+    'query_sysenv_sysfs.c',
+    'query_sysenv_xref.c',
+  ])
+
+  if use_usb
+    app_sysenv_sources += files('query_sysenv_usb.c')
+  endif
+
+  if use_drm
+    app_sysenv_sources += files('query_sysenv_drm.c')
+  endif
+
+  app_sysenv_inc = project_inc
+
+  app_sysenv_deps = [glib_dep]
+  if use_drm
+    app_sysenv_deps += libdrm_dep
+  endif
+
+  libappsysenv = static_library('appsysenv',
+    app_sysenv_sources,
+    include_directories: app_sysenv_inc,
+    dependencies: app_sysenv_deps,
+    install: false
+  )
+
+  app_sysenv_dep = declare_dependency(
+    link_with: libappsysenv,
+    include_directories: app_sysenv_inc
+  )
+endif./src/base/meson.build
+base_sources = files([
+  'base_services.c',
+  'build_info.c',
+  'build_timestamp.c',
+  'core.c',
+  'core_per_thread_settings.c',
+  'ddc_command_codes.c',
+  'ddc_errno.c',
+  'ddc_packets.c',
+  'display_lock.c',
+  'displays.c',
+  'dsa2.c',
+  'dw_base.c',
+  'dynamic_features.c',
+  'execution_stats.c',
+  'feature_lists.c',
+  'feature_metadata.c',
+  'feature_set_ref.c',
+  'flock.c',
+  'i2c_bus_base.c',
+  'linux_errno.c',
+  'monitor_model_key.c',
+  'monitor_quirks.c',
+  'per_thread_data.c',
+  'rtti.c',
+  'sleep.c',
+  'stats.c',
+  'trace_control.c',
+  'tuned_sleep.c',
+  'status_code_mgt.c',
+  'vcp_version.c',
+  'per_display_data.c',
+  'display_retry_data.c',
+])
+
+if use_drm
+  base_sources += files('drm_connector_state.c')
+endif
+
+# Use custom_target to generate build_details.h, which forces recompilation of build_timestamp.c
+# This replaces the Makefile.am rule for build_details.h
+build_details_h = custom_target('build_details',
+  output: 'build_details.h',
+  command: ['echo', '// build timestamp update'],
+  capture: true,
+  build_always_stale: true
+)
+
+libbase = static_library(
+  'base',
+  [base_sources, build_details_h],
+  include_directories: project_inc,
+  dependencies: [glib_dep, libdrm_dep], # Assuming glib_dep and libdrm_dep are defined in parent meson.build
+)
+
+base_dep = declare_dependency(
+  link_with: libbase,
+  include_directories: project_inc,
+  dependencies: [glib_dep, libdrm_dep]
+)./src/cmdline/meson.build
+cmdline_sources = files([
+  'cmd_parser_aux.c',
+  'cmd_parser_goption.c',
+  'parsed_cmd.c',
+])
+
+libcmdline = static_library(
+  'cmdline',
+  cmdline_sources,
+  include_directories: project_inc,
+  dependencies: [glib_dep],
+)
+
+cmdline_dep = declare_dependency(
+  link_with: libcmdline,
+  include_directories: project_inc
+)./src/ddc/meson.build
+ddc_sources = files([
+  'ddc_common_init.c',
+  'ddc_displays.c',
+  'ddc_display_ref_reports.c',
+  'ddc_display_selection.c',
+  'ddc_dumpload.c',
+  'ddc_initial_checks.c',
+  'ddc_multi_part_io.c',
+  'ddc_output.c',
+  'ddc_packet_io.c',
+  'ddc_phantom_displays.c',
+  'ddc_read_capabilities.c',
+  'ddc_save_current_settings.c',
+  'ddc_serialize.c',
+  'ddc_services.c',
+  'ddc_strategy.c',
+  'ddc_vcp.c',
+  'ddc_vcp_version.c',
+  'ddc_try_data.c',
+])
+
+libddc = static_library(
+  'ddc',
+  ddc_sources,
+  include_directories: project_inc,
+  dependencies: [glib_dep, libdrm_dep, jansson_dep],
+)
+
+ddc_dep = declare_dependency(
+  link_with: libddc,
+  include_directories: project_inc
+)./src/dw/meson.build
+dw_sources = [
+  'dw_status_events.c',
+]
+
+if use_udev
+  dw_sources += [
+    'dw_common.c',
+    'dw_main.c',
+    'dw_poll.c',
+    'dw_watch_poll.c',
+    'dw_watch_udev.c',
+    'dw_dref.c',
+    'dw_udev2.c',
+    'dw_worker.c',
+    'dw_services.c',
+  ]
+
+  if use_x11
+    dw_sources += [
+      'dw_xevent.c',
+      'dw_watch_x11.c',
+    ]
+  endif
+endif
+
+dw_deps = [glib_dep, gio_dep, jansson_dep]
+if use_drm
+  dw_deps += libdrm_dep
+endif
+if use_udev
+  dw_deps += udev_dep
+endif
+if use_x11
+  dw_deps += x11_deps
+endif
+
+libdw = static_library(
+  'dw',
+  dw_sources,
+  include_directories: project_inc,
+  dependencies: dw_deps,
+)
+
+dw_dep = declare_dependency(
+  link_with: libdw,
+  include_directories: project_inc,
+  dependencies: dw_deps
+)./src/dynvcp/meson.build
+dynvcp_sources = files([
+  'vcp_feature_set.c',
+  'dyn_feature_set.c',
+  'dyn_parsed_capabilities.c',
+  'dyn_feature_codes.c',
+  'dyn_feature_files.c',
+])
+
+libdynvcp = static_library(
+  'dynvcp',
+  dynvcp_sources,
+  include_directories: project_inc,
+  dependencies: [glib_dep],
+)
+
+dynvcp_dep = declare_dependency(
+  link_with: libdynvcp,
+  include_directories: project_inc
+)./src/i2c/meson.build
+i2c_sources = [
+  'i2c_bus_core.c',
+  'i2c_bus_selector.c',
+  'i2c_edid.c',
+  'i2c_execute.c',
+  'i2c_services.c',
+  'i2c_strategy_dispatcher.c',
+]
+
+i2c_inc = include_directories('.')
+
+libi2c = static_library(
+  'i2c',
+  i2c_sources,
+  include_directories: [project_inc, i2c_inc],
+  dependencies: [glib_dep, libdrm_dep],
+)
+
+i2c_dep = declare_dependency(
+  link_with: libi2c,
+  include_directories: [project_inc, i2c_inc]
+)./src/libmain/meson.build
+sharedlib_sources = [
+  'api_base.c',
+  'api_displays.c',
+  'api_error_info_internal.c',
+  'api_metadata.c',
+  'api_feature_access.c',
+  'api_capabilities.c',
+  'api_services_internal.c',
+]
+
+libddcutil_deps = [glib_dep, jansson_dep, acl_dep]
+libddcutil_links = [
+  libutil,
+  libbase,
+  libddc,
+  libvcp,
+  libsysfs,
+  libi2c,
+  libdynvcp,
+  libdw,
+  libcmdline,
+]
+
+# Libtool versioning from configure.ac:
+# LT_CURRENT=10
+# LT_REVISION=1
+# LT_AGE=5
+#
+# SONAME (soversion) is calculated as CURRENT - AGE
+# Full library version string is calculated as (CURRENT - AGE).AGE.REVISION
+if use_usb
+  libddcutil_deps += usb_dep
+endif
+
+if use_x11
+  libddcutil_deps += x11_deps
+endif
+
+if use_drm
+  libddcutil_deps += libdrm_dep
+endif
+
+if use_udev
+  libddcutil_deps += udev_dep
+endif
+
+if use_usb
+  libddcutil_links += libusb
+endif
+
+libddcutil = shared_library(
+  'ddcutil',
+  sharedlib_sources,
+  include_directories: project_inc,
+  dependencies: libddcutil_deps,
+  link_with: libddcutil_links,
+  # The SONAME (API version)
+  soversion: lib_soversion,
+  # The full library version
+  version: lib_version,
+  install: true
+)./src/sample_clients/meson.build
+if get_option('lib')
+  sample_programs = {
+    'laclient': files('clmain.c'),
+    'demo_capabilities': files('demo_capabilities.c'),
+    'demo_display_selection': files('demo_display_selection.c'),
+    'demo_feature_list': files('demo_feature_list.c'),
+    'demo_get_set_vcp': files('demo_get_set_vcp.c'),
+    'demo_global_settings': files('demo_global_settings.c'),
+    'demo_profile_features': files('demo_profile_features.c'),
+    'demo_redirection': files('demo_redirection.c'),
+    'demo_vcpinfo': files('demo_vcpinfo.c'),
+  }
+
+  # Sample clients should only use public headers and the root (for config.h)
+  sample_inc = [inc_root, include_directories('..')]
+
+  foreach name, src : sample_programs
+    executable(name, src,
+      include_directories: sample_inc,
+      # Assuming libddcutil is defined in src/libmain/meson.build 
+      # and assigned to a variable named libddcutil.
+      link_with: libddcutil,
+      dependencies: glib_dep,
+      c_args: ['-Wall'],
+      pie: true,
+      install: false
+    )
+  endforeach
+endif./src/sysfs/meson.build
+sysfs_sources = files([
+  'sysfs_base.c',
+  'sysfs_conflicting_drivers.c',
+  'sysfs_dpms.c',
+  'sysfs_i2c_info.c',
+  'sysfs_i2c_sys_info.c',
+  'sysfs_sys_drm_connector.c',
+  'sysfs_top.c',
+  'sysfs_services.c',
+])
+
+libsysfs = static_library(
+  'sysfs',
+  sysfs_sources,
+  include_directories: project_inc,
+  dependencies: [glib_dep, libdrm_dep],
+)
+
+sysfs_dep = declare_dependency(
+  link_with: libsysfs,
+  include_directories: project_inc
+)./src/test/meson.build
+if use_testcases
+  testcases_sources = [
+    'i2c/i2c_testutil.c',
+    'testcase_table.c',
+    'testcases.c',
+  ]
+else
+  testcases_sources = [
+    'testcase_mock_table.c',
+  ]
+endif
+
+test_inc = project_inc
+
+libtestcases = static_library('testcases',
+  testcases_sources,
+  include_directories: test_inc,
+  dependencies: [glib_dep],
+  c_args: ['-Wall', '-Werror'],
+  install: false
+)
+
+testcases_dep = declare_dependency(
+  link_with: libtestcases,
+  include_directories: test_inc
+)
+./src/usb/meson.build
+usb_sources = files([
+  'usb_base.c',
+  'usb_displays.c',
+  'usb_edid.c',
+  'usb_services.c',
+  'usb_vcp.c',
+])
+
+if use_usb
+  libusb = static_library(
+    'usb',
+    usb_sources,
+    include_directories: project_inc,
+    dependencies: [glib_dep, usb_dep, usb_util_dep],
+  )
+
+  usb_lib_dep = declare_dependency(
+    link_with: libusb,
+    include_directories: project_inc
+  )
+endif./src/usb_util/meson.build
+usb_util_sources = files([
+  'usb_hid_common.c',
+  'hiddev_reports.c',
+  'hiddev_util.c',
+  'hidraw_util.c',
+  'libusb_reports.c',
+  'libusb_util.c',
+  'base_hid_report_descriptor.c',
+  'hid_report_descriptor.c',
+])
+
+if use_usb
+  libusbutil = static_library(
+    'usbutil',
+    usb_util_sources,
+    include_directories: project_inc,
+    dependencies: [glib_dep],
+  )
+
+  usb_util_dep = declare_dependency(
+    link_with: libusbutil,
+    include_directories: project_inc
+  )
+endif
+./src/util/meson.build
+util_inc = include_directories('.')
+
+# -----------------------------
+# Base sources
+# -----------------------------
+
+util_sources = files([
+  'data_structures.c',
+  'ddcutil_config_file.c',
+  'debug_util.c',
+  'backtrace.c',
+  'drm_card_connector_util.c',
+  'edid.c',
+  'error_info.c',
+  'file_util.c',
+  'file_util_base.c',
+  'glib_util.c',
+  'glib_string_util.c',
+  'i2c_util.c',
+  'linux_util.c',
+  'msg_util.c',
+  'multi_level_map.c',
+  'pnp_ids.c',
+  'regex_util.c',
+  'report_util.c',
+  'simple_ini_file.c',
+  'string_util.c',
+  'sysfs_util.c',
+  'subprocess_util.c',
+  'timestamp.c',
+  'traced_function_stack.c',
+  'utilrpt.c',
+  'xdg_util.c'
+])
+
+# -----------------------------
+# Platform-specific
+# -----------------------------
+
+if not use_targetbsd
+  util_sources += files([
+    'sysfs_filter_functions.c',
+    'sysfs_i2c_util.c'
+  ])
+endif
+
+# -----------------------------
+# Device ID backend
+# -----------------------------
+
+if use_usb or use_envcmds
+  util_sources += files('device_id_util.c')
+endif
+
+# -----------------------------
+# Optional subsystems
+# -----------------------------
+
+if use_udev
+  util_sources += files([
+    'udev_usb_util.c',
+    'udev_util.c',
+    'udev_i2c_util.c'
+  ])
+endif
+
+if use_failsim
+  util_sources += files('failsim.c')
+endif
+
+if use_drm
+  util_sources += files([
+    'libdrm_util.c',
+    'libdrm_aux_util.c'
+  ])
+endif
+
+if use_dbus
+  util_sources += files('dbus_util.c')
+endif
+
+if use_systemd
+  util_sources += files('systemd_util.c')
+endif
+
+if use_x11
+  util_sources += files('x11_util.c')
+endif
+
+# -----------------------------
+# Library
+# -----------------------------
+
+util_deps = [glib_dep, jansson_dep]
+if use_dbus
+  util_deps += [gio_dep, gobj_dep]
+endif
+if use_usb
+  util_deps += usb_dep
+endif
+if use_udev
+  util_deps += udev_dep
+endif
+if use_drm
+  util_deps += libdrm_dep
+endif
+if use_x11
+  util_deps += x11_deps
+endif
+
+libutil = static_library(
+  'util',
+  util_sources,
+  include_directories: project_inc + [util_inc],
+  dependencies: util_deps
+)
+
+util_dep = declare_dependency(
+  link_with: libutil,
+  include_directories: project_inc + [util_inc],
+  dependencies: util_deps
+)
+./src/vcp/meson.build
+vcp_sources = files([
+  'parse_capabilities.c',
+  'parsed_capabilities_feature.c',
+  'persistent_capabilities.c',
+  'vcp_feature_codes.c',
+  'vcp_feature_values.c',
+])
+
+libvcp = static_library(
+  'vcp',
+  vcp_sources,
+  include_directories: project_inc,
+  dependencies: [glib_dep],
+)
+
+vcp_dep = declare_dependency(
+  link_with: libvcp,
+  include_directories: project_inc
+)./src/meson.build
+# src/meson.build
+
+# Subdirectories following the traversal logic in src/Makefile.am
+mandatory_subdirs = [
+  'util', 'usb_util', 'base', 'vcp', 'i2c', 'usb',
+  'dynvcp', 'ddc', 'sysfs', 'cmdline', 'dw'
+]
+
+foreach d : mandatory_subdirs
+  subdir(d)
+endforeach
+
+if use_lib
+  subdir('libmain')
+  subdir('sample_clients')
+endif
+
+if use_envcmds
+  subdir('app_sysenv')
+endif
+
+subdir('app_ddcutil')
+
+if use_testcases
+  subdir('test')
+endif
+
+# Installation of public headers (include_HEADERS in Makefile.am)
+if use_lib
+  install_headers(
+    'public/ddcutil_macros.h',
+    'public/ddcutil_status_codes.h',
+    'public/ddcutil_types.h',
+    'public/ddcutil_c_api.h'
+  )
+endif
+
+internal_deps = [
+  ddc_dep, dynvcp_dep, vcp_dep, i2c_dep,
+  sysfs_dep, util_dep, base_dep, cmdline_dep,
+]
+
+# Use get_variable with default to safely handle optional internal deps
+if not install_lib_only and is_variable('app_ddcutil_dep')
+  internal_deps += app_ddcutil_dep
+endif
+
+# Note: A cleaner way is to ensure every subdir defines its _dep variable 
+# even if it's an empty dependency() if the feature is disabled.
+
+external_deps = [glib_dep, jansson_dep, acl_dep]
+
+if use_usb
+  internal_deps += [usb_lib_dep, usb_util_dep]
+  external_deps += usb_dep
+endif
+
+if use_udev
+  internal_deps += dw_dep
+  external_deps += udev_dep
+endif
+
+if use_envcmds
+  internal_deps += app_sysenv_dep
+endif
+
+if use_testcases
+  internal_deps += testcases_dep
+endif
+
+if use_drm
+  external_deps += libdrm_dep
+endif
+
+# Main ddcutil executable
+executable('ddcutil',
+  'app_ddcutil/main.c',
+  dependencies: internal_deps + external_deps,
+  install: not install_lib_only,
+  pie: true,
+  export_dynamic: true,
+)
+./meson.build
+project('ddcutil', 'c',
+  version: '2.2.7',
+  meson_version: '>= 0.58.0',
+  default_options: [
+    'c_std=c11',
+    'warning_level=1',
+    'buildtype=debugoptimized',
+  ]
+)
+
+# Library versioning (from configure.ac LT_CURRENT:REVISION:AGE)
+lt_current  = 10
+lt_revision = 1
+lt_age      = 5
+lib_version   = '@0@.@1@.@2@'.format(lt_current - lt_age, lt_age, lt_revision)
+lib_soversion = (lt_current - lt_age).to_string()
+
+# Mandatory Dependencies
+glib_dep = dependency('glib-2.0', version: '>= 2.40')
+required_pkgs = ['glib-2.0 >= 2.40', 'gio-2.0', 'gobject-2.0', 'libacl']
+
+jansson_dep = dependency('jansson', version: '>= 2.0')
+required_pkgs += ['jansson >= 2.0']
+
+acl_dep = dependency('libacl')
+
+# Optional Dependencies
+udev_dep   = dependency('libudev', required: get_option('udev'))
+usb_dep    = dependency('libusb-1.0', version: '>= 1.0.15', required: get_option('usb'))
+libdrm_dep = dependency('libdrm', version: '>= 2.4.67', required: get_option('drm'))
+gio_dep    = dependency('gio-2.0', required: get_option('dbus'))
+gobj_dep   = dependency('gobject-2.0', required: get_option('dbus'))
+
+x11_opt = get_option('x11')
+x11_deps = []
+if not x11_opt.disabled()
+  dep_x11    = dependency('x11', required: x11_opt)
+  dep_xext   = dependency('xext', required: x11_opt)
+  dep_xrandr = dependency('xrandr', required: x11_opt)
+  if dep_x11.found() and dep_xext.found() and dep_xrandr.found()
+    x11_deps = [dep_x11, dep_xext, dep_xrandr]
+    required_pkgs += ['x11', 'xrandr', 'xext']
+  endif
+endif
+
+cc = meson.get_compiler('c')
+add_project_arguments('-D_GNU_SOURCE', language: 'c')
+
+warn_flags = [
+  '-Werror=unused-result', '-Wformat-security', '-fno-common',
+  '-Wimplicit-function-declaration', '-Wimplicit-fallthrough',
+  '-Werror=implicit', '-Werror=incompatible-pointer-types', '-Werror=int-conversion',
+]
+add_project_arguments(cc.get_supported_arguments(warn_flags), language: 'c')
+
+if get_option('asan')
+  add_project_arguments(['-fsanitize=address', '-fno-omit-frame-pointer'], language: 'c')
+  add_link_arguments('-fsanitize=address', language: 'c')
+endif
+
+# -----------------------------
+# Options & Variables
+# -----------------------------
+use_usb                  = usb_dep.found()
+use_udev                 = udev_dep.found()
+use_dbus                 = gio_dep.found() and gobj_dep.found()
+use_drm                  = libdrm_dep.found()
+use_x11                  = x11_deps.length() > 0
+use_envcmds              = get_option('envcmds')
+use_testcases            = get_option('testcases')
+install_lib_only         = get_option('install_lib_only')
+use_lib                  = get_option('lib')
+use_targetbsd            = get_option('targetbsd')
+use_failsim              = get_option('failsim')
+use_build_timestamp      = get_option('build_timestamp')
+use_systemd              = get_option('systemd')
+
+if usb_dep.found()
+  required_pkgs += 'libusb-1.0 >= 1.0.15'
+endif
+if libdrm_dep.found()
+  required_pkgs += 'libdrm >= 2.4.67'
+endif
+
+use_watch_displays       = get_option('watch-displays')
+use_static_functions_visible = get_option('static-functions-visible')
+
+if not use_drm and use_watch_displays
+  warning('DRM disabled, forcing display watch disabled')
+  use_watch_displays = false
+endif
+
+conf_data = configuration_data()
+conf_data.set_quoted('PACKAGE_NAME', meson.project_name())
+conf_data.set_quoted('PACKAGE_VERSION', meson.project_version())
+conf_data.set_quoted('VERSION', meson.project_version())
+conf_data.set_quoted('VERSION_VSUFFIX', 'DEV')
+
+version_array = meson.project_version().split('.')
+conf_data.set('VERSION_VMAJOR', version_array[0].to_int())
+conf_data.set('VERSION_VMINOR', version_array[1].to_int())
+conf_data.set('VERSION_VMICRO', version_array[2].to_int())
+
+feature_conf = {
+  'BUILD_SHARED_LIB': use_lib,
+  'ENABLE_USB': use_usb,
+  'ENABLE_UDEV': use_udev,
+  'USE_DBUS': use_dbus,
+  'USE_LIBDRM': use_drm,
+  'WATCH_DISPLAYS': use_watch_displays,
+  'USE_X11': use_x11,
+  'ENABLE_FAILSIM': use_failsim,
+  'USE_SYSTEMD': use_systemd,
+  'BUILD_TIMESTAMP': use_build_timestamp,
+  'ENABLE_ENVCMDS': use_envcmds,
+  'INCLUDE_TESTCASES': use_testcases,
+  'WITH_ASAN': get_option('asan'),
+  'STATIC_FUNCTIONS_VISIBLE': use_static_functions_visible,
+}
+
+if use_targetbsd
+  feature_conf += {'TARGET_BSD': true}
+else
+  feature_conf += {'TARGET_LINUX': true}
+endif
+
+foreach name, enabled : feature_conf
+  if enabled
+    conf_data.set(name, 1)
+  endif
+endforeach
+
+configure_file(output: 'config.h', configuration: conf_data)
+
+# Global include paths used by various subdirectories
+inc_root = include_directories('.')
+internal_inc = include_directories('src')
+public_inc = include_directories('src/public')
+project_inc = [inc_root, internal_inc, public_inc]
+
+# Project traversal
+subdir('src')
+subdir('data')
+subdir('man')
+
+if not get_option('doxygen').disabled()
+  subdir('docs') # docs/meson.build should handle docs/doxygen
+endif
+
+summary({
+  'USB (libusb)': use_usb,
+  'Udev (libudev)': use_udev,
+  'DRM (libdrm)': use_drm,
+  'X11 (Xrandr)': use_x11,
+  'DBus (GDBus/GIO)': use_dbus,
+}, section: 'I/O Backends', bool_yn: true)
+
+summary({
+  'Environment commands': use_envcmds,
+  'Watch displays': use_watch_displays,
+  'Systemd support': use_systemd,
+  'BSD Target': use_targetbsd,
+  'Failure simulation': use_failsim,
+  'Static functions visible': use_static_functions_visible,
+  'Build timestamp': use_build_timestamp,
+  'Config.h generated': true,
+}, section: 'Project Features', bool_yn: true)
+
+summary({
+  'Build library': use_lib,
+  'Install lib only': install_lib_only,
+  'Testcases': use_testcases,
+  'ASAN': get_option('asan'),
+  'Doxygen': get_option('doxygen'),
+  'Docbase': get_option('docbase'),
+}, section: 'Build Options', bool_yn: true)
+
+summary({
+  'Build type': get_option('buildtype'),
+  'Library version': lib_version,
+  'prefix': get_option('prefix'),
+  'libdir': get_option('libdir'),
+  'datadir': get_option('datadir'),
+}, section: 'Configuration')

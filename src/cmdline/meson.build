@@ -1,8 +1,8 @@
-cmdline_sources = [
+cmdline_sources = files([
   'cmd_parser_aux.c',
   'cmd_parser_goption.c',
   'parsed_cmd.c',
-]
+])
 
 libcmdline = static_library(
   'cmdline',

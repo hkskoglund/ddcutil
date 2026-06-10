@@ -17,13 +17,12 @@ lib_soversion = (lt_current - lt_age).to_string()
 
 # Mandatory Dependencies
 glib_dep = dependency('glib-2.0', version: '>= 2.40')
-required_pkgs = ['glib-2.0 >= 2.40', 'gio-2.0', 'gobject-2.0']
+required_pkgs = ['glib-2.0 >= 2.40', 'gio-2.0', 'gobject-2.0', 'libacl']
 
 jansson_dep = dependency('jansson', version: '>= 2.0')
-required_pkgs += 'jansson >= 2.0'
+required_pkgs += ['jansson >= 2.0']
 
 acl_dep = dependency('libacl')
-required_pkgs += 'libacl'
 
 # Optional Dependencies
 udev_dep   = dependency('libudev', required: get_option('udev'))
@@ -44,17 +43,15 @@ if not x11_opt.disabled()
   endif
 endif
 
-add_project_arguments([
-  '-D_GNU_SOURCE',
-  '-Werror=unused-result',
-  '-Wformat-security',
-  '-fno-common',
-  '-Wimplicit-function-declaration',
-  '-Wimplicit-fallthrough',
-  '-Werror=implicit',
-  '-Werror=incompatible-pointer-types',
-  '-Werror=int-conversion',
-], language: 'c')
+cc = meson.get_compiler('c')
+add_project_arguments('-D_GNU_SOURCE', language: 'c')
+
+warn_flags = [
+  '-Werror=unused-result', '-Wformat-security', '-fno-common',
+  '-Wimplicit-function-declaration', '-Wimplicit-fallthrough',
+  '-Werror=implicit', '-Werror=incompatible-pointer-types', '-Werror=int-conversion',
+]
+add_project_arguments(cc.get_supported_arguments(warn_flags), language: 'c')
 
 if get_option('asan')
   add_project_arguments(['-fsanitize=address', '-fno-omit-frame-pointer'], language: 'c')
@@ -104,54 +101,34 @@ conf_data.set('VERSION_VMAJOR', version_array[0].to_int())
 conf_data.set('VERSION_VMINOR', version_array[1].to_int())
 conf_data.set('VERSION_VMICRO', version_array[2].to_int())
 
+feature_conf = {
+  'BUILD_SHARED_LIB': use_lib,
+  'ENABLE_USB': use_usb,
+  'ENABLE_UDEV': use_udev,
+  'USE_DBUS': use_dbus,
+  'USE_LIBDRM': use_drm,
+  'WATCH_DISPLAYS': use_watch_displays,
+  'USE_X11': use_x11,
+  'ENABLE_FAILSIM': use_failsim,
+  'USE_SYSTEMD': use_systemd,
+  'BUILD_TIMESTAMP': use_build_timestamp,
+  'ENABLE_ENVCMDS': use_envcmds,
+  'INCLUDE_TESTCASES': use_testcases,
+  'WITH_ASAN': get_option('asan'),
+  'STATIC_FUNCTIONS_VISIBLE': use_static_functions_visible,
+}
+
 if use_targetbsd
-  conf_data.set('TARGET_BSD', 1)
+  feature_conf += {'TARGET_BSD': true}
 else
-  conf_data.set('TARGET_LINUX', 1)
+  feature_conf += {'TARGET_LINUX': true}
 endif
 
-if use_lib
-  conf_data.set('BUILD_SHARED_LIB', 1)
-endif
-if use_usb
-  conf_data.set('ENABLE_USB', 1)
-endif
-if use_udev
-  conf_data.set('ENABLE_UDEV', 1)
-endif
-if use_dbus
-  conf_data.set('USE_DBUS', 1)
-endif
-if use_drm
-  conf_data.set('USE_LIBDRM', 1)
-endif
-if use_watch_displays
-  conf_data.set('WATCH_DISPLAYS', 1)
-endif
-if use_x11
-  conf_data.set('USE_X11', 1)
-endif
-if use_failsim
-  conf_data.set('ENABLE_FAILSIM', 1)
-endif
-if use_systemd
-  conf_data.set('USE_SYSTEMD', 1)
-endif
-if use_build_timestamp
-  conf_data.set('BUILD_TIMESTAMP', 1)
-endif
-if use_envcmds
-  conf_data.set('ENABLE_ENVCMDS', 1)
-endif
-if use_testcases
-  conf_data.set('INCLUDE_TESTCASES', 1)
-endif
-if get_option('asan')
-  conf_data.set('WITH_ASAN', 1)
-endif
-if use_static_functions_visible
-  conf_data.set('STATIC_FUNCTIONS_VISIBLE', 1)
-endif
+foreach name, enabled : feature_conf
+  if enabled
+    conf_data.set(name, 1)
+  endif
+endforeach
 
 configure_file(output: 'config.h', configuration: conf_data)
 
