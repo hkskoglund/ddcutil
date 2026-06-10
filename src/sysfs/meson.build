@@ -18,5 +18,6 @@ libsysfs = static_library(
 
 sysfs_dep = declare_dependency(
   link_with: libsysfs,
-  include_directories: project_inc
+  include_directories: project_inc,
+  dependencies: [glib_dep, libdrm_dep]
 )

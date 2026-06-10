@@ -41,7 +41,10 @@ endif
 # This replaces the Makefile.am rule for build_details.h
 build_details_h = custom_target('build_details',
   output: 'build_details.h',
-  command: ['echo', '// build timestamp update'],
+  command: [
+    'sh', '-c',
+    'echo "// Generated at $(date +%s)"'
+  ],
   capture: true,
   build_always_stale: true
 )

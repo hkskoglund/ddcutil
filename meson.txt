@@ -1,4 +1,4 @@
-./data/meson.build
+/data/meson.build
 # Data and configuration files installation
 
 install_lib_only = get_option('install_lib_only')
@@ -54,7 +54,7 @@ configure_file(
   install: get_option('lib'),
   install_dir: get_option('libdir') / 'pkgconfig'
 )./docs/doxygen/meson.build
-doxygen = find_program('doxygen', required: true)
+doxygen = find_program('doxygen', required: get_option('doxygen'))
 
 # File name for the documentation tarball, equivalent to $(PACKAGE_TARNAME)-doxy-$(PACKAGE_VERSION).tar.gz
 docpkg_name = '@0@-doxy-@1@.tar.gz'.format(meson.project_name(), meson.project_version())
@@ -139,7 +139,8 @@ libapp_ddcutil = static_library(
 
 app_ddcutil_dep = declare_dependency(
   link_with: libapp_ddcutil,
-  include_directories: project_inc
+  include_directories: project_inc,
+  dependencies: [glib_dep, libdrm_dep]
 )./src/app_sysenv/meson.build
 if use_envcmds
   app_sysenv_sources = files([
@@ -184,7 +185,8 @@ if use_envcmds
 
   app_sysenv_dep = declare_dependency(
     link_with: libappsysenv,
-    include_directories: app_sysenv_inc
+    include_directories: app_sysenv_inc,
+    dependencies: app_sysenv_deps
   )
 endif./src/base/meson.build
 base_sources = files([
@@ -230,7 +232,10 @@ endif
 # This replaces the Makefile.am rule for build_details.h
 build_details_h = custom_target('build_details',
   output: 'build_details.h',
-  command: ['echo', '// build timestamp update'],
+  command: [
+    'sh', '-c',
+    'echo "// Generated at $(date +%s)"'
+  ],
   capture: true,
   build_always_stale: true
 )
@@ -262,7 +267,8 @@ libcmdline = static_library(
 
 cmdline_dep = declare_dependency(
   link_with: libcmdline,
-  include_directories: project_inc
+  include_directories: project_inc,
+  dependencies: [glib_dep]
 )./src/ddc/meson.build
 ddc_sources = files([
   'ddc_common_init.c',
@@ -294,7 +300,8 @@ libddc = static_library(
 
 ddc_dep = declare_dependency(
   link_with: libddc,
-  include_directories: project_inc
+  include_directories: project_inc,
+  dependencies: [glib_dep, libdrm_dep, jansson_dep]
 )./src/dw/meson.build
 dw_sources = [
   'dw_status_events.c',
@@ -361,7 +368,8 @@ libdynvcp = static_library(
 
 dynvcp_dep = declare_dependency(
   link_with: libdynvcp,
-  include_directories: project_inc
+  include_directories: project_inc,
+  dependencies: [glib_dep]
 )./src/i2c/meson.build
 i2c_sources = [
   'i2c_bus_core.c',
@@ -383,7 +391,8 @@ libi2c = static_library(
 
 i2c_dep = declare_dependency(
   link_with: libi2c,
-  include_directories: [project_inc, i2c_inc]
+  include_directories: [project_inc, i2c_inc],
+  dependencies: [glib_dep, libdrm_dep]
 )./src/libmain/meson.build
 sharedlib_sources = [
   'api_base.c',
@@ -496,7 +505,8 @@ libsysfs = static_library(
 
 sysfs_dep = declare_dependency(
   link_with: libsysfs,
-  include_directories: project_inc
+  include_directories: project_inc,
+  dependencies: [glib_dep, libdrm_dep]
 )./src/test/meson.build
 if use_testcases
   testcases_sources = [
@@ -522,7 +532,8 @@ libtestcases = static_library('testcases',
 
 testcases_dep = declare_dependency(
   link_with: libtestcases,
-  include_directories: test_inc
+  include_directories: test_inc,
+  dependencies: [glib_dep]
 )
 ./src/usb/meson.build
 usb_sources = files([
@@ -543,7 +554,8 @@ if use_usb
 
   usb_lib_dep = declare_dependency(
     link_with: libusb,
-    include_directories: project_inc
+    include_directories: project_inc,
+    dependencies: [glib_dep, usb_dep, usb_util_dep]
   )
 endif./src/usb_util/meson.build
 usb_util_sources = files([
@@ -567,7 +579,8 @@ if use_usb
 
   usb_util_dep = declare_dependency(
     link_with: libusbutil,
-    include_directories: project_inc
+    include_directories: project_inc,
+    dependencies: [glib_dep]
   )
 endif
 ./src/util/meson.build
@@ -711,7 +724,8 @@ libvcp = static_library(
 
 vcp_dep = declare_dependency(
   link_with: libvcp,
-  include_directories: project_inc
+  include_directories: project_inc,
+  dependencies: [glib_dep]
 )./src/meson.build
 # src/meson.build
 
@@ -755,13 +769,9 @@ internal_deps = [
   sysfs_dep, util_dep, base_dep, cmdline_dep,
 ]
 
-# Use get_variable with default to safely handle optional internal deps
-if not install_lib_only and is_variable('app_ddcutil_dep')
+if not install_lib_only
   internal_deps += app_ddcutil_dep
 endif
-
-# Note: A cleaner way is to ensure every subdir defines its _dep variable 
-# even if it's an empty dependency() if the feature is disabled.
 
 external_deps = [glib_dep, jansson_dep, acl_dep]
 
@@ -777,6 +787,8 @@ endif
 
 if use_envcmds
   internal_deps += app_sysenv_dep
+else
+  app_sysenv_dep = dependency('', required: false)
 endif
 
 if use_testcases
@@ -874,10 +886,10 @@ use_build_timestamp      = get_option('build_timestamp')
 use_systemd              = get_option('systemd')
 
 if usb_dep.found()
-  required_pkgs += 'libusb-1.0 >= 1.0.15'
+  required_pkgs += ['libusb-1.0 >= 1.0.15']
 endif
 if libdrm_dep.found()
-  required_pkgs += 'libdrm >= 2.4.67'
+  required_pkgs += ['libdrm >= 2.4.67']
 endif
 
 use_watch_displays       = get_option('watch-displays')

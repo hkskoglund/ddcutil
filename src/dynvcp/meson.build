@@ -15,5 +15,6 @@ libdynvcp = static_library(
 
 dynvcp_dep = declare_dependency(
   link_with: libdynvcp,
-  include_directories: project_inc
+  include_directories: project_inc,
+  dependencies: [glib_dep]
 )

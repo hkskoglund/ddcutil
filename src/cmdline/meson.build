@@ -13,5 +13,6 @@ libcmdline = static_library(
 
 cmdline_dep = declare_dependency(
   link_with: libcmdline,
-  include_directories: project_inc
+  include_directories: project_inc,
+  dependencies: [glib_dep]
 )

@@ -22,5 +22,6 @@ libtestcases = static_library('testcases',
 
 testcases_dep = declare_dependency(
   link_with: libtestcases,
-  include_directories: test_inc
+  include_directories: test_inc,
+  dependencies: [glib_dep]
 )

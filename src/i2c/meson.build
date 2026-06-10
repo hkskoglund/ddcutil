@@ -18,5 +18,6 @@ libi2c = static_library(
 
 i2c_dep = declare_dependency(
   link_with: libi2c,
-  include_directories: [project_inc, i2c_inc]
+  include_directories: [project_inc, i2c_inc],
+  dependencies: [glib_dep, libdrm_dep]
 )

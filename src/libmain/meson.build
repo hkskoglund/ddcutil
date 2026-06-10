@@ -44,6 +44,10 @@ if use_udev
   libddcutil_deps += udev_dep
 endif
 
+if use_dbus
+  libddcutil_deps += [gio_dep, gobj_dep]
+endif
+
 if use_usb
   libddcutil_links += libusb
 endif

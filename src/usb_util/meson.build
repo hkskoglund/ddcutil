@@ -19,6 +19,7 @@ if use_usb
 
   usb_util_dep = declare_dependency(
     link_with: libusbutil,
-    include_directories: project_inc
+    include_directories: project_inc,
+    dependencies: [glib_dep]
   )
 endif

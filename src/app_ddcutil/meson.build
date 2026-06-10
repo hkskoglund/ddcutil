@@ -24,5 +24,6 @@ libapp_ddcutil = static_library(
 
 app_ddcutil_dep = declare_dependency(
   link_with: libapp_ddcutil,
-  include_directories: project_inc
+  include_directories: project_inc,
+  dependencies: [glib_dep, libdrm_dep]
 )

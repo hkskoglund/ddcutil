@@ -76,10 +76,10 @@ use_build_timestamp      = get_option('build_timestamp')
 use_systemd              = get_option('systemd')
 
 if usb_dep.found()
-  required_pkgs += 'libusb-1.0 >= 1.0.15'
+  required_pkgs += ['libusb-1.0 >= 1.0.15']
 endif
 if libdrm_dep.found()
-  required_pkgs += 'libdrm >= 2.4.67'
+  required_pkgs += ['libdrm >= 2.4.67']
 endif
 
 use_watch_displays       = get_option('watch-displays')

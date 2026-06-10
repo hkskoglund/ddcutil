@@ -16,6 +16,7 @@ if use_usb
 
   usb_lib_dep = declare_dependency(
     link_with: libusb,
-    include_directories: project_inc
+    include_directories: project_inc,
+    dependencies: [glib_dep, usb_dep, usb_util_dep]
   )
 endif

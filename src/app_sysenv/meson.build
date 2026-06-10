@@ -41,6 +41,7 @@ if use_envcmds
 
   app_sysenv_dep = declare_dependency(
     link_with: libappsysenv,
-    include_directories: app_sysenv_inc
+    include_directories: app_sysenv_inc,
+    dependencies: app_sysenv_deps
   )
 endif

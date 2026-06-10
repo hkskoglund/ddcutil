@@ -1,4 +1,4 @@
-doxygen = find_program('doxygen', required: true)
+doxygen = find_program('doxygen', required: get_option('doxygen'))
 
 # File name for the documentation tarball, equivalent to $(PACKAGE_TARNAME)-doxy-$(PACKAGE_VERSION).tar.gz
 docpkg_name = '@0@-doxy-@1@.tar.gz'.format(meson.project_name(), meson.project_version())

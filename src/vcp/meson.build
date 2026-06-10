@@ -15,5 +15,6 @@ libvcp = static_library(
 
 vcp_dep = declare_dependency(
   link_with: libvcp,
-  include_directories: project_inc
+  include_directories: project_inc,
+  dependencies: [glib_dep]
 )

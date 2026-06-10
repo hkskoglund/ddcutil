@@ -28,5 +28,6 @@ libddc = static_library(
 
 ddc_dep = declare_dependency(
   link_with: libddc,
-  include_directories: project_inc
+  include_directories: project_inc,
+  dependencies: [glib_dep, libdrm_dep, jansson_dep]
 )

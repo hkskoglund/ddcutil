@@ -40,13 +40,9 @@ internal_deps = [
   sysfs_dep, util_dep, base_dep, cmdline_dep,
 ]
 
-# Use get_variable with default to safely handle optional internal deps
-if not install_lib_only and is_variable('app_ddcutil_dep')
+if not install_lib_only
   internal_deps += app_ddcutil_dep
 endif
-
-# Note: A cleaner way is to ensure every subdir defines its _dep variable 
-# even if it's an empty dependency() if the feature is disabled.
 
 external_deps = [glib_dep, jansson_dep, acl_dep]
 
@@ -62,6 +58,8 @@ endif
 
 if use_envcmds
   internal_deps += app_sysenv_dep
+else
+  app_sysenv_dep = dependency('', required: false)
 endif
 
 if use_testcases
