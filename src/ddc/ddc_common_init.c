@@ -78,6 +78,8 @@
 // more naturally in ahi_base.c, but that would violate layering
 bool enable_ddci_init_check_dev_i2c_devices_rw = true;
 
+uint64_t post_resume_delay_millisec = DEFAULT_POST_RESUME_DELAY_MILLISEC;
+
 /** Assembles a #Error_Info struct and appends it to an array.
  *
  *  @param errinfo_accumulator  array of #Error_Info

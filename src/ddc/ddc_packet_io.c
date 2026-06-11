@@ -61,7 +61,6 @@
 #include "ddc/ddc_displays.h"
 #include "ddc/ddc_try_data.h"
 
-#include "dw/dw_poll.h"
 #include "ddc/ddc_packet_io.h"
 
 

@@ -88,6 +88,7 @@ Bus_Machine_Context bus_status_machines[I2C_BUS_MAX];
 uint16_t udev_watch_loop_millisec = DEFAULT_UDEV_WATCH_LOOP_MILLISEC;
 uint16_t poll_watch_loop_millisec = DEFAULT_POLL_WATCH_LOOP_MILLISEC;
 uint16_t xevent_watch_loop_millisec = DEFAULT_XEVENT_WATCH_LOOP_MILLISEC;
+int      retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLISEC;
 
 _Atomic bool is_system_preparing_for_sleep = false;
 _Atomic bool dw_resume_scan_needed = false;

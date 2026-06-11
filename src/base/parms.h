@@ -184,7 +184,8 @@
 #define QUIESCE_POLL_MAX_MILLISEC      3000
 #define QUIESCE_POLL_INTERVAL_MILLISEC  100
 
-#define DEFAULT_POST_RESUME_DELAY_MILLISEC 5000 
+#define DEFAULT_POST_RESUME_DELAY_MILLISEC 5000
+extern uint64_t post_resume_delay_millisec;
 
 
 #endif /* PARMS_H_ */

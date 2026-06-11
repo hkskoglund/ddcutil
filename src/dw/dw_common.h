@@ -26,6 +26,7 @@
 extern uint16_t   udev_watch_loop_millisec;
 extern uint16_t   poll_watch_loop_millisec;
 extern uint16_t   xevent_watch_loop_millisec;
+extern int        retry_thread_sleep_factor_millisec;
 extern _Atomic bool is_system_preparing_for_sleep;
 extern _Atomic bool dw_resume_scan_needed;
 extern _Atomic uint64_t last_bus_scan_nanos;

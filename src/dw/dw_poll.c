@@ -76,10 +76,6 @@
 // Trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 
-uint64_t post_resume_delay_millisec = DEFAULT_POST_RESUME_DELAY_MILLISEC;  
-int  nonudev_poll_loop_millisec = DEFAULT_POLL_WATCH_LOOP_MILLISEC;
-int  retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLISEC;
-
 /* ============================================================
  * Utilities
  * ============================================================ */
