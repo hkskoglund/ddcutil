@@ -1,4 +1,4 @@
-usb_util_sources = files([
+usb_util_sources = [
   'usb_hid_common.c',
   'hiddev_reports.c',
   'hiddev_util.c',
@@ -7,7 +7,7 @@ usb_util_sources = files([
   'libusb_util.c',
   'base_hid_report_descriptor.c',
   'hid_report_descriptor.c',
-])
+]
 
 if use_usb
   libusbutil = static_library(

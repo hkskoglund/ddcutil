@@ -4,7 +4,7 @@ util_inc = include_directories('.')
 # Base sources
 # -----------------------------
 
-util_sources = files([
+util_sources = [
   'data_structures.c',
   'ddcutil_config_file.c',
   'debug_util.c',
@@ -31,17 +31,17 @@ util_sources = files([
   'traced_function_stack.c',
   'utilrpt.c',
   'xdg_util.c'
-])
+]
 
 # -----------------------------
 # Platform-specific
 # -----------------------------
 
 if not use_targetbsd
-  util_sources += files([
+  util_sources += [
     'sysfs_filter_functions.c',
     'sysfs_i2c_util.c'
-  ])
+  ]
 endif
 
 # -----------------------------
@@ -49,7 +49,7 @@ endif
 # -----------------------------
 
 if use_usb or use_envcmds
-  util_sources += files('device_id_util.c')
+  util_sources += ['device_id_util.c']
 endif
 
 # -----------------------------
@@ -57,34 +57,34 @@ endif
 # -----------------------------
 
 if use_udev
-  util_sources += files([
+  util_sources += [
     'udev_usb_util.c',
     'udev_util.c',
     'udev_i2c_util.c'
-  ])
+  ]
 endif
 
 if use_failsim
-  util_sources += files('failsim.c')
+  util_sources += ['failsim.c']
 endif
 
 if use_drm
-  util_sources += files([
+  util_sources += [
     'libdrm_util.c',
     'libdrm_aux_util.c'
-  ])
+  ]
 endif
 
 if use_dbus
-  util_sources += files('dbus_util.c')
+  util_sources += ['dbus_util.c']
 endif
 
 if use_systemd
-  util_sources += files('systemd_util.c')
+  util_sources += ['systemd_util.c']
 endif
 
 if use_x11
-  util_sources += files('x11_util.c')
+  util_sources += ['x11_util.c']
 endif
 
 # -----------------------------

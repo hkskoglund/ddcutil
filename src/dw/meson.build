@@ -1,9 +1,9 @@
-dw_sources = files([
-  'dw_status_events.c'
-])
+dw_sources = [
+  'dw_status_events.c',
+]
 
 if use_udev
-  dw_sources += files([
+  dw_sources += [
     'dw_common.c',
     'dw_main.c',
     'dw_poll.c',
@@ -13,13 +13,13 @@ if use_udev
     'dw_udev2.c',
     'dw_worker.c',
     'dw_services.c'
-  ])
+  ]
 
   if use_x11
-    dw_sources += files([
+    dw_sources += [
       'dw_xevent.c',
       'dw_watch_x11.c'
-    ])
+    ]
   endif
 endif
 

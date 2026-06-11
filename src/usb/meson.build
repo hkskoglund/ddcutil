@@ -1,10 +1,10 @@
-usb_sources = files([
+usb_sources = [
   'usb_base.c',
   'usb_displays.c',
   'usb_edid.c',
   'usb_services.c',
   'usb_vcp.c',
-])
+]
 
 if use_usb
   libusb = static_library(

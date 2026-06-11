@@ -1,12 +1,12 @@
-sharedlib_sources = files([
+sharedlib_sources = [
   'api_base.c',
   'api_displays.c',
   'api_error_info_internal.c',
   'api_metadata.c',
   'api_feature_access.c',
   'api_capabilities.c',
-  'api_services_internal.c'
-])
+  'api_services_internal.c',
+]
 
 libddcutil_deps = [glib_dep, jansson_dep, acl_dep]
 libddcutil_links = [

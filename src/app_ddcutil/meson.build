@@ -1,4 +1,4 @@
-app_ddcutil_sources = files([
+app_ddcutil_sources = [
   'app_capabilities.c',
   'app_dumpload.c',
   'app_dynamic_features.c',
@@ -9,21 +9,14 @@ app_ddcutil_sources = files([
   'app_setvcp.c',
   'app_vcpinfo.c',
   'app_watch.c',
-])
+]
 
-if get_option('envcmds')
-  app_ddcutil_sources += files('app_interrogate.c')
+if use_envcmds
+  app_ddcutil_sources += ['app_interrogate.c']
 endif
 
-libapp_ddcutil = static_library(
-  'app_ddcutil',
-  app_ddcutil_sources,
-  include_directories: project_inc,
-  dependencies: [glib_dep, libdrm_dep],
-)
-
 app_ddcutil_dep = declare_dependency(
-  link_with: libapp_ddcutil,
+  sources: app_ddcutil_sources,
   include_directories: project_inc,
   dependencies: [glib_dep, libdrm_dep]
 )

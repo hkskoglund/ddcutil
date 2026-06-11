@@ -1,10 +1,10 @@
-dynvcp_sources = files([
+dynvcp_sources = [
   'vcp_feature_set.c',
   'dyn_feature_set.c',
   'dyn_parsed_capabilities.c',
   'dyn_feature_codes.c',
   'dyn_feature_files.c',
-])
+]
 
 libdynvcp = static_library(
   'dynvcp',

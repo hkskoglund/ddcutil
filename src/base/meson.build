@@ -1,4 +1,4 @@
-base_sources = files([
+base_sources = [
   'base_services.c',
   'build_info.c',
   'build_timestamp.c',
@@ -31,10 +31,10 @@ base_sources = files([
   'vcp_version.c',
   'per_display_data.c',
   'display_retry_data.c',
-])
+]
 
 if use_drm
-  base_sources += files('drm_connector_state.c')
+  base_sources += ['drm_connector_state.c']
 endif
 
 # Use custom_target to generate build_details.h, which forces recompilation of build_timestamp.c
