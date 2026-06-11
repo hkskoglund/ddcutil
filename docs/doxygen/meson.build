@@ -1,5 +1,9 @@
 doxygen = find_program('doxygen', required: get_option('doxygen'))
 
+if not doxygen.found()
+  subdir_done()
+endif
+
 # File name for the documentation tarball, equivalent to $(PACKAGE_TARNAME)-doxy-$(PACKAGE_VERSION).tar.gz
 docpkg_name = '@0@-doxy-@1@.tar.gz'.format(meson.project_name(), meson.project_version())
 
@@ -20,7 +24,7 @@ doxygen_stamp = custom_target('doxygen.stamp',
     'sh', '-c',
     '@0@ @INPUT@ && echo Timestamp > @OUTPUT@'.format(doxygen.full_path())
   ],
-  build_by_default: true
+  build_by_default: false
 )
 
 # Target to create the compressed tarball of the generated HTML.

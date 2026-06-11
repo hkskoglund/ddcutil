@@ -188,6 +188,7 @@ project_inc = [
 subdir('src')
 subdir('data')
 subdir('man')
+subdir('docs')
 
 summary({
   'USB (libusb)': use_usb,
