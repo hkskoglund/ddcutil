@@ -17,19 +17,23 @@ lib_soversion = (lt_current - lt_age).to_string()
 
 # Mandatory Dependencies
 glib_dep = dependency('glib-2.0', version: '>= 2.40')
-required_pkgs = ['glib-2.0 >= 2.40', 'gio-2.0', 'gobject-2.0', 'libacl']
+required_pkgs = ['glib-2.0 >= 2.40', 'libacl']
 
 jansson_dep = dependency('jansson', version: '>= 2.0')
 required_pkgs += ['jansson >= 2.0']
 
 acl_dep = dependency('libacl')
 
+use_watch_displays = get_option('watch-displays')
+
 # Optional Dependencies
 udev_dep   = dependency('libudev', required: get_option('udev'))
 usb_dep    = dependency('libusb-1.0', version: '>= 1.0.15', required: get_option('usb'))
 libdrm_dep = dependency('libdrm', version: '>= 2.4.67', required: get_option('drm'))
-gio_dep    = dependency('gio-2.0', required: get_option('dbus'))
-gobj_dep   = dependency('gobject-2.0', required: get_option('dbus'))
+
+gio_needed = get_option('dbus').enabled() or use_watch_displays
+gio_dep    = dependency('gio-2.0', required: gio_needed)
+gobj_dep   = dependency('gobject-2.0', required: gio_needed)
 systemd_dep = dependency('libsystemd', required: get_option('systemd'))
 
 x11_opt = get_option('x11')
@@ -95,6 +99,10 @@ if usb_dep.found()
   required_pkgs += ['libusb-1.0 >= 1.0.15']
 endif
 
+if gio_dep.found() and gobj_dep.found()
+  required_pkgs += ['gio-2.0', 'gobject-2.0']
+endif
+
 if not use_udev and use_usb
   warning('UDEV disabled, forcing USB support disabled per configure.ac logic')
   use_usb = false
@@ -104,7 +112,6 @@ if libdrm_dep.found()
   required_pkgs += ['libdrm >= 2.4.67']
 endif
 
-use_watch_displays       = get_option('watch-displays')
 use_static_functions_visible = get_option('static-functions-visible')
 
 if not use_drm and use_watch_displays
