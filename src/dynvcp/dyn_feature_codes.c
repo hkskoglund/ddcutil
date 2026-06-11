@@ -124,11 +124,6 @@ dyn_get_feature_metadata_by_dfr_and_vspec_dfm(
      DDCA_MCCS_Version_Spec   vspec,
      bool                     with_default)
 {
-    bool debug = false;
-    DBGTRC_STARTING(debug, TRACE_GROUP,
-                  "feature_code=0x%02x, dfr=%p, vspec=%d.%d, with_default=%s",
-                  feature_code, dfr, vspec.major, vspec.minor, sbool(with_default));
-
     Display_Feature_Metadata * result = NULL;
 
     if (dfr) {
@@ -235,7 +230,6 @@ dyn_get_feature_metadata_by_dfr_and_vspec_dfm(
          }
     }
 
-    DBGTRC_RET_STRUCT(debug, TRACE_GROUP, Display_Feature_Metadata, dbgrpt_display_feature_metadata, result);
     return result;
 }
 
