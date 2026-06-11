@@ -8,8 +8,8 @@
 
 #include "config.h"
 
-#include "base/build_details.h"       // created by Makefile
-#include "base/build_timestamp.h"
+#include "build_details.h"       // created by Makefile
+#include "build_timestamp.h"
 
 #ifdef BUILD_TIMESTAMP
 const char * BUILD_DATE = __DATE__;

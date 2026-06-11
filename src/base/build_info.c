@@ -13,7 +13,7 @@
 
 #include "config.h"
 
-#include "base/build_details.h"
+#include "build_details.h"
 #include <glib-2.0/glib.h>
 
 #include "util/report_util.h"

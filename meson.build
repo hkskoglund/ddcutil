@@ -156,28 +156,38 @@ endforeach
 
 configure_file(output: 'config.h', configuration: conf_data)
 
+# Generate build_details.h for build_timestamp.c
+build_details_h = custom_target('build_details',
+  output: 'build_details.h',
+  command: ['sh', '-c', 'echo "// Generated at $(date +%s)"'],
+  capture: true,
+  build_always_stale: true
+)
+
 # SUSE docdir override logic from configure.ac
 docdir = get_option('datadir') / 'doc' / meson.project_name()
-run_command = run_command('grep', '-q', 'suse', '/etc/os-release', check: false)
-if run_command.returncode() == 0 or get_option('failsim') # failsim used here as a proxy for force-suse
+suse_check = run_command('grep', '-q', 'suse', '/etc/os-release', check: false)
+if suse_check.returncode() == 0 or get_option('failsim') # failsim used here as a proxy for force-suse
   docdir = get_option('datadir') / 'doc/packages' / meson.project_name()
   message('SUSE detected, forcing docdir to: ' + docdir)
 endif
 
 # Global include paths used by various subdirectories
-inc_root = include_directories('.')
-internal_inc = include_directories('src')
-public_inc = include_directories('src/public')
-project_inc = [inc_root, internal_inc, public_inc]
+# -----------------------------
+# Includes & Project Traversal
+# -----------------------------
+project_inc = [
+  include_directories('.'),
+  include_directories('src'),
+  include_directories('src/public'),
+  include_directories('src/base'),
+  include_directories('src/util'),
+  include_directories('src/i2c'),
+]
 
-# Project traversal
 subdir('src')
 subdir('data')
 subdir('man')
-
-if not get_option('doxygen').disabled()
-  subdir('docs') # docs/meson.build should handle docs/doxygen
-endif
 
 summary({
   'USB (libusb)': use_usb,
