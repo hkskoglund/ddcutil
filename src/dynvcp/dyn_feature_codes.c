@@ -124,6 +124,11 @@ dyn_get_feature_metadata_by_dfr_and_vspec_dfm(
      DDCA_MCCS_Version_Spec   vspec,
      bool                     with_default)
 {
+    bool debug = false;
+    DBGTRC_STARTING(debug, TRACE_GROUP,
+                  "feature_code=0x%02x, dfr=%p, vspec=%d.%d, with_default=%s",
+                  feature_code, dfr, vspec.major, vspec.minor, sbool(with_default));
+
     Display_Feature_Metadata * result = NULL;
 
     if (dfr) {
@@ -162,6 +167,8 @@ dyn_get_feature_metadata_by_dfr_and_vspec_dfm(
                               : vcp_find_feature_by_hexid(feature_code);
          if (pentry) {
             result = extract_version_feature_info_from_feature_table_entry(pentry, vspec, /*version_sensitive*/ true);
+            if (IS_DBGTRC(debug, DDCA_TRC_NONE))
+               dbgrpt_vcp_entry(pentry, 2);
 
             if (result->version_feature_flags & DDCA_TABLE) {
                if (pentry->table_formatter)
@@ -228,6 +235,7 @@ dyn_get_feature_metadata_by_dfr_and_vspec_dfm(
          }
     }
 
+    DBGTRC_RET_STRUCT(debug, TRACE_GROUP, Display_Feature_Metadata, dbgrpt_display_feature_metadata, result);
     return result;
 }
 
