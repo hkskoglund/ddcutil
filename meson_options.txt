@@ -7,7 +7,7 @@ option('dbus', type: 'feature', value: 'auto', description: 'Enable DBus support
 option('drm', type: 'feature', value: 'auto', description: 'Enable DRM support via libdrm')
 option('x11', type: 'feature', value: 'auto', description: 'Enable X11 support via Xrandr/Xext')
 option('systemd', type: 'feature', value: 'auto', description: 'Enable systemd support via libsystemd')
-option('doxygen', type: 'feature', value: 'enabled', description: 'Generate API documentation with Doxygen')
+option('doxygen', type: 'feature', value: 'disabled', description: 'Generate API documentation with Doxygen')
 
 # -----------------------------------------------------------------------------
 # Build Targets & Library Generation
