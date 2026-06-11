@@ -5,8 +5,25 @@ project('ddcutil', 'c',
     'c_std=c11',
     'warning_level=1',
     'buildtype=debugoptimized',
+    'werror=true',
   ]
 )
+
+cc = meson.get_compiler('c')
+add_project_arguments('-D_GNU_SOURCE', language: 'c')
+
+conf_data = configuration_data()
+conf_data.set_quoted('PACKAGE_NAME', meson.project_name())
+conf_data.set_quoted('PACKAGE_VERSION', meson.project_version())
+conf_data.set_quoted('VERSION', meson.project_version())
+conf_data.set_quoted('VERSION_VSUFFIX', 'DEV')
+
+conf_data.set('top_srcdir', meson.project_source_root())
+
+version_array = meson.project_version().split('.')
+conf_data.set('VERSION_VMAJOR', version_array[0].to_int())
+conf_data.set('VERSION_VMINOR', version_array[1].to_int())
+conf_data.set('VERSION_VMICRO', version_array[2].to_int())
 
 # Library versioning (from configure.ac LT_CURRENT:REVISION:AGE)
 lt_current  = 10
@@ -23,6 +40,12 @@ jansson_dep = dependency('jansson', version: '>= 2.0')
 required_pkgs += ['jansson >= 2.0']
 
 acl_dep = dependency('libacl')
+
+# Shared library requires zlib
+zlib_dep = dependency('zlib', required: get_option('lib'))
+
+# dlopen search
+dl_dep = cc.find_library('dl', required: false)
 
 use_watch_displays = get_option('watch-displays')
 
@@ -48,13 +71,9 @@ if not x11_opt.disabled()
   endif
 endif
 
-cc = meson.get_compiler('c')
-add_project_arguments('-D_GNU_SOURCE', language: 'c')
-
 warn_flags = [
   '-Werror=unused-result', '-Wformat-security', '-fno-common',
   '-Wimplicit-function-declaration', '-Wimplicit-fallthrough',
-  '-Werror=implicit', '-Werror=incompatible-pointer-types', '-Werror=int-conversion',
 ]
 add_project_arguments(cc.get_supported_arguments(warn_flags), language: 'c')
 
@@ -119,19 +138,6 @@ if not use_drm and use_watch_displays
   use_watch_displays = false
 endif
 
-conf_data = configuration_data()
-conf_data.set_quoted('PACKAGE_NAME', meson.project_name())
-conf_data.set_quoted('PACKAGE_VERSION', meson.project_version())
-conf_data.set_quoted('VERSION', meson.project_version())
-conf_data.set_quoted('VERSION_VSUFFIX', 'DEV')
-
-conf_data.set('top_srcdir', meson.project_source_root())
-
-version_array = meson.project_version().split('.')
-conf_data.set('VERSION_VMAJOR', version_array[0].to_int())
-conf_data.set('VERSION_VMINOR', version_array[1].to_int())
-conf_data.set('VERSION_VMICRO', version_array[2].to_int())
-
 feature_conf = {
   'BUILD_SHARED_LIB': use_lib,
   'ENABLE_USB': use_usb,
@@ -161,6 +167,33 @@ foreach name, enabled : feature_conf
   endif
 endforeach
 
+# Check for headers and functions present in configure.ac
+check_headers = [
+  'fcntl.h', 'langinfo.h', 'libintl.h', 'limits.h', 'stdint.h', 
+  'stdlib.h', 'string.h', 'sys/ioctl.h', 'termios.h', 'unistd.h', 
+  'wchar.h', 'dlfcn.h', 'execinfo.h'
+]
+foreach h : check_headers
+  if cc.has_header(h)
+    conf_data.set('HAVE_' + h.underscorify().to_upper(), 1)
+  endif
+endforeach
+
+check_functions = [
+  'clock_gettime', 'memset', 'nl_langinfo', 'stpcpy', 
+  'strchr', 'strdup', 'strerror', 'strrchr', 'strtol'
+]
+foreach f : check_functions
+  if cc.has_function(f)
+    conf_data.set('HAVE_' + f.to_upper(), 1)
+  endif
+endforeach
+
+# Endianness check
+if host_machine.endian() == 'big'
+  conf_data.set('WORDS_BIGENDIAN', 1)
+endif
+
 configure_file(output: 'config.h', configuration: conf_data)
 
 # Generate build_details.h for build_timestamp.c
@@ -177,6 +210,18 @@ suse_check = run_command('grep', '-q', 'suse', '/etc/os-release', check: false)
 if suse_check.returncode() == 0 or get_option('failsim') # failsim used here as a proxy for force-suse
   docdir = get_option('datadir') / 'doc/packages' / meson.project_name()
   message('SUSE detected, forcing docdir to: ' + docdir)
+endif
+
+# Doc-base support logic
+if get_option('docbase')
+  install_docs = find_program('install-docs', required: false)
+  if install_docs.found()
+    configure_file(
+      input: 'docs/ddcutil-c-api.in',
+      output: 'ddcutil-c-api',
+      configuration: conf_data
+    )
+  endif
 endif
 
 # Global include paths used by various subdirectories
