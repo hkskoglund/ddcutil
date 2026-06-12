@@ -612,11 +612,6 @@ i2c_close_bus_basic(int busno, int fd, Call_Options callopts)
 
    assert(rc == 0 || rc == -1); // Documented Linux kernel return boundaries
 
-   // 3. Post-Close Subsystem State Invalidation
-   // We invalidate the address cache regardless of the close() outcome to prevent dangling
-   // references if the file descriptor number is recycled by the kernel layer.
-   i2c_invalidate_addr_cache_by_fd(fd);
-
    // 4. Failure Branch Processing
    if (rc < 0) {
       result = -errsv;

@@ -17,6 +17,7 @@
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdbool.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
@@ -51,36 +52,43 @@
 // Trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_I2C;
 
+/** Default timeout for poll() operations in milliseconds */
+#define I2C_IO_POLL_TIMEOUT_MS 100
 
 /** Global variable.  Controls whether function #i2c_set_addr() attempts retry
  *  after EBUSY error by changing ioctl op I2C_SLAVE to I2C_SLAVE_FORCE.
  */
 bool i2c_forceable_slave_addr_flag = false;
 
-// Optimization: Cache the last set slave address per thread to avoid redundant 
-// ioctl(I2C_SLAVE) calls. DDC/CI involves frequent operations on the same address (0x37).
-typedef struct {
-    int fd;
-    int addr;
-    uint16_t op;
-} Slave_Addr_Cache;
-static GPrivate last_addr_cache_key = G_PRIVATE_INIT(g_free);
+/** Helper to wait for an I2C file descriptor to be ready for I/O.
+ *
+ * @param fd      file descriptor
+ * @param events  poll events to wait for (e.g., POLLIN, POLLOUT)
+ * @return 0 on success, negative errno on failure/timeout
+ */
+static Status_Errno
+wait_for_io_ready(int fd, short events) {
+   struct pollfd pfds[1];
+   pfds[0].fd = fd;
+   pfds[0].events = events;
+   int pollrc;
+   do {
+      RECORD_IO_EVENT(fd, IE_OTHER, (pollrc = poll(pfds, 1, I2C_IO_POLL_TIMEOUT_MS)));
+   } while (pollrc < 0 && errno == EINTR);
+   if (pollrc < 0) return -errno;
+   if (pollrc == 0) return -ETIMEDOUT;
 
-void i2c_invalidate_addr_cache_by_fd(int fd) {
-   Slave_Addr_Cache *cache = g_private_get(&last_addr_cache_key);
-   if (cache && cache->fd == fd) {
-       cache->fd = -1;
-   }
+   if (pfds[0].revents & POLLNVAL) return -EBADF;
+   if (pfds[0].revents & (POLLERR | POLLHUP)) return -EIO;
+   if (pfds[0].revents & events) return 0;
+
+   // Fallback for unexpected revent states if pollrc > 0
+   return -EIO;
 }
 
 Status_Errno
 i2c_set_addr0(int fd, uint16_t op, int addr) {
    bool debug = false;
-
-   Slave_Addr_Cache *cache = g_private_get(&last_addr_cache_key);
-   if (cache && cache->fd == fd && cache->addr == addr && cache->op == op) {
-       return 0; // Already set on this FD in this thread
-   }
 
    DBGTRC_STARTING(debug, TRACE_GROUP,
                  "fd=%d, addr=0x%02x, filename=%s, op=%s",
@@ -88,21 +96,13 @@ i2c_set_addr0(int fd, uint16_t op, int addr) {
                  filename_for_fd_t(fd),
                  (op == I2C_SLAVE) ? "I2C_SLAVE" : "I2C_SLAVE_FORCE");
 
-   // FAILSIM;
-   bool force_pseudo_failure = false;
-
    Status_Errno result = 0;
    int ioctl_rc = 0;
    int errsv = 0;
 
-   if (force_pseudo_failure && op == I2C_SLAVE) {
-      DBGTRC_NOPREFIX(true, TRACE_GROUP, "Forcing pseudo failure");
-      ioctl_rc = -1;
-      errno=EBUSY;
-   }
-   else {
-      RECORD_IO_EVENT(fd, IE_OTHER, ( ioctl_rc = ioctl(fd, op, addr) ) );
-   }
+   do {
+   RECORD_IO_EVENT(fd, IE_OTHER, ( ioctl_rc = ioctl(fd, op, addr) ) );
+   } while (ioctl_rc < 0 && errno == EINTR);
 
    if (ioctl_rc < 0) {
       errsv = errno;
@@ -114,15 +114,6 @@ i2c_set_addr0(int fd, uint16_t op, int addr) {
          REPORT_IOCTL_ERROR( (op == I2C_SLAVE) ? "I2C_SLAVE" : "I2C_SLAVE_FORCE", errsv);
       }
       result = -errsv;
-   }
-   else {
-       if (!cache) {
-           cache = g_malloc0(sizeof(Slave_Addr_Cache));
-           g_private_set(&last_addr_cache_key, cache);
-       }
-       cache->fd = fd;
-       cache->addr = addr;
-       cache->op = op;
    }
 
    assert(result <= 0);
@@ -149,40 +140,34 @@ i2c_set_addr(int fd, int addr) {
 
    Status_Errno result = 0;
    uint16_t op = I2C_SLAVE;
-   bool done = false;
 
-   while (!done) {
-      done = true;
-      result = i2c_set_addr0(fd, op, addr);
-      if (result < 0) {
-         if (result == -EBUSY) {
-            if (op == I2C_SLAVE && i2c_forceable_slave_addr_flag) {
-               DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-                      "Retrying using IOCTL op I2C_SLAVE_FORCE for %s, slave address 0x%02x",
-                      filename_for_fd_t(fd), addr );
-               // normally errors counted at higher level, but in this case it would be
-               // lost because of retry
-               COUNT_STATUS_CODE(result);
-               op = I2C_SLAVE_FORCE;
-               done = false;
-            }
-         }
-      }
+   result = i2c_set_addr0(fd, I2C_SLAVE, addr);
+
+   if (result == -EBUSY &&
+       i2c_forceable_slave_addr_flag)
+   {
+      COUNT_STATUS_CODE(result);
+
+      result = i2c_set_addr0(
+          fd,
+          I2C_SLAVE_FORCE,
+          addr);
+
+      op = I2C_SLAVE_FORCE;
    }
 
    if (result == -EBUSY) {
-      char msgbuf[80];
-      g_snprintf(msgbuf, 60, "set_addr(%s,%s,0x%02x) failed, error = EBUSY",
+      char msgbuf[128];
+      g_snprintf(msgbuf, sizeof(msgbuf), "set_addr(%s,%s,0x%02x) failed, error = EBUSY",
                              filename_for_fd_t(fd),
                              (op == I2C_SLAVE) ? "I2C_SLAVE" : "I2C_SLAVE_FORCE",
                              addr);
       DBGTRC_NOPREFIX(debug || get_output_level() >= DDCA_OL_VERBOSE, TRACE_GROUP, "%s", msgbuf);
       SYSLOG2(DDCA_SYSLOG_ERROR, "%s", msgbuf);
-
    }
    else if (result == 0 && op == I2C_SLAVE_FORCE) {
-      char msgbuf[80];
-      g_snprintf(msgbuf, 80, "set_addr(%s,I2C_SLAVE_FORCE,0x%02x) succeeded on retry after EBUSY error",
+      char msgbuf[128];
+      g_snprintf(msgbuf, sizeof(msgbuf), "set_addr(%s,I2C_SLAVE_FORCE,0x%02x) succeeded on retry after EBUSY error",
             filename_for_fd_t(fd),
             addr);
       DBGTRC_NOPREFIX(debug || get_output_level() >= DDCA_OL_VERBOSE, TRACE_GROUP, "%s", msgbuf);
@@ -190,7 +175,6 @@ i2c_set_addr(int fd, int addr) {
    }
 
    assert(result <= 0);
-   // if (addr == 0x37)  result = -EBUSY;    // for testing
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "");
    return result;
 }
@@ -238,59 +222,37 @@ i2c_fileio_writer(
    if (rc < 0)
       goto bye;
 
-   // #ifdef USE_POLL
-     if (write_with_timeout) {
-        struct pollfd pfds[1];
-        pfds[0].fd = fd;
-        pfds[0].events = POLLOUT;
+   if (write_with_timeout) {
+      rc = wait_for_io_ready(fd, POLLOUT);
+      if (rc < 0) {
+         if (rc == -ETIMEDOUT)
+            DBGMSG("poll() timed out waiting for write ready after %d ms", I2C_IO_POLL_TIMEOUT_MS);
+         goto bye;
+      }
+   }
 
-        int pollrc;
-        int timeout_msec = 100;
-        RECORD_IO_EVENT(
-              fd,
-              IE_OTHER,
-              ( pollrc = poll(pfds, 1, timeout_msec) )
-        );
-
-        int errsv = errno;
-        if (pollrc < 0)  { //  i.e. -1
-           DBGMSG("poll() returned %d, errno=%d", pollrc, errsv);
-           rc = -errsv;
-           goto bye;
-        }
-        else if (pollrc == 0) {
-           DBGMSG("poll() timed out after %d milliseconds", timeout_msec);
-           rc = -ETIMEDOUT;
-           goto bye;
-        }
-        else {
-           if ( !( pfds[0].revents & POLLOUT) ) {
-              DBGMSG("pfds[0].revents: 0x%04x", pfds[0].revents);
-              // just continue, write() will fail and we'll return that status code
-           }
-        }
-     }
-     // #endif
-
+   ssize_t bytes_written;
+   do {
      RECORD_IO_EVENT(
            fd,
            IE_FILEIO_WRITE,
-           ( rc = write(fd, pbytes, bytect) )
+           ( bytes_written = write(fd, pbytes, bytect) )
            );
-     // per write() man page:
-     // if >= 0, number of bytes actually written, must be <= bytect
-     // if -1,   error occurred, errno is set
-     if (rc >= 0) {
-        if (rc == bytect)
-           rc = 0;
-        else
-           rc = DDCRC_DDC_DATA;    // was  DDCRC_BAD_BYTECT
-     }
-     else  {       // ioctl_rc < 0
-        int errsv = errno;
-        DBGMSF(debug, "write() returned %d, errno=%s", rc, linux_errno_desc(errsv));
-        rc = -errsv;
-     }
+   } while (bytes_written < 0 && errno == EINTR);
+
+   if (bytes_written >= 0) {
+      if (bytes_written == bytect)
+         rc = 0;
+      else {
+         DBGMSF(debug, "Short write: requested %d, actual %zd", bytect, bytes_written);
+         rc = DDCRC_DDC_DATA;
+      }
+   }
+   else {
+      int errsv = errno;
+      DBGMSF(debug, "write() failed, errno=%s", linux_errno_desc(errsv));
+      rc = -errsv;
+   }
 
   bye:
      DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "");
@@ -322,6 +284,11 @@ i2c_fileio_reader(
       Byte * readbuf)
 {
    bool debug = false;
+   if (!readbuf)
+      return -EINVAL;
+
+   if (bytect <= 0)
+      return -EINVAL;
    DBGTRC_STARTING(debug, TRACE_GROUP,
                    "fd=%d, fn=%s, bytect=%d, slave_address=0x%02x, single_byte_reads=%s",
                    fd, filename_for_fd_t(fd),
@@ -332,83 +299,58 @@ i2c_fileio_reader(
       goto bye;
 
    if (single_byte_reads) {
-      // for Acer and P2411h, reads bytes 1,3,5,7 ..
-      for (int ndx=0; ndx < bytect && rc == 0; ndx++) {
-         // DBGMSF(debug, "Calling read() for 1 byte, ndx=%d", ndx);
+      for (int ndx = 0; ndx < bytect && rc == 0; ndx++) {
+         if (read_with_timeout) {
+            rc = wait_for_io_ready(fd, POLLIN);
+            if (rc < 0) break;
+         }
+
+         ssize_t this_read;
+         do {
          RECORD_IO_EVENT(
             fd,
             IE_FILEIO_READ,
-            ( rc = read(fd, readbuf+ndx, 1) )
+            ( this_read = read(fd, readbuf + ndx, 1) )
            );
-         // DBGMSF(debug, "Byte read: readbuf[%d] = 0x%02x", ndx, readbuf[ndx]);
-         // rc = read(fd, readbuf+ndx, 1);
+         } while (this_read < 0 && errno == EINTR);
 
-         if (rc >= 0) {
-            if (rc == 1) {
-               rc = 0;
-               // does not solve problem of every other byte read on some monitors
-               // TUNED_SLEEP_WITH_TRACE(DDCA_IO_I2C, SE_POST_READ, "After 1 byte read");
-            }
-            else
-               rc = DDCRC_DDC_DATA;
-         }
+         if (this_read == 1)
+            rc = 0;
+         else if (this_read >= 0)
+            rc = DDCRC_DDC_DATA;
+         else
+            rc = -errno;
       }
    }
    else {
-
-// #ifdef USE_POLL
       if (read_with_timeout) {
-         struct pollfd pfds[1];
-         pfds[0].fd = fd;
-         pfds[0].events = POLLIN;
-
-         int pollrc;
-         int timeout_msec = 100;
-         RECORD_IO_EVENT(
-               fd,
-               IE_OTHER,
-               ( pollrc = poll(pfds, 1, timeout_msec) )
-         );
-
-         int errsv = errno;
-         if (pollrc < 0)  { //  i.e. -1
-            DBGMSG("poll() returned %d, errno=%d", pollrc, errsv);
-            rc = -errsv;
+         rc = wait_for_io_ready(fd, POLLIN);
+         if (rc < 0) {
+            if (rc == -ETIMEDOUT)
+               DBGMSG("poll() timed out waiting for read ready after %d ms", I2C_IO_POLL_TIMEOUT_MS);
             goto bye;
-         }
-         else if (pollrc == 0) {
-            DBGMSG("poll() timed out after %d milliseconds", timeout_msec);
-            rc = -ETIMEDOUT;
-            goto bye;
-         }
-         else {
-            if ( !(pfds[0].revents & POLLIN) ) {
-               DBGMSG("pfds[0].revents: 0x%04x", pfds[0].revents);
-               // just continue, read() will fail and we'll return that status code
-            }
          }
       }
-// #endif
 
+      ssize_t total_read;
+      do {
       RECORD_IO_EVENT(
          fd,
          IE_FILEIO_READ,
-         ( rc = read(fd, readbuf, bytect) )
+         ( total_read = read(fd, readbuf, bytect) )
       );
-      // per read() man page:
-      // if rc >= 0, number of bytes actually read
-      // if rc ==-1, error occurred, errno is set
-      if (rc >= 0) {
-         if (rc == bytect)
+      } while (total_read < 0 && errno == EINTR);
+
+      if (total_read >= 0) {
+         if (total_read == bytect)
            rc = 0;
-         else
+         else {
+            DBGMSF(debug, "Short read: requested %d, actual %zd", bytect, total_read);
             rc = DDCRC_DDC_DATA;    // was DDCRC_BAD_BYTECT
+         }
       }
-   }
-   if (rc < 0) {
-      int errsv = errno;
-      DBGMSF(debug, "read() returned %d, errno=%s", rc, linux_errno_desc(errsv));
-      rc = -errsv;
+      else
+         rc = -errno;
    }
 
 bye:
@@ -505,11 +447,14 @@ i2c_ioctl_writer(
    // if error:
    //    -1, errno is set
    // 11/15: as seen: always returns 1 for success
+   do {
    RECORD_IO_EVENT(
          fd,
          IE_IOCTL_WRITE,
          ( rc = ioctl(fd, I2C_RDWR, &msgset) )
          );
+   } while (rc < 0 && errno == EINTR);
+
    int errsv = errno;
    if (rc < 0) {
       if (rc != -1) {
@@ -578,11 +523,14 @@ i2c_ioctl_reader1(
    if (IS_DBGTRC(debug, DDCA_TRC_NONE))
       dbgrpt_i2c_rdwr_ioctl_data(1, &msgset);
 
+   do {
    RECORD_IO_EVENT(
       fd,
       IE_IOCTL_READ,
       ( rc = ioctl(fd, I2C_RDWR, &msgset))
      );
+   } while (rc < 0 && errno == EINTR);
+
    int errsv = errno;
    if (rc < 0) {
       DBGTRC_NOPREFIX(debug, TRACE_GROUP,
