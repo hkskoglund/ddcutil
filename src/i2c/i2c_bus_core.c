@@ -1497,139 +1497,198 @@ bool check_x37_for_businfo(int fd, I2C_Bus_Info * businfo) {
 }
 
 
-/** Inspects an I2C bus.
- *
- *  Takes the number of the bus to be inspected from the #I2C_Bus_Info struct passed
- *  as an argument.
- *
- *  @param  businfo  pointer to #I2C_Bus_Info struct in which information will be set
- *  @return status code
- */
-Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "busno=%d, businfo=%p, primitive_sysfs=%s",
-         businfo->busno, businfo, SBOOL(primitive_sysfs) );
-   assert(businfo && ( memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0) );
-   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "businfo->flags = 0x%04x = %s", businfo->flags,
-         i2c_interpret_bus_flags_t(businfo->flags));
-   if (debug) {
-      show_backtrace(1);
-   }
-   // int d = ( IS_DBGTRC(debug, TRACE_GROUP) ) ? 1 : -1;
-   assert(businfo->busno >= 0);
-   assert(businfo->busno != 255);
-
-   // int busno = businfo->busno;
-   char sysfs_name[30];
-   char dev_name[15];
-   char i2cN[10];  // only need 8, but coverity complains
-   g_snprintf(i2cN, 10, "i2c-%d", businfo->busno);
-   g_snprintf(sysfs_name, 30, "/sys/bus/i2c/devices/%s", i2cN);
-   g_snprintf(dev_name,   15, "/dev/%s", i2cN);
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "sysfs_name = |%s|, dev_name = |%s|", sysfs_name, dev_name);
-   // int d = (IS_DBGTRC(debug, DDCA_TRC_NONE)) ? 1 : -1;
-   bool drm_card_connector_directories_exist = sysfs_connector_directories_exist();
-
-   bool edid_already_present_or_displaylink = false;
-   businfo->flags |= I2C_BUS_PROBED;
-   Error_Info *master_err = NULL;
-   if (!i2c_device_exists(businfo->busno)) {
-      master_err = ERRINFO_NEW(-ENOENT, "Device does not exist: /dev/i2c-%d", businfo->busno);
-      goto bye;
+static Error_Info *
+i2c_check_bus_driver_and_class(I2C_Bus_Info * businfo) {
+   if (primitive_sysfs || businfo->driver) {
+      return NULL;
    }
 
-   if (!primitive_sysfs) {
-      if (!businfo->driver) {
-         Sysfs_I2C_Info * driver_info = get_i2c_driver_info(businfo->busno, -1);
-         g_free(businfo->driver);
-         businfo->driver = g_strdup(driver_info->driver);
-         // perhaps save businfo->driver_version
-         // assert(driver_info->adapter_class);
-         if (driver_info->adapter_class && 
-             !is_adapter_class_display_controller(driver_info->adapter_class) ) 
-         {
-               master_err = ERRINFO_NEW(DDCRC_OTHER, "Display controller for bus %d has class %s",
-                   businfo->busno, driver_info->adapter_class);
-         }
-         free_sysfs_i2c_info(driver_info);
-         if (master_err) {
-            goto bye;
-         }
-      }
+   Sysfs_I2C_Info * driver_info = get_i2c_driver_info(businfo->busno, -1);
+   g_free(businfo->driver);
+   businfo->driver = g_strdup(driver_info->driver);
+
+   Error_Info * err = NULL;
+   if (driver_info->adapter_class && !is_adapter_class_display_controller(driver_info->adapter_class)) {
+      err = ERRINFO_NEW(DDCRC_OTHER, "Display controller for bus %d has class %s",
+                        businfo->busno, driver_info->adapter_class);
    }
 
-   businfo->flags |= I2C_BUS_EXISTS;
-   DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-         "initial flags = %s", i2c_interpret_bus_flags_t(businfo->flags));
+   free_sysfs_i2c_info(driver_info);
+   return err;
+}
 
-   if (is_displaylink_device(businfo->busno))
-      businfo->flags |= I2C_BUS_DISPLAYLINK;
 
-   if (is_sysfs_reliable_for_busno(businfo->busno))
-      businfo->flags |= I2C_BUS_SYSFS_KNOWN_RELIABLE;
-
-   // *** Try to find the drm connector by bus number
-
-   if (!businfo->drm_connector_name) {  // i.e. this is not a recheck
-      //assert(businfo->drm_connector_found_by == DRM_CONNECTOR_NOT_CHECKED ||
-      //       businfo->drm_connector_found_by == DRM_CONNECTOR_NOT_FOUND);
+static void
+i2c_check_bus_drm_mapping(I2C_Bus_Info * businfo, bool drm_card_connector_directories_exist, bool debug) {
+   if (!businfo->drm_connector_name) {
       businfo->drm_connector_found_by = DRM_CONNECTOR_NOT_CHECKED;
       if (drm_card_connector_directories_exist) {
-         // n. will fail for MST
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-               "Finding DRM connector name for bus %s using busno", dev_name);
-         Found_Sys_Drm_Connector res = find_sys_drm_connector_by_busno_or_edid(businfo->busno,NULL);
+         Found_Sys_Drm_Connector res = find_sys_drm_connector_by_busno_or_edid(businfo->busno, NULL);
          if (res.connector_name) {
             g_clear_pointer(&businfo->drm_connector_name, g_free);
             businfo->drm_connector_name = res.connector_name;
             res.connector_name = NULL; // Transfer ownership
             businfo->drm_connector_found_by = DRM_CONNECTOR_FOUND_BY_BUSNO;
             businfo->drm_connector_id = res.connector_id;
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-                  "Found DRM connector name %s by busno, found_by=%s",
-                  businfo->drm_connector_name,
-                  drm_connector_found_by_name(businfo->drm_connector_found_by));
-         }
-         else {
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-                  "DRM connector not found by busno %d", businfo->busno);
+
+            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Found DRM connector name %s by busno, found_by=%s",
+                            businfo->drm_connector_name,
+                            drm_connector_found_by_name(businfo->drm_connector_found_by));
          }
          free_found_sys_drm_connector_result_contents(res);
       }
    }
-
-   // Check for drm_dp_aux* directory and set I2C_BUS_DPAUX flag.
-   // Re-evaluation is necessary if flags were cleared during a disconnect event.
    if (businfo->drm_connector_name && !(businfo->flags & I2C_BUS_DPAUX) && drm_connector_has_dp_aux(businfo->drm_connector_name)) {
       businfo->flags |= I2C_BUS_DPAUX;
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Bus %d: DRM connector %s has DP AUX",
                       businfo->busno, businfo->drm_connector_name);
    }
+}
 
-   // *** Possibly try to get the EDID from sysfs
-   if (businfo->drm_connector_name)  {   // i.e. DRM_CONNECTOR_FOUND_BY_BUSNO
-      // assert(businfo->drm_connector_found_by == DRM_CONNECTOR_FOUND_BY_BUSNO);
-      if ((try_get_edid_from_sysfs_first && (businfo->flags & I2C_BUS_SYSFS_KNOWN_RELIABLE)) ||
-          (businfo->flags & I2C_BUS_DISPLAYLINK))   // X50 can't be read for DisplayLink, must use sysfs
-      {
-         Parsed_Edid * edid = get_parsed_edid_for_businfo_using_sysfs(businfo);
-         if (edid) {
-            businfo->edid = edid;
-            businfo->flags |= I2C_BUS_SYSFS_EDID;
-         }
+
+static void
+i2c_check_bus_edid_from_sysfs(I2C_Bus_Info * businfo) {
+   if (!businfo->drm_connector_name) return;
+
+   bool use_sysfs = (try_get_edid_from_sysfs_first && (businfo->flags & I2C_BUS_SYSFS_KNOWN_RELIABLE));
+   bool is_displaylink = (businfo->flags & I2C_BUS_DISPLAYLINK);
+
+   if (use_sysfs || is_displaylink) {
+      Parsed_Edid * edid = get_parsed_edid_for_businfo_using_sysfs(businfo);
+      if (edid) {
+         businfo->edid = edid;
+         businfo->flags |= I2C_BUS_SYSFS_EDID;
       }
    }
+}
 
-   // Initial check if laptop based on DRM connector name or sysfs EDID.
-   // Identified even if subsequent checks or opening the bus fail.
+
+static void
+i2c_check_bus_edid_from_hw(I2C_Bus_Info * businfo, int fd, bool debug) {
+   if (businfo->edid != NULL || (businfo->flags & I2C_BUS_DISPLAYLINK)) {
+      return;
+   }
+
+   DDCA_Status ddcrc = i2c_get_parsed_edid_by_fd(fd, &businfo->edid);
+   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno=%d, i2c_get_parsed_edid_by_fd() returned %s",
+                   businfo->busno, psc_desc(ddcrc));
+
+   if (ddcrc == 0) {
+      businfo->flags |= I2C_BUS_X50_EDID;
+   }
+}
+
+
+static void
+i2c_check_bus_connectivity(I2C_Bus_Info * businfo, int fd) {
+   bool is_laptop = (businfo->flags & I2C_BUS_LAPTOP);
+   if (is_laptop || !businfo->edid) {
+      return;
+   }
+
+   Monitor_Model_Key mmk = mmk_value_from_edid(businfo->edid);
+   if (is_ignored_mmk(mmk)) {
+      businfo->flags |= I2C_BUS_DDC_DISABLED;
+   } else {
+      /* Architectural Note: Probing slave address 0x37 remains deterministic for 
+       * validating if a cached display has been physically severed from the bus. */
+      check_x37_for_businfo(fd, businfo);
+   }
+}
+
+
+static void
+i2c_check_bus_finalize_drm_mapping(I2C_Bus_Info * businfo, bool drm_card_connector_directories_exist) {
+   if (!businfo->drm_connector_name && businfo->edid && drm_card_connector_directories_exist) {
+      set_connector_for_businfo_using_edid(businfo);
+   }
+
+   if (businfo->drm_connector_found_by == DRM_CONNECTOR_NOT_CHECKED) {
+      businfo->drm_connector_found_by = DRM_CONNECTOR_NOT_FOUND;
+   }
+}
+
+/**
+ * @brief Inspects an I2C bus to discover attached display hardware.
+ *
+ * Evaluates the status of the I2C bus specified by the businfo structure.
+ * This function probes system paths (sysfs), attempts to map the bus to a 
+ * Direct Rendering Manager (DRM) connector, reads the EDID (via sysfs or direct 
+ * I2C transaction), and determines device properties such as laptop display status.
+ *
+ * @param[in,out] businfo  Pointer to the I2C_Bus_Info structure to populate.
+ * Must not be NULL and must have a valid marker.
+ *
+ * @return Error_Info* Pointer to an Error_Info structure if an error occurs,
+ * or NULL if the inspection completes successfully.
+ *
+ * @note Side effects include modifying businfo->flags, opening/closing device 
+ * descriptors, and allocating memory for strings and EDID structures 
+ * bound to the businfo lifecycle.
+ */
+Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
+   bool debug = false;
+   
+   assert(businfo != NULL);
+   assert(memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0);
+   assert(businfo->busno >= 0);
+   assert(businfo->busno != 255);
+
+   DBGTRC_STARTING(debug, TRACE_GROUP, "busno=%d, businfo=%p, primitive_sysfs=%s",
+                   businfo->busno, businfo, SBOOL(primitive_sysfs));
+
+   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "businfo->flags = 0x%04x = %s", 
+                   businfo->flags, i2c_interpret_bus_flags_t(businfo->flags));
+   
+   if (debug) {
+      show_backtrace(1);
+   }
+
+   // Safe buffer allocations to prevent truncation with high bus numbers
+   char sysfs_name[64];
+   char dev_name[32];
+   
+   g_snprintf(sysfs_name, sizeof(sysfs_name), "/sys/bus/i2c/devices/i2c-%d", businfo->busno);
+   g_snprintf(dev_name, sizeof(dev_name), "/dev/i2c-%d", businfo->busno);
+   
+   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "sysfs_name = |%s|, dev_name = |%s|", sysfs_name, dev_name);
+   
+   bool drm_card_connector_directories_exist = sysfs_connector_directories_exist();
+   Error_Info *master_err = NULL;
+   int fd = -1;
+
+   businfo->flags |= I2C_BUS_PROBED;
+
+   // Verify physical device node existence
+   if (!i2c_device_exists(businfo->busno)) {
+      master_err = ERRINFO_NEW(-ENOENT, "Device does not exist: /dev/i2c-%d", businfo->busno);
+      goto bye;
+   }
+
+   master_err = i2c_check_bus_driver_and_class(businfo);
+   if (master_err) goto bye;
+
+   businfo->flags |= I2C_BUS_EXISTS;
+   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "initial flags = %s", i2c_interpret_bus_flags_t(businfo->flags));
+
+   if (is_displaylink_device(businfo->busno)) {
+      businfo->flags |= I2C_BUS_DISPLAYLINK;
+   }
+
+   if (is_sysfs_reliable_for_busno(businfo->busno)) {
+      businfo->flags |= I2C_BUS_SYSFS_KNOWN_RELIABLE;
+   }
+
+   i2c_check_bus_drm_mapping(businfo, drm_card_connector_directories_exist, debug);
+   i2c_check_bus_edid_from_sysfs(businfo);
+
+   // Early chassis type validation
    if (!(businfo->flags & I2C_BUS_DISPLAYLINK)) {
       is_laptop_for_businfo(businfo);
    }
 
-   // *** Open bus
-
+   // --- Open Hardware Device Node ---
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling i2c_open_bus for /dev/i2c-%d..", businfo->busno);
-   int fd = -1;
    master_err = i2c_open_bus(businfo->busno, CALLOPT_WAIT, &fd);
 
    if (master_err) {
@@ -1637,91 +1696,40 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
       goto bye;
    }
 
-   //open succeeded
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Opened bus /dev/i2c-%d", businfo->busno);
    businfo->flags |= I2C_BUS_ACCESSIBLE;
    businfo->functionality = i2c_get_functionality_flags_by_fd(fd);
-   edid_already_present_or_displaylink = (businfo->edid != NULL || (businfo->flags & I2C_BUS_DISPLAYLINK));
+   
+   i2c_check_bus_edid_from_hw(businfo, fd, debug);
 
-   if (!edid_already_present_or_displaylink) {
-      assert(!businfo->edid);
-      DDCA_Status ddcrc = i2c_get_parsed_edid_by_fd(fd, &businfo->edid);
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno=%d, i2c_get_parsed_edid_by_fd() returned %s",
-                    businfo->busno, psc_desc(ddcrc));
-      // NB It's quite possible that bus has no edid
-      if (ddcrc == 0) {
-         businfo->flags |=  I2C_BUS_X50_EDID;
-      }
-      else {
-     //    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno=%d, i2c_get_parsed_edid_by_fd() returned %s",
-       //         businfo->busno, psc_desc(ddcrc));
-      }
-   }
-
-   // Re-check laptop status as soon as EDID is available (possibly read from I2C bus)
+   // Refresh enclosure status once EDID data becomes available
    if (businfo->edid && !(businfo->flags & I2C_BUS_DISPLAYLINK)) {
       is_laptop_for_businfo(businfo);
    }
 
-   // If there's an EDID on the bus and we don't yet have the connector name
-   // based on a busno match, try EDID match
-   if (!businfo->drm_connector_name && businfo->edid && drm_card_connector_directories_exist) {
-      set_connector_for_businfo_using_edid(businfo);
-   }
+   i2c_check_bus_finalize_drm_mapping(businfo, drm_card_connector_directories_exist);
 
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Bus %s: connector_name=%s, found by: %s",
-         dev_name, businfo->drm_connector_name,
-         drm_connector_found_by_name(businfo->drm_connector_found_by));
+                   dev_name, businfo->drm_connector_name,
+                   drm_connector_found_by_name(businfo->drm_connector_found_by));
 
-   if (businfo->drm_connector_found_by == DRM_CONNECTOR_NOT_CHECKED)
-      businfo->drm_connector_found_by = DRM_CONNECTOR_NOT_FOUND;
-
-   bool is_laptop = (businfo->flags & I2C_BUS_LAPTOP);
-
-   // *** Check x37
-   if (is_laptop) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Laptop display detected, not checking x37");
-   }
-   else  if (businfo->edid) {  // start, x37 check
-
-      Monitor_Model_Key mmk = mmk_value_from_edid(businfo->edid);
-      bool disabled_mmk = is_ignored_mmk(mmk);
-      if (disabled_mmk) {
-         businfo->flags |= I2C_BUS_DDC_DISABLED;
-      }
-      else {
-         // The check here for slave address x37 had previously been removed.
-         // It was commented out in commit 78fb4b on 4/29/2013, and the code
-         // finally delete by commit f12d7a on 3/20/2020, with the following
-         // comments:
-         //    have seen case where laptop display reports addr 37 active, but
-         //    it doesn't respond to DDC
-         // 8/2017: If DDC turned off on U3011 monitor, addr x37 still detected
-         // DDC checking was therefore moved entirely to the DDC layer.
-         // 6/25/2023:
-         // Testing for slave address x37 turns out to be needed to avoid
-         // trying to reload cached display information for a display no
-         // longer present
-
-         check_x37_for_businfo(fd,businfo);
-      }
-   }
+   i2c_check_bus_connectivity(businfo, fd);
 
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Closing bus...");
    i2c_close_bus(businfo->busno, fd, CALLOPT_ERR_MSG);
-
-    businfo->flags |= I2C_BUS_INITIAL_CHECK_DONE;
+   fd = -1;
+   businfo->flags |= I2C_BUS_INITIAL_CHECK_DONE;
 
 bye:
-   if ( IS_DBGTRC(debug, DDCA_TRC_NONE)) {
-      // DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "busno=%d, flags = %s",
-      //       businfo->busno, i2c_interpret_bus_flags_t(businfo->flags));
-      i2c_dbgrpt_bus_info(businfo, /* include_sysinfo */ true, 2);
+   if (fd >= 0)
+    i2c_close_bus(businfo->busno, fd, CALLOPT_ERR_MSG);
+   if (IS_DBGTRC(debug, DDCA_TRC_NONE)) {
+      i2c_dbgrpt_bus_info(businfo, true, 2);
    }
 
    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, master_err, "");
    return master_err;
-}  // i2c_check_bus
+}
 
 
 STATIC void *
