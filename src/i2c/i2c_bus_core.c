@@ -63,7 +63,6 @@
 #include "base/status_code_mgt.h"
 #include "base/tuned_sleep.h"
 
-#include "dw/dw_poll.h"      // For post_resume_delay_millisec
 #include "sysfs/sysfs_i2c_info.h"
 #include "sysfs/sysfs_dpms.h"
 #include "sysfs/sysfs_base.h"
@@ -141,9 +140,6 @@ i2c_get_devices_by_existence_test(bool include_ignorable_devices) {
    }
    return bva;
 }
-
-// from dw_main
-
 
 /** Tests that a /dev/i2c bus can be opened for reading and writing.
  *
@@ -242,36 +238,6 @@ bye:
 }
 
 
-#ifdef UNUSED
-/** Checks that all EDIDS for Display_Refs of type I2C are actually
- *  readable using I2C. There are some cases, e.g. DisplayLink devices,
- *  where the EDID can be read only from /sys.
- *
- * @return NULL if all readable, struct Error_Info if not
- */
-Error_Info *
-i2c_all_edids_readable_using_i2c() {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "");
-
-   Error_Info * errs = NULL;
-   if (force_failure_i2c_all_edids_readable_using_i2c) {
-      errs = ERRINFO_NEW(-EACCES, "Dummy failure");
-   }
-   else {
-      errs = i2c_all_relevant_i2c_buses_rw();
-      if (errs) {
-         syslog(LOG_WARNING, "%s", errs->detail);
-         for (int ndx = 0; ndx < errs->cause_ct; ndx++) {
-            syslog(LOG_WARNING, "   %s", errs->causes[ndx]->detail);
-         }
-      }
-   }
-
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, errs, "");
-   return errs;
-}
-#endif
 
 
 //
@@ -621,51 +587,7 @@ i2c_close_bus(int busno, int fd, Call_Options callopts) {
 // I2C Bus Inspection - Slave Addresses
 //
 
-#ifdef UNUSED
-#define IS_EDP_DEVICE(_busno) is_laptop_drm_connector(_busno, "-eDP-")
-#define IS_LVDS_DEVICE(_busno) is_laptop_drm_connector(_busno, "-LVDS-")
 
-
-/** Checks whether a /dev/i2c-n device represents an eDP or LVDS device,
- *  i.e. a laptop display.
- *
- *  @param  busno   i2c bus number
- *  #param  drm_name_fragment  string to look for
- *  @return true/false
- *
- *  @remark Works only for DRM displays, therefore use only
- *          informationally.
- */
-// Attempting to recode using opendir() and readdir() produced
-// a complicated mess.  Using execute_shell_cmd_collect() is simple.
-// Simplicity has its virtues.
-static bool is_laptop_drm_connector(int busno, char * drm_name_fragment) {
-   bool debug = false;
-   // DBGTRC_STARTING(debug, DDCA_TRC_NONE, "busno=%d, drm_name_fragment=|%s|", busno, drm_name_fragment);
-   bool result = false;
-
-   char cmd[100];
-   snprintf(cmd, 100, "ls -d /sys/class/drm/card*/card*/"I2C"-%d", busno);
-   // DBGMSG("cmd: %s", cmd);
-
-   GPtrArray * lines = execute_shell_cmd_collect(cmd);
-   if (lines)  {    // command should never fail, but just in case
-      for (int ndx = 0; ndx < lines->len; ndx++) {
-         char * s = g_ptr_array_index(lines, ndx);
-         if (strstr(s, drm_name_fragment)) {
-            result = true;
-            break;
-         }
-      }
-      g_ptr_array_free(lines, true);
-   }
-
-   DBGTRC_EXECUTED(debug, TRACE_GROUP, "busno=%d, drm_name_fragment |%s|, Returning: %s",
-                              busno, drm_name_fragment, sbool(result));
-   return result;
-}
-
-#endif
 
 
 STATIC bool
@@ -705,62 +627,7 @@ i2c_check_edid_exists_by_dh(Display_Handle * dh) {
 }
 
 
-#ifdef UNUSED
-/** Attempts to read the EDID on the I2C bus specified in
- *  a #Businfo record.
- *
- *  @param  businfo
- *  @return true if the EDID can be read, false if not
- */
-bool i2c_check_edid_exists_by_businfo(I2C_Bus_Info * businfo) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "busno = %d", businfo->busno);
 
-   bool result = false;
-   int fd = -1;
-   Error_Info * erec = i2c_open_bus(businfo->busno, CALLOPT_ERR_MSG, &fd);
-   if (!erec) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Opened bus /dev/i2c-%d", businfo->busno);
-      Buffer * edidbuf = buffer_new(256, "");
-      Status_Errno_DDC rc = i2c_get_raw_edid_by_fd(fd, edidbuf);
-      if (rc == 0)
-         result = true;
-      buffer_free(edidbuf, "");
-      i2c_close_bus(businfo->busno,fd, CALLOPT_ERR_MSG);
-    }
-   else
-      ERRINFO_FREE(erec);
-
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "");
-   return result;
-}
-#endif
-
-
-#ifdef OUT
-// *** wrong for Nvidia driver ***
-Error_Info * i2c_check_bus_responsive_using_drm(const char * drm_connector_name) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "drm_connector_name = %s", drm_connector_name);
-   assert(sys_drm_connectors);
-   assert(drm_connector_name);
-
-   Error_Info * result = NULL;
-   char * status;
-   RPT_ATTR_TEXT(-1, &status, "/sys/class/drm", drm_connector_name, "status");
-   if (streq(status, "disconnected"))   // *** WRONG Nvidia driver always reports "disconnected"
-         result = ERRINFO_NEW(DDCRC_DISCONNECTED, "Display was disconnected");
-   else {
-      char * dpms;
-      RPT_ATTR_TEXT(-1, &dpms, "/sys/class/drm", drm_connector_name, "dpms");
-      if ( !streq(dpms, "On"))
-         result = ERRINFO_NEW(DDCRC_DPMS_ASLEEP, "Display is in a DPMS sleep mode");
-   }
-
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "");
-   return result;
-}
-#endif
 
 
 static Status_Errno_DDC
@@ -914,148 +781,13 @@ exit_trace:
 }
 
 
-#ifdef UNUSED
-Bit_Set_256 check_edids(GPtrArray * buses) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "buses=%p, len=%d", buses, buses->len);
-   Bit_Set_256 result = EMPTY_BIT_SET_256;
-   for (int ndx = 0; ndx < buses->len; ndx++) {
-      I2C_Bus_Info * businfo = g_ptr_array_index(buses, ndx);
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling i2c_open_bus..");
-      bool ok = i2c_check_edid_exists_by_businfo(businfo);
-      if (ok)
-         bs256_insert(result, businfo->busno);
-   }
-   DBGTRC_RETURNING(debug, TRACE_GROUP, "%s", bs256_to_string(result, "", ", "));
-   return result;
-}
-#endif
+
 
 
 //
 // I2C Bus Inspection - Fill in and report Bus_Info
 //
 
-#ifdef UNUSED
-/** The EDID can be read in several ways.  This function exists to
- *  verify that these methods obtain the same value.  It should be
- *  used only for test purposes.
- *  - value currently in struct I2C_Bus_Info
- *  - direct read using I2C
- *  - edid attribute in sysfs card-connector directory
- *  - using the DRM API
- *
- *  @param  fd       file descriptor for open /dev/i2c bus
- *  @param  businfo  I2C_Bus_Info struct
- */
-void compare_edid_read_methods(int fd, I2C_Bus_Info * businfo) {
-   assert(businfo->edid);
-   // 1 - does sysfs bus info match directly read
-   // if not:
-   // 2 - trigger sysfs reread
-   // 2a - does value read from drm match directly read value?
-   // 2b - does value now read from sysfs match directly read value?
-
-   bool debug =  true;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "busno=%d", businfo->busno);
-
-   Parsed_Edid * true_i2c_edid;
-   DDCA_Status ddcrc = i2c_get_parsed_edid_by_fd(fd, &true_i2c_edid);
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno=%d, i2c_get_parsed_edid_by_fd() returned %s",
-         businfo->busno, psc_desc(ddcrc));
-   bool reset = false;
-   if (!true_i2c_edid) {
-      SEVEREMSG("EDID read from sysfs but not from I2C. Discarding sysfs value");
-      reset = true;
-   }
-   else if (memcmp( businfo->edid->bytes, true_i2c_edid->bytes, 128) != 0) {
-      SEVEREMSG("busno=%d, Edid from sysfs does not match value read from i2c", businfo->busno);
-      reset = true;
-   }
-   else {
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-            "busno=%d, Edid initially read from sysfs matches direct read from I2C", businfo->busno);
-   }
-   if (reset) {
-      free_parsed_edid(businfo->edid);
-      businfo->flags &= ~ I2C_BUS_HAS_EDID;
-
-      if (use_drm_connector_states) {
-         DBGMSG("Resetting sysfs data using redetect_connector_states()");
-         redetect_drm_connector_states();
-      }
-
-      // get the edid from connector states
-
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-              "Getting edid from Drm Connector States for connector %s", businfo->drm_connector_name);
-      Drm_Connector_Identifier dci =  parse_sys_drm_connector_name(businfo->drm_connector_name);
-      if (use_drm_connector_states) {
-         Drm_Connector_State * cstate = find_drm_connector_state(dci);
-         if (cstate) {
-            if (cstate->edid && true_i2c_edid) {
-               if (memcmp(true_i2c_edid->bytes, cstate->edid->bytes, 128) == 0) {
-                  DBGMSG("Correct edid now read from drm connector state");
-               }
-               else {
-                  SEVEREMSG("Incorrect edid read from drm connector state");
-               }
-            }
-            else if (cstate->edid && !true_i2c_edid) {
-               SEVEREMSG("edid that should be nonexistent read from drm");
-            }
-            else if (!cstate->edid && true_i2c_edid) {
-               SEVEREMSG("I2C edid exists but not read from drm");
-            }
-            else {
-               assert (!cstate->edid && !true_i2c_edid);
-               DBGMSG("I2C edid non-existent and none read from drm");
-            }
-         }
-         else {
-            SEVEREMSG("Drm_Connector_State not found for %s, %s",
-                  businfo->drm_connector_name, dci_repr_t(dci));
-         }
-      }
-
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-                               "Getting edid from sysfs for connector %s", businfo->drm_connector_name);
-      GByteArray*  sysfs_edid_bytes = NULL;
-      // int d = IS_DBGTRC(debug, TRACE_GROUP) ? 1 : -1;
-      int d = -1;
-      RPT_ATTR_EDID(d, &sysfs_edid_bytes, "/sys/class/drm", businfo->drm_connector_name, "edid");
-      if (sysfs_edid_bytes && true_i2c_edid) {
-         if (memcmp(true_i2c_edid->bytes, sysfs_edid_bytes, 128) == 0) {
-            DBGMSG("Correct edid now read from sysfs");
-         }
-         else {
-            SEVEREMSG("Incorrect edid still read from sysfs");
-         }
-      }
-      else if (sysfs_edid_bytes && !true_i2c_edid) {
-         SEVEREMSG("edid that should be nonexistent read from sysfs");
-      }
-      else if (!sysfs_edid_bytes && true_i2c_edid) {
-         SEVEREMSG("I2C edid exists but not read from sysfs");
-      }
-      else {
-         assert (!sysfs_edid_bytes && !true_i2c_edid);
-         DBGMSG("I2C edid non-existent and none read from sysfs");
-      }
-
-   }
-   if (true_i2c_edid) {
-      free_parsed_edid(true_i2c_edid);
-   }
-
-   if (reset) {
-      free_parsed_edid(businfo->edid);
-      businfo->edid = NULL;
-   }
-
-   DBGTRC_DONE(debug, TRACE_GROUP, "");
-}
-#endif
 
 
 bool is_displaylink_device(int busno) {
@@ -1310,14 +1042,6 @@ Byte * get_connector_edid(const char * connector_name) {
        goto bye;
     }
 
-#ifdef OUT
-    Error_Info * err = i2c_check_device_access(dev_name);
-    if (err != NULL) {
-       errinfo_free(err);   // for now
-       goto bye;
-    }
-#endif
-
     // Optimization: Reorder checks to use cached info and fast DRM mapping first.
     // This prevents noisy sysfs probes on virtual/non-monitor buses during background scans.
     I2C_Bus_Info * cached_businfo = i2c_find_bus_info_by_busno(busno);
@@ -1466,71 +1190,7 @@ Byte * get_connector_edid(const char * connector_name) {
  }
 
 
-#ifdef UNUSED
- // TODO: MOVE ELSEWHERE
- /** Scans a single connector directory of /sys/class/drm.
-  *
-  *  Has typedef Dir_Foreach_Func
-  *
-  *  Adds the card-connector (as a string) to a #GPtrArray.
-  *
-  *  @param   dirname
-  *  @param   fn
-  *  @param   accumulator  #GPtrArray to collect the names
-  *  @param   depth        ignored
-  */
- void add_one_drm_connector_name(
-       const char *  dirname,      // /sys/class/drm
-       const char *  fn,           // e.g. card0-DP-1
-       void *        accumulator,
-       int           depth)
- {
-    bool debug = false;
-    DBGTRC_STARTING(debug, TRACE_GROUP, "dirname=%s, fn=%s, depth=%d", dirname, fn, depth);
 
-    GPtrArray * connectors = accumulator;
-    g_ptr_array_add(connectors, g_strdup(fn));
-
-    DBGTRC_DONE(debug, TRACE_GROUP, "");
- }
-
-
- /** Returns a GPtrArray of all the card-connector directory names,
-  *  e.g. card1-HDMI-A-1
-  *
-  *  @return #GPtrArray of names, caller must free
-  */
- GPtrArray *  get_drm_connector_names() {
-    bool debug = false;
-    DBGTRC_STARTING(debug, DDCA_TRC_I2C,"");
-
-    GPtrArray * connector_names = g_ptr_array_new_with_free_func(free_sys_drm_connector);
-    dir_filtered_ordered_foreach(
-          "/sys/class/drm",
-          is_drm_connector,      // filter function
-          NULL,                  // ordering function
-          add_one_drm_connector_name,
-          connector_names,    // accumulator, GPtrArray *
-          -1);
-    DBGTRC_DONE(debug, DDCA_TRC_I2C, "size of sys_drm_connectors: %d", sys_drm_connectors->len);
-    return connector_names;
- }
-
-
- /** Do card-connector directores exist?
-  *
-  *  @return true/false
-  */
- bool drm_connectors_exist() {
-    bool debug = false;
-    DBGTRC_STARTING(debug, DDCA_TRC_I2C, "");
-    GPtrArray * connector_names = get_drm_connector_names();
-    bool result = (connector_names->len > 0);
-    g_ptr_array_free(connector_names, true);
-    DBGTRC_RET_BOOL(debug, DDCA_TRC_I2C, result, "");
-    return result;
- }
-#endif
 
 
  /** Sets the card-connector related fields in a #I2C_Bus_Info instance,
@@ -1744,16 +1404,6 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
       goto bye;
    }
 
-#ifdef OUT
-   master_err = i2c_check_device_access(dev_name);
-   if (master_err != NULL) {
-      // if (err->status_code != -ENOENT)
-      businfo->open_errno = master_err->status_code;
-      // errinfo_free(err);   // for now
-      goto bye;
-   }
-#endif
-
    if (!primitive_sysfs) {
       if (!businfo->driver) {
          Sysfs_I2C_Info * driver_info = get_i2c_driver_info(businfo->busno, -1);
@@ -1947,156 +1597,6 @@ bye:
 }  // i2c_check_bus
 
 
-#ifdef OUT
-void i2c_recheck_bus(I2C_Bus_Info * businfo) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "busno=%d, businfo=%p, flags=%s",
-         businfo->busno, businfo, i2c_interpret_bus_flags(businfo->flags) );
-   assert(businfo && ( memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0) );
-   // show_backtrace(1);
-   // int d = ( IS_DBGTRC(debug, TRACE_GROUP) ) ? 1 : -1;
-   assert(businfo->busno >= 0);
-   assert(businfo->busno != 255);
-   // bool try_get_edid_from_sysfs_first = true;
-   // int busno = businfo->busno;
-   char sysfs_name[30];
-   char dev_name[15];
-   char i2cN[10];  // only need 8, but coverity complains
-   g_snprintf(i2cN, 10, "i2c-%d", businfo->busno);
-   g_snprintf(sysfs_name, 30, "/sys/bus/i2c/devices/%s", i2cN);
-   g_snprintf(dev_name,   15, "/dev/%s", i2cN);
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "sysfs_name = |%s|, dev_name = |%s|", sysfs_name, dev_name);
-   // int d = (IS_DBGTRC(debug, DDCA_TRC_NONE)) ? 1 : -1;
-
-   i2c_reset_bus_info(businfo);
-   businfo->flags |= I2C_BUS_PROBED;
-   Error_Info *master_err = NULL;
-   // if (!i2c_device_exists(businfo->busno))
-   //    goto bye;
-
-   master_err = i2c_check_device_access(dev_name);
-   if (master_err != NULL) {
-      goto bye;
-   }
-   businfo->flags |= I2C_BUS_EXISTS | I2C_BUS_ACCESSIBLE;
-
-   assert(businfo->drm_connector_found_by != DRM_CONNECTOR_NOT_CHECKED);
-
-   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "flags after i2c_reset_bus() and i2c_check_bus_access() = %s", i2c_interpret_bus_flags_t(businfo->flags));
-
-   // *** Possibly try to get the EDID from sysfs
-   bool checked_connector_for_edid = false;
-   if ( !(businfo->drm_connector_found_by == DRM_CONNECTOR_NOT_FOUND) &&
-        !(businfo->flags&I2C_BUS_SYSFS_UNRELIABLE) )
-   {
-      checked_connector_for_edid = true;
-      Byte * edidbytes = get_connector_edid(businfo->drm_connector_name);
-      if (edidbytes) {
-         businfo->edid = create_parsed_edid2(edidbytes, "SYSFS");
-         if (!businfo->edid) {
-            MSG_W_SYSLOG(DDCA_SYSLOG_ERROR, "Invalid EDID read from /sys/class/drm%s/edid", businfo->drm_connector_name);
-         }
-         else {
-            businfo->flags |= I2C_BUS_SYSFS_EDID;
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Found edid for %s using connector name %s", dev_name, businfo->drm_connector_name);
-         }
-         free(edidbytes);
-      }
-      else {
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Failed to get edid using DRM connector %s", businfo->drm_connector_name);
-      }
-   }
-   else {
-      assert(businfo->drm_connector_found_by == DRM_CONNECTOR_NOT_FOUND);
-   }
-
-   X37_Detection_State x37_detection_state = X37_Not_Recorded;
-   if (businfo->edid) {
-      x37_detection_state = i2c_query_x37_detected(businfo->busno, businfo->edid->bytes);
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Restored(1) %s", x37_detection_state_name(x37_detection_state));
-      if (x37_detection_state == X37_Detected) {
-         businfo->flags |= I2C_BUS_ADDR_X37;
-      }
-   }
-
-   if (!checked_connector_for_edid || x37_detection_state != X37_Not_Recorded) {
-      // *** Open bus
-
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling i2c_open_bus for /dev/i2c-%d..", businfo->busno);
-      int fd = -1;
-      master_err = i2c_open_bus(businfo->busno, CALLOPT_WAIT, &fd);
-   #ifdef ALT_LOCK_REC
-         master_err = i2c_open_bus(businfo->busno, businfo->CALLOPT_WAIT, &fd);
-   #endif
-      if (master_err) {
-         businfo->open_errno = master_err->status_code;
-         goto bye;
-      }
-
-      //open succeeded
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Opened bus /dev/i2c-%d", businfo->busno);
-      businfo->flags |= I2C_BUS_ACCESSIBLE;
-
-      if (!checked_connector_for_edid) {
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno=%d, calling i2c_get_parsed_edid", businfo->busno);
-         DDCA_Status ddcrc = i2c_get_parsed_edid_by_fd(fd, &businfo->edid);
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno=%d, i2c_get_parsed_edid_by_fd() returned %s",
-                    businfo->busno, psc_desc(ddcrc));
-         // NB It's quite possible that bus has no edid
-         if (ddcrc == 0) {
-            businfo->flags |= I2C_BUS_X50_EDID;
-         }
-      }
-
-      // *** Check x37
-      if (businfo->flags & (I2C_BUS_LVDS_OR_EDP)) {
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Laptop display detected, not checking x37");
-      }
-      else if (businfo->edid) {  // start, x37 check
-         x37_detection_state = i2c_query_x37_detected(businfo->busno, businfo->edid->bytes);
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Restored(2) %s", x37_detection_state_name(x37_detection_state));
-         if (x37_detection_state == X37_Not_Recorded) {
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling i2c_detect() for /dev/i2c-%d...", businfo->busno);
-            int rc = i2c_detect_x37(fd);
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "%s. i2c_detect_x37() returned %s", dev_name, psc_desc(rc));
-            X37_Detection_State detection_state = X37_Not_Detected;
-            if (rc == 0) {
-               businfo->flags |= I2C_BUS_ADDR_X37;
-               detection_state = X37_Detected;
-            }
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Recording %s", x37_detection_state_name(detection_state));
-            i2c_record_x37_detected(businfo->busno, businfo->edid->bytes, detection_state);
-         }
-         else {
-            if (x37_detection_state == X37_Detected) {
-               businfo->flags |= I2C_BUS_ADDR_X37;
-            }
-         }
-      }    // end x37 check
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Closing bus...");
-      i2c_close_bus(businfo->busno, fd, CALLOPT_ERR_MSG);
-   }
-
-   // doesn't really belong here
-   businfo->last_checked_dpms_asleep = dpms_check_drm_asleep_by_businfo(businfo);
-
-bye:
-   businfo->flags |= I2C_BUS_PROBED;
-   if ( IS_DBGTRC(debug, TRACE_GROUP)) {
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "busno=%d, flags = %s", businfo->busno, i2c_interpret_bus_flags_t(businfo->flags));
-
-      // DBGTRC_NOPREFIX(debug, TRACE_GROUP, "businfo:");
-      // i2c_dbgrpt_bus_info(businfo, 2);
-      DBGTRC_DONE(true, TRACE_GROUP, "busno=%d", businfo->busno);
-      ERRINFO_FREE_WITH_REPORT(master_err, true);
-   }
-   else {
-      ERRINFO_FREE_WITH_REPORT(master_err, false);
-   }
-}
-#endif
-
-
 STATIC void *
 i2c_threaded_initial_checks_by_businfo(gpointer data) {
    bool debug = false;
@@ -2276,22 +1776,7 @@ Bit_Set_256 i2c_buses_w_edid_as_bitset() {
 }
 
 
-#ifdef UNUSED
-void i2c_check_attached_buses(
-      Bit_Set_256* newly_attached_buses_loc,
-      Bit_Set_256* newly_detached_buses_loc)
-{
-   Bit_Set_256 cur_attached_buses = i2c_detect_attached_buses_as_bitset();
-   *newly_attached_buses_loc = EMPTY_BIT_SET_256;
-   *newly_detached_buses_loc = EMPTY_BIT_SET_256;
-   if (!bs256_eq(cur_attached_buses, attached_buses)) {   // will be rare
-      Bit_Set_256 newly_attached_buses = bs256_and_not(cur_attached_buses, attached_buses);
-      Bit_Set_256 newly_detached_buses = bs256_and_not(attached_buses, cur_attached_buses);
-      *newly_attached_buses_loc = newly_attached_buses;
-      *newly_detached_buses_loc = newly_detached_buses;
-   }
-}
-#endif
+
 
 
 /** Detect all currently attached buses and checks each to see if a display
@@ -2364,14 +1849,6 @@ I2C_Bus_Info * i2c_get_and_check_bus_info(int busno) {
       i2c_reset_bus_info(businfo);
    Error_Info * err = i2c_check_bus(businfo);
    ERRINFO_FREE_WITH_REPORT(err, IS_DBGTRC(debug, DDCA_TRC_NONE) || is_report_ddc_errors_enabled());
-#ifdef OLD
-   if (new_info | !(businfo->flags&I2C_BUS_INITIAL_CHECK_DONE)) {
-      i2c_check_bus(businfo);
-   }
-   else {
-      i2c_recheck_bus(businfo);
-   }
-#endif
 
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "Returning %p, new_info=%s", businfo, SBOOL(new_info));
    return businfo;
@@ -2489,61 +1966,6 @@ Bit_Set_256 i2c_nonlaptop_buses_bitset_from_businfo_array(
 // I2C Bus Inquiry
 //
 
-#ifdef UNUSED
-/** Checks whether an I2C bus supports DDC.
- *
- *  @param  busno      I2C bus number
- *  @param  callopts   standard call options, used to control error messages
- *
- *  @return  true or false
- */
-bool i2c_is_valid_bus(int busno, Call_Options callopts) {
-   bool emit_error_msg = callopts & CALLOPT_ERR_MSG;
-   bool debug = false;
-   if (debug) {
-      char * s = interpret_call_options_a(callopts);
-      DBGMSG("Starting. busno=%d, callopts=%s", busno, s);
-      free(s);
-   }
-   bool result = false;
-   char * complaint = NULL;
-
-   // Bus_Info * businfo = i2c_get_bus_info(busno, DISPSEL_NONE);
-   I2C_Bus_Info * businfo = i2c_find_bus_info_by_busno(busno);
-   if (debug && businfo)
-      i2c_dbgrpt_bus_info(businfo, 1);
-
-   bool overridable = false;
-   if (!businfo)
-      complaint = "I2C bus not found:";
-   else if (!(businfo->flags & I2C_BUS_EXISTS))
-      complaint = "I2C bus not found: /dev/i2c-%d\n";
-   else if (!(businfo->flags & I2C_BUS_ACCESSIBLE))
-      complaint = "Inaccessible I2C bus:";
-   else if (!(businfo->flags & I2C_BUS_ADDR_0X50)) {
-      complaint = "No monitor found on bus";
-      overridable = true;
-   }
-   else if (!(businfo->flags & I2C_BUS_ADDR_X37))
-      complaint = "Cannot communicate DDC on I2C bus slave address 0x37";
-   else
-      result = true;
-
-   if (complaint && emit_error_msg) {
-      f0printf(ferr(), "%s /dev/i2c-%d\n", complaint, busno);
-   }
-   if (complaint && overridable && (callopts & CALLOPT_FORCE)) {
-      f0printf(ferr(), "Continuing.  --force option was specified.\n");
-      result = true;
-   }
-
-   DBGMSF(debug, "Returning %s", sbool(result));
-   return result;
-}
-#endif
-
-
-//
 // Reports
 //
 
@@ -2629,10 +2051,6 @@ void i2c_report_active_bus(I2C_Bus_Info * businfo, int depth) {
 // #endif
       DO_OUTPUT(d1, title_width, "EDID exists:",  sbool(businfo->flags & I2C_BUS_HAS_EDID));
       DO_OUTPUT(d1, title_width, "I2C address 0x37 (DDC) responsive:", sbool(businfo->flags & I2C_BUS_ADDR_X37));
-#ifdef OLD
-      rpt_vstring(d1, "Is eDP device:                         %-5s", sbool(businfo->flags & I2C_BUS_EDP));
-      rpt_vstring(d1, "Is LVDS device:                        %-5s", sbool(businfo->flags & I2C_BUS_LVDS));
-#endif
       DO_OUTPUT(d1, title_width, "Is LVDS or EDP display:", sbool(businfo->flags & I2C_BUS_LVDS_OR_EDP));
       DO_OUTPUT(d1, title_width, "Is laptop display by EDID:", sbool(businfo->flags & I2C_BUS_APPARENT_LAPTOP));
       DO_OUTPUT(d1, title_width, "Is laptop display:",          sbool(businfo->flags & I2C_BUS_LAPTOP));
@@ -2652,16 +2070,6 @@ void i2c_report_active_bus(I2C_Bus_Info * businfo, int depth) {
       // rpt_vstring(d1, "PCI device path:                       %s", path);
       DO_OUTPUT(d1, title_width, "PCI device path:", path);
       free(path);
-
-#ifdef REDUNDANT
-#ifndef TARGET_BSD2
-      if (output_level >= DDCA_OL_VV) {
-         I2C_Sys_Info * info = get_i2c_sys_info(businfo->busno, -1);
-         dbgrpt_i2c_sys_info(info, depth);
-         free_i2c_sys_info(info);
-      }
-#endif
-#endif
    }
 
 #undef DO_OUTPUT
@@ -2719,9 +2127,6 @@ static void init_i2c_bus_core_func_name_table() {
    RTTI_ADD_FUNC(is_laptop_for_businfo);
 
    RTTI_ADD_FUNC(simple_rw_test);
-#ifdef UNUSED
-   RTTI_ADD_FUNC(i2c_all_edids_readable_using_i2c);
-#endif
    RTTI_ADD_FUNC(i2c_all_relevant_i2c_buses_rw);
 }
 
