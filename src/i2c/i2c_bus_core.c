@@ -184,21 +184,6 @@ i2c_all_relevant_i2c_buses_rw() {
       goto bye;
    }
 
-#ifdef WRONG  //buses_bitset_from_businfo_array() has already read the buses
-   BS256 attached_buses = i2c_buses_bitset_from_businfo_array(all_i2c_buses, /*only_connected*/ false);
-   Bit_Set_256_Iterator iter = bs256_iter_new(attached_buses);
-   int busno = -1;
-   while ( (busno = bs256_iter_next(iter)) >= 0) {
-      Error_Info * err = simple_rw_test(busno);
-      if (err) {
-         if (!err_accumulator)
-            err_accumulator = g_ptr_array_new_with_free_func((void*)errinfo_free);
-         g_ptr_array_add(err_accumulator,err);
-      }
-   }
-   bs256_iter_free(iter);
-#endif
-
    Byte_Value_Array bva =
    i2c_get_device_numbers_using_udev(/*include_ignorable_devices*/ false);
    for (int ndx=0; ndx<bva_length(bva); ndx++) {
@@ -271,33 +256,6 @@ i2c_include_open_failures_reported(int busno) {
    open_failures_reported = bs256_insert(open_failures_reported, busno);
    g_mutex_unlock(&open_failures_mutex);
 }
-
-
-#ifdef ALT_LOCK_RECORD
-Error_Info *
-lock_display_by_businfo(
-      I2C_Bus_Info *     businfo,
-      Display_Lock_Flags flags)
-{
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "bus = BusInfo[/dev/i2c-%d]", businfo->busno);
-   Display_Lock_Record * lockid = businfo->lock_record;
-   Error_Info * result = lock_display2(lockid, flags);
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "device=/dev/i2c-%d", businfo->busno);
-   return result;
-}
-
-
-Error_Info *
-unlock_display_by_businfo(I2C_Bus_Info * businfo) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "bus = BusInfo[/dev/i2c-%d]", businfo->busno);
-   Display_Lock_Record * lockid = businfo->lock_record;
-   Error_Info * result = unlock_display2(lockid);
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "device=/dev/i2c-%d", businfo->busno);
-   return result;
-}
-#endif
 
 /**
  * @brief Opens a system I2C bus device file with thread and process isolation.
@@ -763,14 +721,6 @@ i2c_close_bus(int busno, int fd, Call_Options callopts)
       .path.i2c_busno = busno
    };
 
-   // PRODUCTION FIX: Renamed to prevent duplicate variable definitions and compiler aborts
-#ifdef ALT_LOCK_REC
-   Error_Info *erec_alt = unlock_display2(businfo->lock_record);
-   if (erec_alt) {
-      errinfo_free(erec_alt);
-   }
-#endif
-
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling unlock_display_by_dpath(/dev/i2c-%d)...", busno);
    Error_Info *erec = unlock_display_by_dpath(dpath);
    
@@ -1212,18 +1162,6 @@ Byte * get_connector_edid(const char * connector_name) {
    return result;
 }
 
-#ifdef IRRELEVANT
-    BS256 possible_buses = i2c_detect_attached_buses_as_bitset();  // excludes SMBUS devices etc.
-    Bit_Set_256 iter = bs256_iter_new(possible_buses);
-    while(true) {
-       int busno_to_check = bs256_iter_next(iter);
-       if (busno_to_check < 0)
-          break;
-       ///
-    }
-#endif
-
-
  /** Checks if an I2C bus has an EDID
   *
   *  @param  busno
@@ -1300,9 +1238,7 @@ Byte * get_connector_edid(const char * connector_name) {
     DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling i2c_open_bus for /dev/i2c-%d..", busno);
     int fd = -1;
     master_err = i2c_open_bus(busno, CALLOPT_WAIT, &fd);
- #ifdef ALT_LOCK_REC
-    master_err = i2c_open_bus(businfo->busno, businfo->CALLOPT_WAIT, &fd);
- #endif
+ 
     if (master_err) {
        goto bye;
     }
@@ -1533,16 +1469,6 @@ bool check_x37_for_businfo(int fd, I2C_Bus_Info * businfo) {
        DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
              "Calling i2c_detect_x37() for /dev/i2c-%d...", businfo->busno);
        int rc = i2c_detect_x37(fd, businfo->driver);
-       // if (rc == -EBUSY)
-       //    businfo->flags |= I2C_BUS_BUSY;
-   #ifdef TEST
-          if (rc == 0) {
-             if (businfo->busno == 6 || businfo->busno == 8) {
-                  rc = -EBUSY;
-                  DBGMSG("Forcing -EBUSY on i2c_detect_37()");
-             }
-          }
-   #endif
        DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "/dev/i2c-%d. i2c_detect_x37() returned %s",
              businfo->busno, psc_desc(rc));
 
@@ -1705,9 +1631,7 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling i2c_open_bus for /dev/i2c-%d..", businfo->busno);
    int fd = -1;
    master_err = i2c_open_bus(businfo->busno, CALLOPT_WAIT, &fd);
-#ifdef ALT_LOCK_REC
-   master_err = i2c_open_bus(businfo->busno, businfo->CALLOPT_WAIT, &fd);
-#endif
+
    if (master_err) {
       businfo->open_errno = master_err->status_code;
       goto bye;
@@ -1718,12 +1642,7 @@ Error_Info * i2c_check_bus(I2C_Bus_Info * businfo) {
    businfo->flags |= I2C_BUS_ACCESSIBLE;
    businfo->functionality = i2c_get_functionality_flags_by_fd(fd);
    edid_already_present_or_displaylink = (businfo->edid != NULL || (businfo->flags & I2C_BUS_DISPLAYLINK));
-#ifdef TEST_EDID_SMBUS
-             if (EDID_Read_Uses_Smbus) {
-                // for the smbus hack
-                assert(businfo->functionality & I2C_FUNC_SMBUS_READ_BYTE_DATA);
-             }
-#endif
+
    if (!edid_already_present_or_displaylink) {
       assert(!businfo->edid);
       DDCA_Status ddcrc = i2c_get_parsed_edid_by_fd(fd, &businfo->edid);
@@ -2254,9 +2173,7 @@ void i2c_report_active_bus(I2C_Bus_Info * businfo, int depth) {
 
    if (output_level >= DDCA_OL_VERBOSE) {
       DO_OUTPUT(d1, title_width, "Driver:", (businfo->driver) ? businfo->driver : "Unknown");
-// #ifdef DETECT_SLAVE_ADDRS
       DO_OUTPUT(d1, title_width, "I2C address 0x30 (EDID block#)  present:", sbool(businfo->flags & I2C_BUS_ADDR_X30));
-// #endif
       DO_OUTPUT(d1, title_width, "EDID exists:",  sbool(businfo->flags & I2C_BUS_HAS_EDID));
       DO_OUTPUT(d1, title_width, "I2C address 0x37 (DDC) responsive:", sbool(businfo->flags & I2C_BUS_ADDR_X37));
       DO_OUTPUT(d1, title_width, "Is LVDS or EDP display:", sbool(businfo->flags & I2C_BUS_LVDS_OR_EDP));
