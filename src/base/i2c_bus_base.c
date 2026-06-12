@@ -39,7 +39,6 @@ GMutex all_i2c_buses_mutex;
 bool use_x37_detection_table = false;
 bool primitive_sysfs = false;
 
-
 //
 // Local utility functions
 //
@@ -48,23 +47,14 @@ bool primitive_sysfs = false;
 Value_Name_Table i2c_bus_flags_table = {
       VN(I2C_BUS_EXISTS),
       VN(I2C_BUS_ACCESSIBLE),
-    //  VN(I2C_BUS_ADDR_0X50),
       VN(I2C_BUS_ADDR_X37),
       VN(I2C_BUS_ADDR_X30),
-//      VN(I2C_BUS_EDP),
-//      VN(I2C_BUS_LVDS),
       VN(I2C_BUS_PROBED),
-//      VN(I2C_BUS_VALID_NAME_CHECKED),
-//      VN(I2C_BUS_HAS_VALID_NAME),
       VN(I2C_BUS_SYSFS_EDID),
       VN(I2C_BUS_X50_EDID),
-//      VN(I2C_BUS_DRM_CONNECTOR_CHECKED),
       VN(I2C_BUS_LVDS_OR_EDP),
       VN(I2C_BUS_APPARENT_LAPTOP),
       VN(I2C_BUS_DISPLAYLINK),
-#ifdef OLD
-      VN(I2C_BUS_SYSFS_UNRELIABLE),
-#endif
       VN(I2C_BUS_INITIAL_CHECK_DONE),
       VN(I2C_BUS_DDC_DISABLED),
       VN(I2C_BUS_MST),
@@ -133,7 +123,6 @@ const char * drm_connector_found_by_public_name(Drm_Connector_Found_By found_by)
  */
 char * i2c_get_drm_connector_attribute(const I2C_Bus_Info * businfo, const char * attribute) {
    assert(businfo);
-   // assert(businfo->flags & I2C_BUS_DRM_CONNECTOR_CHECKED);
    assert(businfo->drm_connector_found_by != DRM_CONNECTOR_NOT_CHECKED);
    char * result = NULL;
    if (businfo->drm_connector_found_by != DRM_CONNECTOR_NOT_FOUND) {
@@ -147,7 +136,7 @@ char * i2c_get_drm_connector_attribute(const I2C_Bus_Info * businfo, const char 
 void i2c_remove_bus_by_busno(int busno) {
    bool debug  = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "busno=%d", busno);
-   assert(busno);
+   assert(busno >= 0);
    g_mutex_lock(&all_i2c_buses_mutex);
    int  busNdx = i2c_find_bus_info_index_in_gptrarray_by_busno(all_i2c_buses, busno);
    if (busNdx < 0) {
@@ -156,8 +145,6 @@ void i2c_remove_bus_by_busno(int busno) {
    else {
       I2C_Bus_Info * businfo = g_ptr_array_remove_index(all_i2c_buses, busNdx);
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "businfo=%p", businfo);
-      // not needed, i2c_free_bus_info() is free func for all_i2c_buses
-      // i2c_free_bus_info(businfo);
    }
    g_mutex_unlock(&all_i2c_buses_mutex);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
@@ -170,12 +157,7 @@ void i2c_reset_bus_info(I2C_Bus_Info * businfo) {
    assert(businfo);
    DBGTRC_STARTING(debug, TRACE_GROUP, "businfo=%p, busno = %d, flags=%s",
          businfo, businfo->busno, i2c_interpret_bus_flags_t(businfo->flags));
-   if (debug) {
-      show_backtrace(1);
-   }
    if (i2c_device_exists(businfo->busno)) {
-      //businfo->flags &= ~(I2C_BUS_ACCESSIBLE | I2C_BUS_ADDR_X30 | I2C_BUS_ADDR_X37 |
-      //       I2C_BUS_SYSFS_EDID | I2C_BUS_X50_EDID );
       businfo->flags = 0;
    }
    if (businfo->edid) {
@@ -186,32 +168,12 @@ void i2c_reset_bus_info(I2C_Bus_Info * businfo) {
       free_parsed_edid(businfo->edid);
       businfo->edid = NULL;
    }
-   // free(businfo->drm_connector_name); // double free
    if ( IS_DBGTRC(debug, TRACE_GROUP) ) {
       DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "Final businfo:");
       i2c_dbgrpt_bus_info(businfo, true, 2);
    }
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
-
-
-#ifdef UNUSED
-char * i2c_get_drm_connector_name(I2C_Bus_Info * businfo) {
-   bool debug = false;
-   char * result = NULL;
-   DBGTRC_STARTING(debug, TRACE_GROUP,
-         "busno=%d, drm_connector_found_by=%s drm_connector_name=|%s|",
-         businfo->busno, drm_connector_found_by_name(businfo->drm_connector_found_by),
-         businfo->drm_connector_name);
-   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "flags: %s", i2c_interpret_bus_flags_t(businfo->flags) );
-
-   assert(businfo->flags & I2C_BUS_DRM_CONNECTOR_CHECKED);
-   result = businfo->drm_connector_name;
-
-   DBGTRC_RET_STRING(debug, TRACE_GROUP, result, "");
-   return result;
-}
-#endif
 
 
 /** Reports on a single I2C bus.
@@ -235,23 +197,8 @@ void i2c_dbgrpt_bus_info(I2C_Bus_Info * businfo, bool include_sysinfo, int depth
 
    rpt_vstring(depth, "Bus /dev/i2c-%d probed:  %s", businfo->busno, sbool(businfo->flags&I2C_BUS_PROBED ));
    if ( businfo->flags & I2C_BUS_PROBED ) {
-#ifdef OUT
-      rpt_vstring(depth, "Driver:                  %s", businfo->driver);
-      rpt_vstring(depth, "Bus accessible:          %s", sbool(businfo->flags&I2C_BUS_ACCESSIBLE ));
-      rpt_vstring(depth, "Bus is eDP:              %s", sbool(businfo->flags&I2C_BUS_EDP ));
-      rpt_vstring(depth, "Bus is LVDS:             %s", sbool(businfo->flags&I2C_BUS_LVDS));
-      rpt_vstring(depth, "Valid bus name checked:  %s", sbool(businfo->flags & I2C_BUS_VALID_NAME_CHECKED));
-      rpt_vstring(depth, "I2C bus has valid name:  %s", sbool(businfo->flags & I2C_BUS_HAS_VALID_NAME));
-#ifdef DETECT_SLAVE_ADDRS
-      rpt_vstring(depth, "Address 0x30 present:    %s", sbool(businfo->flags & I2C_BUS_ADDR_X30));
-#endif
-      rpt_vstring(depth, "Address 0x37 present:    %s", sbool(businfo->flags & I2C_BUS_ADDR_X37));
-      rpt_vstring(depth, "Address 0x50 present:    %s", sbool(businfo->flags & I2C_BUS_ADDR_0X50));
-      rpt_vstring(depth, "Device busy:             %s", sbool(businfo->flags & I2C_BUS_BUSY));
-#endif
       rpt_vstring(depth, "errno for open:          %s", psc_desc(businfo->open_errno));
 
-//      rpt_vstring(depth, "Connector name checked:  %s", sbool(businfo->flags & I2C_BUS_DRM_CONNECTOR_CHECKED));
       rpt_vstring(depth, "drm_connector_found_by:  %s (%d)",
          drm_connector_found_by_name(businfo->drm_connector_found_by), businfo->drm_connector_found_by);
       if (businfo->drm_connector_found_by != DRM_CONNECTOR_NOT_CHECKED) {
@@ -269,21 +216,7 @@ void i2c_dbgrpt_bus_info(I2C_Bus_Info * businfo, bool include_sysinfo, int depth
                   businfo->drm_connector_name, (edid_found) ? "Found" : "Not found");
          }
       }
-      // not useful and clutters the output
-      // i2c_report_functionality_flags(businfo->functionality, /* maxline */ 90, depth);
-      // if (businfo->edid) {
-      //    report_parsed_edid(businfo->edid, true /* verbose */, depth);
-      // }
    }
-#ifdef OUT    // sole non-sysfs use of i2c_sysfs_i2c_sys_info.c:
-#ifndef TARGET_BSD
-   if (include_sysinfo) {
-      I2C_Sys_Info * info = get_i2c_sys_info(businfo->busno, -1);
-      dbgrpt_i2c_sys_info(info, depth);
-      free_i2c_sys_info(info);
-   }
-#endif
-#endif
 
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "");
 }
@@ -314,42 +247,7 @@ I2C_Bus_Info * i2c_new_bus_info(int busno) {
 }
 
 
-#ifdef UNUSED
-void i2c_add_bus_info(I2C_Bus_Info * businfo) {
-   assert(businfo);
-   bool debug  = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "Adding businfo record for bus %d to all_i2c_buses", businfo->busno);
-   assert(businfo->busno != 255 && businfo->busno != -1);
 
-   g_mutex_lock(&all_i2c_buses_mutex);
-   g_ptr_array_add(all_i2c_buses, businfo);
-   g_mutex_unlock(&all_i2c_buses_mutex);
-
-   DBGTRC_DONE(debug, TRACE_GROUP, "");
-}
-
-
-I2C_Bus_Info * i2c_add_bus(int busno) {
-   I2C_Bus_Info * businfo = i2c_new_bus_info(busno);
-   businfo->flags = I2C_BUS_EXISTS;
-   i2c_add_bus_info(businfo);
-   return businfo;
-}
-#endif
-
-
-/** Gets the I2C_Bus_Info struct for the specified bus.
- * If the struct does not already exist, and the bus exists,
- * a new struct is allocated.
- *
- * @param busno    I2C bus number
- * @param new_info location at which to return a flag
- * indicating whether the struct returned
- * is to a newly allocated instance
- * @return pointer to struct for the specified bus
- * NULL if no existing struct found and the
- * bus does not exist
- */
 I2C_Bus_Info * i2c_get_bus_info(int busno, bool* new_info) {
    bool debug  = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "busno=%d", busno);
@@ -372,21 +270,6 @@ I2C_Bus_Info * i2c_get_bus_info(int busno, bool* new_info) {
    return businfo;
 }
 
-
-#ifdef UNUSED
-void i2c_remove_bus_by_businfo(I2C_Bus_Info * businfo) {
-   assert(businfo);
-   bool debug  = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "Removing businfo record for bus %d from all_i2c_buses", businfo->busno);
-   assert(businfo->busno != 255 && businfo->busno != -1);
-
-   g_mutex_lock(&all_i2c_buses_mutex);
-   g_ptr_array_remove(all_i2c_buses, businfo);
-   g_mutex_unlock(&all_i2c_buses_mutex);
-
-   DBGTRC_DONE(debug, TRACE_GROUP, "");
-}
-#endif
 
 
 void i2c_discard_buses0(GPtrArray* buses) {
@@ -424,8 +307,6 @@ void i2c_discard_buses() {
 void i2c_free_bus_info(I2C_Bus_Info * businfo) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "businfo = %p", businfo);
-   // if (IS_DBGTRC(debug, TRACE_GROUP))
-   //    show_backtrace(1);
    if (businfo)
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "marker = |%.4s|, busno = %d",  businfo->marker, businfo->busno);
    if (businfo && memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0) {   // just ignore if already freed
@@ -446,79 +327,6 @@ void i2c_free_bus_info(I2C_Bus_Info * businfo) {
    }
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
-
-
-#ifdef UNUSED
-// For g_ptr_array_set_free_func()
-void i2c_gdestroy_bus_info(void * data) {
-   i2c_free_bus_info(data);
-}
-#endif
-
-
-#ifdef UNUSED
-/** Updates an existing #I2C_Bus_Info struct with recent
- * data from a source sruct.  Modifies those fields which
- * can change.
- *
- * @param old
- * @param new
- */
-void  i2c_update_bus_info(I2C_Bus_Info * existing, I2C_Bus_Info* new) {
-   bool debug = false;
-   assert(existing);
-   assert(new);
-   DBGTRC_STARTING(debug, TRACE_GROUP, "busno=%d, existing=%p, new=%p",
-         existing->busno, existing, new);
-   if ( IS_DBGTRC(debug, DDCA_TRC_NONE)) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Initial bus info:");
-      i2c_dbgrpt_bus_info(existing, true, 4);
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "new bus info:");
-      i2c_dbgrpt_bus_info(new, true, 4);
-   }
-
-   if (existing->edid) {
-      free_parsed_edid(existing->edid);
-   }
-   if (new->edid)
-      existing->edid = copy_parsed_edid(new->edid);
-   else
-      existing->edid = NULL;
-
-#define COPY_BIT(_old, _new, _bit) \
-   if (_new->flags & _bit) \
-      _old->flags |= _bit; \
-   else                    \
-      _old->flags &= ~_bit;
-
-   COPY_BIT(existing, new, I2C_BUS_ADDR_X37);
-   COPY_BIT(existing, new, I2C_BUS_ADDR_X30);
-   COPY_BIT(existing, new, I2C_BUS_PROBED);
-   COPY_BIT(existing, new, I2C_BUS_SYSFS_EDID);
-   COPY_BIT(existing, new, I2C_BUS_X50_EDID);
-// COPY_BIT(existing, new, I2C_BUS_DRM_CONNECTOR_CHECKED);
-#undef COPY_BIT
-
-   if (existing->drm_connector_name) {
-      free(existing->drm_connector_name);
-      existing->drm_connector_name = NULL;
-      existing->drm_connector_id = -1;
-   }
-   existing->drm_connector_found_by = new->drm_connector_found_by;
-   if (new->drm_connector_name)
-      existing->drm_connector_name = g_strdup_printf("%s", new->drm_connector_name);
-   existing->drm_connector_id = new->drm_connector_id;
-
-
-   existing->last_checked_dpms_asleep = new->last_checked_dpms_asleep;
-
-   if ( IS_DBGTRC(debug, DDCA_TRC_NONE)) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Updated bus info:");
-      i2c_dbgrpt_bus_info(existing, true, 4);
-   }
-   DBGTRC_DONE(debug, TRACE_GROUP, "");
-}
-#endif
 
 
 //
@@ -549,6 +357,8 @@ i2c_find_bus_info_in_gptrarray_by_busno(GPtrArray * buses, int busno) {
 int   i2c_find_bus_info_index_in_gptrarray_by_busno(GPtrArray * buses, int busno) {
    bool debug = false;
    DBGMSF(debug, "Starting. busno=%d", busno);
+   if (!buses) 
+      return -1;
 
    int result = -1;
    if (buses) {
@@ -775,53 +585,7 @@ int i2c_device_count() {
 }
 
 
-#ifdef UNUSED
-/** Checks if the current user has R/W access to a file,
- * using function access()
- *
- * @param dev_name  file to check
- * @return NULL if file can be read and written, Error_Info struct if not
- *
- * Status values if Error_Info:
- * - -ENOENT file does not exist, or unexpected error (explanation in detail)
- * - -EACCES R/W permissions lacking
- */
-Error_Info * i2c_check_device_access(char * dev_name) {
-   Error_Info * err = NULL;
-   if (running_as_root) {
-      struct stat stat_buf;
-      int rc = stat(dev_name, &stat_buf);
-      if (rc != 0)
-         err = ERRINFO_NEW(-ENOENT, "");
-   }
-   else {
-      if ( access(dev_name, R_OK|W_OK) < 0 ) {
-         int errsv = errno;   // EACCESS if lack permissions, ENOENT if file doesn't exist
-         char * s = NULL;
-         if (errsv == ENOENT) {
-            // should never occur because of prior i2c_device_exists() check
-           s = g_strdup_printf("access(%s) returned ENOENT", dev_name);
-           DBGMSG("%s", s);
-           err = ERRINFO_NEW(-ENOENT, "%s", s);
-           SYSLOG2(DDCA_SYSLOG_WARNING, "%s", s);
-         }
-         else if (errsv == EACCES) {
-           s = g_strdup_printf("Device %s lacks R/W permissions", dev_name);
-           // DBGMSG("%s", s);
-           err = ERRINFO_NEW(-EACCES, "%s", s);
-           SYSLOG2(DDCA_SYSLOG_WARNING, "%s", s);
-         }
-         else {
-           s = g_strdup_printf( "access() returned errno = %s", psc_desc(errsv));
-           SYSLOG2(DDCA_SYSLOG_ERROR, "%s", s);
-           err = ERRINFO_NEW(-ENOENT, "%s", s);
-         }
-         free(s);
-      }
-   }
-   return err;
-}
-#endif
+
 
 
 //
