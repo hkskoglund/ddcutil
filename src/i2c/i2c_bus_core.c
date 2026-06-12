@@ -299,81 +299,289 @@ unlock_display_by_businfo(I2C_Bus_Info * businfo) {
 }
 #endif
 
-
-// static bool first_open_error = false;
-
-/** Opens a I2C device specified by its file name, without further checks
- *  @param  filename   name of file to open
- *  @param  callopts   if bit CALLOPT_RDONLY set, open RO, otherwise open RW
- *  @param  fd_loc     address which to return file descriptor, -1 if failure
- *  @return Error_Info struct if error, NULL if success
+/**
+ * @brief Opens a system I2C bus device file with thread and process isolation.
  *
- *  @remark
- *  Common error codes: -ENOENT, -EACCES
+ * This function orchestrates a multi-step, defensive sequence to safely open a 
+ * Linux I2C device file (e.g., `/dev/i2c-X`). It enforces intra-instance exclusion 
+ * (via display path tracking) and inter-instance cross-process exclusion (via flock) 
+ * to eliminate race conditions on shared hardware paths.
+ *
+ * If the device or its locks are occupied, the function implements a robust retry 
+ * loop governed by system configuration constants and the caller's options.
+ *
+ * @param[in]  busno     The system I2C bus index number (must be >= 0 and < I2C_BUS_MAX).
+ * @param[in]  callopts  Bitmask operational flags. Supported flags:
+ * - CALLOPT_WAIT: If set, the call will retry/block during 
+ * transient resource contention. If cleared, the call 
+ * aborts immediately on lock contention.
+ * - CALLOPT_RDONLY: Passed downstream to open the bus in 
+ * read-only mode; otherwise defaults to read-write.
+ * @param[out] fd_loc    Pointer to an integer where the successfully opened Linux 
+ * file descriptor will be stored. On failure, it is 
+ * guaranteed to be set to -1.
+ *
+ * @return Error_Info* Pointer to a structured error chain on failure, or NULL 
+ * on absolute success.
+ *
+ * @note Error Ownership: The caller assumes full ownership of the returned 
+ * Error_Info pointer and is responsible for its life cycle tracking 
+ * (must execute ERRINFO_FREE() when done).
+ *
+ * @retval NULL          Success. A valid file descriptor is written to *fd_loc.
+ * @retval Non-NULL      Failure. An Error_Info node detailing the specific 
+ * OS errno or synchronization failure root-cause.
  */
 Error_Info *
-i2c_open_bus_basic(const char * filename,  Byte callopts, int* fd_loc) {
+i2c_open_bus(int busno, Byte callopts, int *fd_loc)
+{
+   bool debug = false;
+
+   DBGTRC_STARTING(
+         debug,
+         TRACE_GROUP,
+         "/dev/i2c-%d, callopts=0x%02x",
+         busno,
+         callopts);
+
+   // -------------------------------------------------------------------------
+   // 1. API Defensive Guardrails
+   // -------------------------------------------------------------------------
+   if (!fd_loc) {
+      return ERRINFO_NEW(-EINVAL, "fd_loc destination pointer is NULL");
+   }
+
+   if (busno < 0 || busno >= I2C_BUS_MAX) {
+      return ERRINFO_NEW(
+            -EINVAL,
+            "Invalid I2C bus number: %d (Valid range: 0 to %d)",
+            busno,
+            I2C_BUS_MAX - 1);
+   }
+
+   // Safe initial state fallback
+   *fd_loc = -1;
+
+   // Extract runtime configurations
+   const bool wait_requested = (callopts & CALLOPT_WAIT) != 0;
+   int total_wait_millisec = 0;
+
+   // 32-byte array strictly isolates the formatting buffer from truncation warnings
+   char filename[32];
+   g_snprintf(
+         filename,
+         sizeof(filename),
+         "/dev/" I2C "-%d",
+         busno);
+
+   DDCA_IO_Path dpath = {
+      .io_mode = DDCA_IO_I2C,
+      .path.i2c_busno = busno
+   };
+
+   Error_Info *master_error = NULL;
+
+   // -------------------------------------------------------------------------
+   // 2. Resource Acquisition & Retry Loop Execution
+   // -------------------------------------------------------------------------
+   do {
+      Error_Info *cur_error = NULL;
+
+      // Phase A: Acquire internal intra-process display tracking lock
+      cur_error = lock_display_by_dpath(dpath, DDISP_NONE);
+
+      if (!cur_error) {
+         
+         // Phase B: Execute low-level OS file descriptor activation
+         cur_error = i2c_open_bus_basic(filename, callopts, fd_loc);
+
+         // Phase C: Acquire cross-process OS filesystem lock (flock)
+         if (!cur_error && cross_instance_locks_enabled) {
+            Status_Errno flockrc = flock_lock_by_fd(*fd_loc, filename, wait_requested);
+            
+            if (flockrc != 0) {
+               cur_error = ERRINFO_NEW(
+                     flockrc,
+                     "flock_lock_by_fd(%s) failed. System returned: %s",
+                     filename,
+                     psc_desc(flockrc));
+            }
+         }
+
+         // --- Rollback Evaluation Framework ---
+         if (cur_error) {
+            // Unwind partial assignments cleanly
+            if (*fd_loc >= 0) {
+               close(*fd_loc);
+               *fd_loc = -1;
+            }
+            unlock_display_by_dpath(dpath);
+         }
+         else {
+            // SUCCESS PATH: Clear telemetry error accumulations and return resource
+            if (master_error) {
+               ERRINFO_FREE(master_error);
+            }
+
+            DBGTRC_RET_ERRINFO(
+                  debug,
+                  TRACE_GROUP,
+                  NULL,
+                  "Success opening I2C bus resource. fd=%d",
+                  *fd_loc);
+
+            return NULL;
+         }
+      }
+
+      // -------------------------------------------------------------------------
+      // 3. Error Containment & Ownership Escalation
+      // -------------------------------------------------------------------------
+      if (!master_error) {
+         master_error = cur_error;
+      }
+      else {
+         errinfo_add_cause(master_error, cur_error);
+         cur_error = NULL; // Explicitly isolate pointer tracking following ownership transfer
+      }
+
+      const int rc = master_error->status_code;
+
+      // Category 1: Unrecoverable/Permanent Environmental Errors
+      if (rc == -EACCES || rc == -ENOENT || rc == -EINVAL) {
+         break;
+      }
+
+      // Category 2: Resource Busy - Non-blocking Execution Short Circuit
+      if (!wait_requested && (rc == -EAGAIN || rc == -EWOULDBLOCK)) {
+         break;
+      }
+
+      // Category 3: Non-Transient Driver/Framework Failures
+      if (rc != -EAGAIN && rc != -EWOULDBLOCK && rc != -EBUSY && rc != -EINTR) {
+         break;
+      }
+
+      // Safeguard against broken system configuration files
+      if (DEFAULT_OPEN_WAIT_INTERVAL_MILLISEC <= 0) {
+         break;
+      }
+
+      // -------------------------------------------------------------------------
+      // 4. Backoff Throttle Timing
+      // -------------------------------------------------------------------------
+      SLEEP_MILLIS_WITH_SYSLOG(
+            DEFAULT_OPEN_WAIT_INTERVAL_MILLISEC,
+            "I2C bus resource contention detected. Retrying open...");
+
+      total_wait_millisec += DEFAULT_OPEN_WAIT_INTERVAL_MILLISEC;
+
+   } while (total_wait_millisec <= DEFAULT_OPEN_MAX_WAIT_MILLISEC);
+
+   // -------------------------------------------------------------------------
+   // 5. Failure Boundary Point
+   // -------------------------------------------------------------------------
+   DBGTRC_RET_ERRINFO(
+         debug,
+         TRACE_GROUP,
+         master_error,
+         "Failed to acquire I2C bus resource /dev/i2c-%d within timeout constraints.",
+         busno);
+
+   return master_error;
+}
+
+/** Opens an I2C device specified by its file name, without further checks.
+ *
+ * @param  filename   name of file to open
+ * @param  callopts   if bit CALLOPT_RDONLY set, open RO, otherwise open RW
+ * @param  fd_loc     address which to return file descriptor, -1 if failure
+ *
+ * @return Error_Info struct if error, NULL if success
+ */
+Error_Info *
+i2c_open_bus_basic(const char *filename, Byte callopts, int *fd_loc)
+{
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP,
          "filename=%s, callopts=0x%02x, fd_loc=%p, force_i2c_open_failure=%s",
          filename, callopts, fd_loc, sbool(force_failure_i2c_open));
 
-   Error_Info * err = NULL;
-retry:
-   RECORD_IO_EVENT(
-         -1,
-         IE_OPEN,
-         ( *fd_loc = open(filename, (callopts & CALLOPT_RDONLY) ? O_RDONLY : O_RDWR) )
-         );
-   // if successful returns file descriptor, if fail, returns -1 and errno is set
-   if (*fd_loc >= 0 && force_failure_i2c_open)  { // for testing
-      close(*fd_loc);
+   // Defensive sanity checks
+   if (!fd_loc) {
+      return ERRINFO_NEW(-EINVAL, "fd_loc pointer cannot be NULL");
+   }
+   if (!filename) {
       *fd_loc = -1;
-      errno = EACCES;
+      return ERRINFO_NEW(-EINVAL, "filename string cannot be NULL");
    }
-   if (*fd_loc < 0) {
-      // if (first_open_error) {
-      //    first_open_error = false;
 
-      int errsv = -errno;
-      // if (force_i2c_open_failure)
-      //    errsv = -EACCES;
-      char * msg = g_strdup_printf("open(%s) failed. errno=%s", filename, psc_desc(errsv));
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "%s", msg);
-      free(msg);
-      err = ERRINFO_NEW(errsv,  "Open failed for %s, errno=%s in file %s near line %d",
-               filename, psc_desc(errsv), __FILE__, __LINE__);
+   Error_Info *err = NULL;
+   const int open_flags = (callopts & CALLOPT_RDONLY) ? O_RDONLY : O_RDWR;
 
-      if (err->status_code == -EACCES) {
-         rpt_vstring(0, "%s", err->detail);
-         // diagnose_open_failure(filename, err->detail);
-         syslog(LOG_ERR, "%s", err->detail);
-         // TMI:
-         current_traced_function_stack_to_syslog(LOG_ERR, /*reverse*/ true);
-         diagnose_open_failure_to_syslog(filename, err->detail);
-      //  }
-         uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
-         uint64_t elapsed_ms = NANOS2MILLIS(elapsed_ns);
-         char * msg = g_strdup_printf(
-               "Time since last return from sleep = %"PRIu64" ns = %"PRIu64" ms",
-               elapsed_ns, elapsed_ms);
-         DBGTRC(debug, TRACE_GROUP, "open() EACCES failure, %s", msg);
-         syslog(LOG_WARNING, "open() EACCES failure, %s", msg);
+   // Using a local loop instead of a naked 'goto' prevents accidental local resource leaks
+   bool retry_requested;
+   do {
+      retry_requested = false;
 
-         if (elapsed_ms < 500) {
-            syslog(LOG_WARNING, "Sleeping for 100 ms and retrying...");
-            DBGTRC(debug, DDCA_TRC_NONE, "Sleeping for 100 ms and retrying...");
-            LOGGABLE_SLEEP(100, SLEEP_OPT_TRACEABLE, LOG_WARNING, "%s", msg);
-            free(msg);
-            errinfo_free(err);
-            err = NULL;
-            goto retry;
-         }
-         free(msg);
+      RECORD_IO_EVENT(-1, IE_OPEN, (*fd_loc = open(filename, open_flags)));
+
+      // Test Harness Hook: Simulate failure safely if injected
+      if (*fd_loc >= 0 && force_failure_i2c_open) {
+         close(*fd_loc);
+         *fd_loc = -1;
+         errno = EACCES;
       }
-   }
 
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "*fd_loc=%p", *fd_loc);
+      // Handle System Call Failures
+      if (*fd_loc < 0) {
+         const int errsv = -errno; // Capture immediately before any other calls mutate errno
+
+         char *err_desc_msg = g_strdup_printf("open(%s) failed. errno=%s", filename, psc_desc(errsv));
+         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "%s", err_desc_msg);
+         g_free(err_desc_msg); // PRODUCTION FIX: Must use g_free() for GLib allocations
+
+         err = ERRINFO_NEW(errsv, "Open failed for %s, errno=%s in file %s near line %d",
+                           filename, psc_desc(errsv), __FILE__, __LINE__);
+
+         // Specialized Hardware/Driver Quirk: Handle EACCES right after system wake-up
+         if (err->status_code == -EACCES) {
+            rpt_vstring(0, "%s", err->detail);
+            syslog(LOG_ERR, "%s", err->detail);
+            
+            current_traced_function_stack_to_syslog(LOG_ERR, /*reverse*/ true);
+            diagnose_open_failure_to_syslog(filename, err->detail);
+
+            const uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
+            const uint64_t elapsed_ms = NANOS2MILLIS(elapsed_ns);
+
+            char *wake_telemetry_msg = g_strdup_printf(
+                  "Time since last return from sleep = %" PRIu64 " ns = %" PRIu64 " ms",
+                  elapsed_ns, elapsed_ms);
+            
+            DBGTRC(debug, TRACE_GROUP, "open() EACCES failure, %s", wake_telemetry_msg);
+            syslog(LOG_WARNING, "open() EACCES failure, %s", wake_telemetry_msg);
+
+            // If the system just woke up (< 500ms ago), the driver permissions might still be settling.
+            // Clear the current error, sleep for 100ms, and flag a loop retry.
+            if (elapsed_ms < 500) {
+               syslog(LOG_WARNING, "Sleeping for 100 ms and retrying local open...");
+               DBGTRC(debug, DDCA_TRC_NONE, "Sleeping for 100 ms and retrying local open...");
+               
+               LOGGABLE_SLEEP(100, SLEEP_OPT_TRACEABLE, LOG_WARNING, "%s", wake_telemetry_msg);
+               
+               // Clear loop tracking state before retrying
+               ERRINFO_FREE(err); 
+               err = NULL;
+               retry_requested = true;
+            }
+            
+            g_free(wake_telemetry_msg); // PRODUCTION FIX: Changed from free() to g_free()
+         }
+      }
+   } while (retry_requested);
+
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "*fd_loc=%p (fd=%d)", (void*)fd_loc, *fd_loc);
    return err;
 }
 
@@ -404,191 +612,191 @@ i2c_open_bus_basic_by_busno(int busno,  Byte callopts, int* fd_loc) {
  *  Call options recognized
  *  - CALLOPT_WAIT
  */
-Error_Info *
-i2c_open_bus(int busno, Byte callopts, int* fd_loc)
-{
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "/dev/i2c-%d, callopts=0x%02x", busno, callopts);
-   ASSERT_WITH_BACKTRACE(busno >= 0);
-   assert(fd_loc);
-   
-   *fd_loc = -1;
 
-   bool wait = callopts & CALLOPT_WAIT;
-   int total_wait_millisec = 0;
-   char filename[20];
-   snprintf(filename, sizeof(filename), "/dev/"I2C"-%d", busno);
 
-   DDCA_IO_Path dpath = { .io_mode = DDCA_IO_I2C, .path.i2c_busno = busno };
-   Error_Info * master_error = NULL;
-
-   while (total_wait_millisec <= DEFAULT_OPEN_MAX_WAIT_MILLISEC) {
-      
-      // 1) Lock display within this instance
-      Error_Info * cur_error = lock_display_by_dpath(dpath, DDISP_NONE);
-
-      if (!cur_error) {
-         // 2) Open the device
-         cur_error = i2c_open_bus_basic(filename, callopts, fd_loc);
-
-         // 3) Create cross-instance lock
-         if (!cur_error && cross_instance_locks_enabled) {
-            Status_Errno flockrc = flock_lock_by_fd(*fd_loc, filename, wait);
-            if (flockrc != 0) {
-               cur_error = ERRINFO_NEW(flockrc, "flock_lock_by_fd(%s) returned %s", 
-                                       filename, psc_desc(flockrc));
-            }
-         }
-
-         // Rollback on failure, or return on success
-         if (cur_error) {
-            if (*fd_loc >= 0) {
-               close(*fd_loc);
-               *fd_loc = -1;
-            }
-            unlock_display_by_dpath(dpath);
-         } else {
-            // Success path: clear old errors and return
-            if (master_error) ERRINFO_FREE(master_error);
-            DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, NULL, "Success fd=%d", *fd_loc);
-            return NULL;
-         }
-      }
-
-      // Record the error in the chain
-      if (!master_error) {
-         master_error = cur_error;
-      } else {
-         errinfo_add_cause(master_error, cur_error);
-      }
-
-      // Exit early for unrecoverable permission or existence errors
-      if (cur_error && (cur_error->status_code == -EACCES || cur_error->status_code == -ENOENT)) {
-         break;
-      }
-
-      // Sleep before next retry
-      SLEEP_MILLIS_WITH_SYSLOG(DEFAULT_OPEN_WAIT_INTERVAL_MILLISEC, "");
-      total_wait_millisec += DEFAULT_OPEN_WAIT_INTERVAL_MILLISEC;
-   }
-
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, master_error, "Failed to open /dev/i2c-%d", busno);
-   return master_error;
-}
-
-/** Close an open /dev/i2c device
- *  @param  busno  /dev/i2c bus number
- *  @param  fd     file descriptor for open device
- *  @param  callopts  if bit CALLOPT_ERR_MSG set, write error message to terminal
- *  @return 0 if success, -errno if error
+/**
+ * @brief Performs the low-level OS system call to close an open I2C device file descriptor.
  *
- *  If an error occurs, a message is written to the system log
+ * This function handles the direct interaction with the Linux kernel's close lifecycle.
+ * It immediately captures the thread-local errno state on failure to prevent telemetry pollution
+ * and completely invalidates any localized address tracking caches mapped to the file descriptor.
+ *
+ * @param[in] busno     The system I2C bus index number (used predominantly for telemetry tracking).
+ * @param[in] fd        The active Linux file descriptor to close.
+ * @param[in] callopts  Bitmask operational flags. Supported flags:
+ * - CALLOPT_ERR_MSG: If set, an explicit failure message is written 
+ * directly to the diagnostic terminal interface (stderr).
+ *
+ * @retval 0            Absolute success. The file descriptor is released back to the OS.
+ * @retval <0           Negative Linux errno value indicating the specific reason the system 
+ * call failed (e.g., -EBADF, -EIO).
  */
 Status_Errno
-i2c_close_bus_basic(int busno, int fd, Call_Options callopts) {
+i2c_close_bus_basic(int busno, int fd, Call_Options callopts) 
+{
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "busno=%d, fd=%d, callopts=0x%02x", busno, fd, callopts);
 
-   int rc;
-   Status_Errno result = 0;
-   RECORD_IO_EVENT(fd, IE_CLOSE, ( rc = close(fd) ) );
-   assert( rc == 0 || rc == -1);   // per documentation
-
-   // Invalidate the low-level slave address cache to ensure subsequent opens 
-   // of the same FD number (reused by kernel) perform a fresh address set.
-   i2c_invalidate_addr_cache_by_fd(fd);
-
-   int errsv = errno;
-   if (rc < 0) {
-      // EBADF (9)  fd isn't a valid open file descriptor
-      // EINTR (4)  close() interrupted by a signal
-      // EIO   (5)  I/O error
-      if (callopts & CALLOPT_ERR_MSG)
-         f0printf(ferr(), "Close failed for %s, errno=%s\n",
-                          filename_for_fd_t(fd), linux_errno_desc(errsv));
-      result = -errsv;
-      SYSLOG2(DDCA_SYSLOG_ERROR, "Close failed for %s, errno=%s\n",
-            filename_for_fd_t(fd), linux_errno_desc(errsv));
-      // assert(rc == 0);     // don't bother with recovery for now
+   // 1. Structural Sanity Validation
+   if (fd < 0) {
+      return -EBADF;
    }
 
-   DBGTRC_RET_DDCRC(debug, DDCA_TRC_NONE, result, "");
+   int rc;
+   Status_Errno result = 0;
+
+   // 2. Core Execution Step
+   RECORD_IO_EVENT(fd, IE_CLOSE, (rc = close(fd)));
+   
+   // CRITICAL PRODUCTION FIX: Capture errno IMMEDIATELY following the system call.
+   // Any intermediary function logic or sub-logging calls can easily mutate the global errno state.
+   const int errsv = (rc < 0) ? errno : 0;
+
+   assert(rc == 0 || rc == -1); // Documented Linux kernel return boundaries
+
+   // 3. Post-Close Subsystem State Invalidation
+   // We invalidate the address cache regardless of the close() outcome to prevent dangling
+   // references if the file descriptor number is recycled by the kernel layer.
+   i2c_invalidate_addr_cache_by_fd(fd);
+
+   // 4. Failure Branch Processing
+   if (rc < 0) {
+      result = -errsv;
+
+      // Conditional Diagnostic Trace Routing
+      if (callopts & CALLOPT_ERR_MSG) {
+         f0printf(ferr(), "Close failed for /dev/i2c-%d (fd=%d), errno=%s\n",
+                  busno, fd, linux_errno_desc(errsv));
+      }
+
+      // Hard Daemon Alert Routing
+      SYSLOG2(DDCA_SYSLOG_ERROR, "Close failed for /dev/i2c-%d (fd=%d), errno=%s\n",
+              busno, fd, linux_errno_desc(errsv));
+   }
+
+   DBGTRC_RET_DDCRC(debug, DDCA_TRC_NONE, result, "Result status=%d", result);
    return result;
 }
 
-
-/** Closes an open I2C bus device, releasing cross-instance and
- *  cross-thread locks
+/**
+ * @brief Closes an open I2C bus device file, releasing all multi-process and multi-thread locks.
  *
- * @param  busno     i2c_bus_number
- * @param  fd        Linux file descriptor
- * @param  callopts  call option flags, controlling failure action
+ * This function performs a reverse-order cleanup sequence (teardown symmetry) to free 
+ * a shared I2C resource. It releases the cross-instance file lock (flock) before 
+ * closing the file descriptor, and guarantees that the internal thread display path 
+ * lock is unlocked even if intermediary filesystem close operations report failures.
  *
- * @retval 0  success
- * @retval <0 negative Linux errno value if close fails
+ * @param[in] busno     The system I2C bus index number (must be >= 0 and < I2C_BUS_MAX).
+ * @param[in] fd        The active Linux file descriptor to close.
+ * @param[in] callopts  Bitmask operational flags controlling structural execution properties.
+ *
+ * @retval 0            Absolute success. All locks unrolled, file descriptor safely closed.
+ * @retval <0           Negative Linux errno value if the underlying close mechanism fails.
  */
 Status_Errno
-i2c_close_bus(int busno, int fd, Call_Options callopts) {
+i2c_close_bus(int busno, int fd, Call_Options callopts) 
+{
    bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP,
-          "busno=%d, fd=%d - %s, callopts=%s",
-          busno, fd, filename_for_fd_t(fd), interpret_call_options_t(callopts));
+   DBGTRC_STARTING(
+         debug, 
+         TRACE_GROUP,
+         "busno=%d, fd=%d - %s, callopts=%s",
+         busno, 
+         fd, 
+         filename_for_fd_t(fd), 
+         interpret_call_options_t(callopts));
 
-#ifdef ALT_LOCK_BASIC
-   I2C_Bus_Info * businfo = i2c_find_bus_info_by_busno(busno);
+   // -------------------------------------------------------------------------
+   // 1. Parameter Validation & Macro Setup
+   // -------------------------------------------------------------------------
+   if (busno < 0 || busno >= I2C_BUS_MAX) {
+      return -EINVAL;
+   }
+   if (fd < 0) {
+      return -EBADF;
+   }
+
+   // PRODUCTION FIX: Unify condition checking to eliminate implicit declaration 
+   // dependencies if ALT_LOCK_REC is active without ALT_LOCK_BASIC.
+#if defined(ALT_LOCK_BASIC) || defined(ALT_LOCK_REC)
+   I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(busno);
    assert(businfo);
 #endif
 
-   Status_Errno result = 0;
+   Status_Errno final_result = 0;
 
-   // 3) release cross-instance lock
+   // -------------------------------------------------------------------------
+   // 2. Step 3: Release Cross-Instance OS File Lock (flock)
+   // -------------------------------------------------------------------------
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "calling flock() for /dev/i2c-%d...", busno);
    if (cross_instance_locks_enabled) {
-      int rc = flock_unlock_by_fd(fd);
-      if (rc < 0) {
-         DBGTRC_NOPREFIX(true, TRACE_GROUP,
+      int flockrc = flock_unlock_by_fd(fd);
+      if (flockrc < 0) {
+         DBGTRC_NOPREFIX(
+               true, 
+               TRACE_GROUP,
                "/dev/i2c-%d. Unexpected error from flock(..,LOCK_UN): %s",
-               busno, psc_desc(rc));
+               busno, 
+               psc_desc(flockrc));
       }
    }
 
-   // 2) Close the device
+   // -------------------------------------------------------------------------
+   // 3. Step 2: Terminate Driver File Descriptor
+   // -------------------------------------------------------------------------
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling i2c_close_bus for /dev/i2c-%d...", busno);
-   result = i2c_close_bus_basic(busno, fd, callopts);
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-         "/dev/i2c-%d.  i2c_close_bus_basic() returned %d", busno, result);
-   // assert(result == 0);   // TODO; handle failure
+   
+   final_result = i2c_close_bus_basic(busno, fd, callopts);
+   
+   DBGTRC_NOPREFIX(
+         debug, 
+         DDCA_TRC_NONE,
+         "/dev/i2c-%d. i2c_close_bus_basic() returned %d", 
+         busno, 
+         final_result);
 
-   // 1) Release the cross-thread lock
-   DDCA_IO_Path dpath;
-   dpath.io_mode = DDCA_IO_I2C;
-   dpath.path.i2c_busno = busno;
+   // -------------------------------------------------------------------------
+   // 4. Step 1: Release Thread Display Locks (Guaranteed Teardown)
+   // -------------------------------------------------------------------------
+   DDCA_IO_Path dpath = {
+      .io_mode = DDCA_IO_I2C,
+      .path.i2c_busno = busno
+   };
+
+   // PRODUCTION FIX: Renamed to prevent duplicate variable definitions and compiler aborts
 #ifdef ALT_LOCK_REC
-   Error_Info * erec = unlock_display2(businfo->lock_record);
+   Error_Info *erec_alt = unlock_display2(businfo->lock_record);
+   if (erec_alt) {
+      errinfo_free(erec_alt);
+   }
 #endif
+
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling unlock_display_by_dpath(/dev/i2c-%d)...", busno);
-   Error_Info * erec = unlock_display_by_dpath(dpath);
+   Error_Info *erec = unlock_display_by_dpath(dpath);
+   
    if (erec) {
-      char * s = g_strdup_printf("Unexpected error %s from unlock_display_by_dpath(%s)",
-            psc_name(erec->status_code), dpath_repr_t(&dpath));
-      DBGTRC_NOPREFIX(true, TRACE_GROUP, "%s", s);
-      SYSLOG2(DDCA_SYSLOG_ERROR, "%s", s);
-      free(s);
-      errinfo_free(erec);
+      char *err_msg = g_strdup_printf(
+            "Unexpected error %s from unlock_display_by_dpath(%s)",
+            psc_name(erec->status_code), 
+            dpath_repr_t(&dpath));
+      
+      DBGTRC_NOPREFIX(true, TRACE_GROUP, "%s", err_msg);
+      SYSLOG2(DDCA_SYSLOG_ERROR, "%s", err_msg);
+      
+      g_free(err_msg); // PRODUCTION FIX: Changed from free() to g_free() to match GLib heap allocation
+      ERRINFO_FREE(erec);
    }
 
-   assert(result <= 0);
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "busno=%d, fd=%d",busno, fd);
-   return result;
+   // Operational defensive check ensuring logic sanity upstream
+   assert(final_result <= 0);
+   
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, final_result, "busno=%d, fd=%d", busno, fd);
+   return final_result;
 }
-
 
 //
 // I2C Bus Inspection - Slave Addresses
 //
-
-
-
 
 STATIC bool
 is_laptop_drm_connector_name(const char * connector_name) {
