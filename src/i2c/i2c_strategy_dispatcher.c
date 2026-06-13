@@ -13,6 +13,7 @@
 #include <errno.h>
 #include <glib-2.0/glib.h>
 #include <stdio.h>
+#include <stdatomic.h>
 #include <syslog.h>
 /** \endcond */
 
@@ -36,10 +37,7 @@
 // Trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_I2C;
 
-#define I2C_STRATEGY_BUSCT_MAX 32
-
-
-I2C_IO_Strategy  i2c_file_io_strategy = {
+static const I2C_IO_Strategy i2c_file_io_strategy = {
       I2C_IO_STRATEGY_FILEIO,
       "I2C_IO_STRATEGY_FILEIO",
       i2c_fileio_writer,
@@ -49,7 +47,7 @@ I2C_IO_Strategy  i2c_file_io_strategy = {
 };
 
 
-I2C_IO_Strategy i2c_ioctl_io_strategy = {
+static const I2C_IO_Strategy i2c_ioctl_io_strategy = {
       I2C_IO_STRATEGY_IOCTL,
       "I2C_IO_STRATEGY_IOCTL",
       i2c_ioctl_writer,
@@ -58,22 +56,22 @@ I2C_IO_Strategy i2c_ioctl_io_strategy = {
       "ioctl_reader"
 };
 
-static char * strategy_names[] = {
+static const char * const strategy_names[] = {
       "I2C_IO_STRATEGY_NOT_SET",
       "I2C_IO_STRATEGY_FILEIO",
       "I2C_IO_STRATEGY_IOCTL"};
 
 
-char * i2c_io_strategy_id_name(I2C_IO_Strategy_Id id) {
-   assert(id < ARRAY_SIZE(strategy_names));
-   char * result = strategy_names[id];
-   return result;
+const char * i2c_io_strategy_id_name(I2C_IO_Strategy_Id id) {
+   if (id >= ARRAY_SIZE(strategy_names))
+      return "INVALID_I2C_IO_STRATEGY";
+
+   return strategy_names[id];
 }
 
 
-static I2C_IO_Strategy * active_i2c_io_strategy = NULL;
-static bool              nvidia_einval_bug_encountered = false;
-
+static const I2C_IO_Strategy * _Atomic active_i2c_io_strategy = NULL;
+static _Atomic I2C_IO_Strategy_Id per_bus_strategy_id[I2C_BUS_MAX];
 
 /** Sets the active I2C IO strategy
  *
@@ -82,23 +80,24 @@ static bool              nvidia_einval_bug_encountered = false;
 void
 i2c_set_io_strategy_by_id(I2C_IO_Strategy_Id strategy_id) {
    bool debug = false;
-   assert(strategy_id != I2C_IO_STRATEGY_NOT_SET);
    DBGMSF(debug, "Starting. id=%d", strategy_id);
 
    switch (strategy_id) {
-   case (I2C_IO_STRATEGY_NOT_SET):
-         PROGRAM_LOGIC_ERROR("Impossible case");
-         active_i2c_io_strategy = NULL;
-         break;
-   case (I2C_IO_STRATEGY_FILEIO):
+   case I2C_IO_STRATEGY_FILEIO:
          active_i2c_io_strategy = &i2c_file_io_strategy;
          break;
-   case (I2C_IO_STRATEGY_IOCTL):
-         active_i2c_io_strategy= &i2c_ioctl_io_strategy;
+   case I2C_IO_STRATEGY_IOCTL:
+         active_i2c_io_strategy = &i2c_ioctl_io_strategy;
+         break;
+   case I2C_IO_STRATEGY_NOT_SET:
+   default:
+         PROGRAM_LOGIC_ERROR("Invalid or unset strategy_id %d passed to %s", strategy_id, __func__);
+         active_i2c_io_strategy = NULL;
          break;
    }
 
-   DBGMSF(debug, "Done. Set strategy: %s", active_i2c_io_strategy->strategy_name);
+   if (active_i2c_io_strategy)
+      DBGMSF(debug, "Done. Set strategy: %s", active_i2c_io_strategy->strategy_name);
 }
 
 
@@ -106,21 +105,50 @@ i2c_set_io_strategy_by_id(I2C_IO_Strategy_Id strategy_id) {
  *
  *  @return              pointer to strategy record
  */
-static I2C_IO_Strategy *
+static const I2C_IO_Strategy *
 i2c_get_io_strategy() {
    bool debug = false;
-   DBGMSF(debug, "Executing. Returning strategy %s", active_i2c_io_strategy->strategy_name);
-   return active_i2c_io_strategy;
+   const I2C_IO_Strategy * strategy = active_i2c_io_strategy;
+   DBGMSF(debug, "Executing. Returning strategy %s", strategy ? strategy->strategy_name : "(null)");
+   return strategy;
+}
+
+/** Gets the strategy ID for a specific bus, falling back to global if not set.
+ */
+I2C_IO_Strategy_Id
+i2c_get_bus_strategy_id(int busno) {
+   I2C_IO_Strategy_Id result = I2C_IO_STRATEGY_NOT_SET;
+   if (busno >= 0 && busno < I2C_BUS_MAX) {
+      result = per_bus_strategy_id[busno];
+   }
+   
+   // If no per-bus override, use the global strategy
+   if (result == I2C_IO_STRATEGY_NOT_SET) {
+      const I2C_IO_Strategy * strategy = active_i2c_io_strategy;
+      result = (strategy) ? strategy->strategy_id : I2C_IO_STRATEGY_NOT_SET;
+   }
+   return result;
 }
 
 
 I2C_IO_Strategy_Id
 i2c_get_io_strategy_id() {
    bool debug = false;
+   const I2C_IO_Strategy * strategy = active_i2c_io_strategy;
    I2C_IO_Strategy_Id result =
-         (active_i2c_io_strategy) ? active_i2c_io_strategy->strategy_id : I2C_IO_STRATEGY_NOT_SET;
+         (strategy) ? strategy->strategy_id : I2C_IO_STRATEGY_NOT_SET;
    DBGMSF(debug, "Returning %s", i2c_io_strategy_id_name(result));
    return result;
+}
+
+static const I2C_IO_Strategy *
+i2c_resolve_strategy(int busno) {
+   I2C_IO_Strategy_Id sid = i2c_get_bus_strategy_id(busno);
+   switch (sid) {
+      case I2C_IO_STRATEGY_FILEIO: return &i2c_file_io_strategy;
+      case I2C_IO_STRATEGY_IOCTL:  return &i2c_ioctl_io_strategy;
+      default:                     return i2c_get_io_strategy();
+   }
 }
 
 
@@ -137,7 +165,6 @@ i2c_get_io_strategy_id() {
  *  @return             true if all tests are met, false otherwise
  *
  *  If the function returns true:
- *  - global variable nvidia_einval_bug_encountered is set true
  *  - the current IO strategy is set to I2C_IO_STRATEGY_FILEIO
  */
 bool
@@ -151,8 +178,10 @@ is_nvidia_einval_bug(
    if ( rc == -EINVAL && strategy_id == I2C_IO_STRATEGY_IOCTL) {
       char * driver_name = get_i2c_sysfs_driver_by_busno(busno);
       if (streq(driver_name, "nvidia")) {
-         nvidia_einval_bug_encountered = true;
-         i2c_set_io_strategy_by_id(I2C_IO_STRATEGY_FILEIO);   // the new normal
+         // Update the per-bus override. Note: We avoid i2c_find_bus_info_by_busno 
+         // here to prevent deadlocks during the detection phase.
+         if (busno >= 0 && busno < I2C_BUS_MAX)
+            per_bus_strategy_id[busno] = I2C_IO_STRATEGY_FILEIO;
          char * msg = "nvidia/i2c-dev bug encountered. Forcing future io to I2C_IO_STRATEGY_FILEIO. Retrying";
          DBGTRC(debug, TRACE_GROUP, msg);
          SYSLOG2(DDCA_SYSLOG_WARNING, "%s", msg);
@@ -161,6 +190,21 @@ is_nvidia_einval_bug(
       free(driver_name);
    }
    return result;
+}
+
+
+/** Helper to check if an I2C operation failure might be due to the nvidia bug
+ * and needs strategy switching and retry.
+ */
+static bool
+check_and_handle_nvidia_bug(int fd, int rc, I2C_IO_Strategy_Id strategy_id) {
+   if (rc == -EINVAL && strategy_id == I2C_IO_STRATEGY_IOCTL) {
+      int busno = extract_number_after_hyphen(filename_for_fd_t(fd));
+      if (busno >= 0) {
+         return is_nvidia_einval_bug(strategy_id, busno, rc);
+      }
+   }
+   return false;
 }
 
 
@@ -190,19 +234,20 @@ Status_Errno_DDC invoke_i2c_writer(
                  hexstring_t(bytes_to_write, bytect));
 
    // n. prior to gcc 11, declaration cannot immediately follow label
-   I2C_IO_Strategy * strategy = NULL;
+   const I2C_IO_Strategy * strategy = NULL;
 retry:
-   strategy = i2c_get_io_strategy();
+   int busno = extract_number_after_hyphen(filename_for_fd_t(fd));
+   strategy = i2c_resolve_strategy(busno);
+
+   if (!strategy) {
+      PROGRAM_LOGIC_ERROR("No I2C IO strategy set in %s", __func__);
+      return DDCRC_INVALID_OPERATION;
+   }
    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "strategy = %s", strategy->strategy_name);
    Status_Errno_DDC rc = strategy->i2c_writer(fd, slave_address, bytect, bytes_to_write);
-   if (rc == -EINVAL) {
-      int busno = extract_number_after_hyphen(filename_for_fd_t(fd));
-      assert(busno >= 0);
-      if (is_nvidia_einval_bug(strategy->strategy_id, busno, rc)) {
-         goto retry;
-      }
+   if (check_and_handle_nvidia_bug(fd, rc, strategy->strategy_id)) {
+      goto retry;
    }
-   assert (rc <= 0);
    
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "");
    return rc;
@@ -237,20 +282,21 @@ Status_Errno_DDC invoke_i2c_reader(
                    readbuf);
 
      // n. prior to gcc 11, declaration cannot immediately follow label
-     I2C_IO_Strategy * strategy = NULL;
+     const I2C_IO_Strategy * strategy = NULL;
 retry:
-     strategy = i2c_get_io_strategy();
+     int busno = extract_number_after_hyphen(filename_for_fd_t(fd));
+     strategy = i2c_resolve_strategy(busno);
+
+     if (!strategy) {
+        PROGRAM_LOGIC_ERROR("No I2C IO strategy set in %s", __func__);
+        return DDCRC_INVALID_OPERATION;
+     }
      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "strategy = %s", strategy->strategy_name);
      Status_Errno_DDC rc = strategy->i2c_reader(fd, slave_address, read_bytewise, bytect, readbuf);
-     assert (rc <= 0);
-
-     if (rc == -EINVAL) {
-        int busno = extract_number_after_hyphen(filename_for_fd_t(fd));
-        assert(busno >= 0);
-        if (is_nvidia_einval_bug(strategy->strategy_id, busno, rc)) {
-           goto retry;
-        }
+     if (check_and_handle_nvidia_bug(fd, rc, strategy->strategy_id)) {
+        goto retry;
      }
+
      if (rc == 0) {
         DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Bytes read: %s", hexstring_t(readbuf, bytect) );
      }
@@ -261,8 +307,11 @@ retry:
 
 void init_i2c_strategy_dispatcher() {
    i2c_set_io_strategy_by_id(DEFAULT_I2C_IO_STRATEGY);
+   
+   for (int i=0; i < I2C_BUS_MAX; i++) {
+      per_bus_strategy_id[i] = I2C_IO_STRATEGY_NOT_SET;
+   }
 
    RTTI_ADD_FUNC(invoke_i2c_reader);
    RTTI_ADD_FUNC(invoke_i2c_writer);
 }
-

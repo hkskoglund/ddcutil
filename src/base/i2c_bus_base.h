@@ -70,6 +70,14 @@ const char * drm_connector_found_by_name(Drm_Connector_Found_By found_by);
 const char * drm_connector_found_by_public_name(Drm_Connector_Found_By found_by);
 
 #define I2C_BUS_INFO_MARKER "BINF"
+
+/** I2C IO strategy ids  */
+typedef enum {
+   I2C_IO_STRATEGY_NOT_SET,
+   I2C_IO_STRATEGY_FILEIO,    ///< use file write() and read()
+   I2C_IO_STRATEGY_IOCTL      ///< use ioctl(I2C_RDWR)
+} I2C_IO_Strategy_Id;
+
 /** Information about one I2C bus */
 typedef
 struct {
@@ -81,6 +89,7 @@ struct {
    Display_Lock_Record * lock_record;   ///<
 #endif
    uint32_t         flags;              ///< I2C_BUS_* flags
+   I2C_IO_Strategy_Id io_strategy;     ///< Per-bus I2C_IO_Strategy_Id
    char *           driver;             ///< driver name
    int              open_errno;         ///< errno if open fails (!I2C_BUS_ACCESSIBLE)
    char *           drm_connector_name; ///< from /sys
