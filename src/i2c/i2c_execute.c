@@ -72,10 +72,12 @@ wait_for_io_ready(int fd, short events) {
    pfds[0].fd = fd;
    pfds[0].events = events;
    int pollrc;
+   int errsv = 0;
    do {
       RECORD_IO_EVENT(fd, IE_OTHER, (pollrc = poll(pfds, 1, I2C_IO_POLL_TIMEOUT_MS)));
-   } while (pollrc < 0 && errno == EINTR);
-   if (pollrc < 0) return -errno;
+      errsv = (pollrc < 0) ? errno : 0;
+   } while (pollrc < 0 && errsv == EINTR);
+   if (pollrc < 0) return -(errsv ? errsv : EIO);
    if (pollrc == 0) return -ETIMEDOUT;
 
    if (pfds[0].revents & POLLNVAL) return -EBADF;
@@ -86,37 +88,39 @@ wait_for_io_ready(int fd, short events) {
    return -EIO;
 }
 
-Status_Errno
-i2c_set_addr0(int fd, uint16_t op, int addr) {
+Status_Errno i2c_set_addr0(int fd, uint16_t op, int addr) {
    bool debug = false;
+   const char *op_name = (op == I2C_SLAVE) ? "I2C_SLAVE" : "I2C_SLAVE_FORCE";
 
-   DBGTRC_STARTING(debug, TRACE_GROUP,
-                 "fd=%d, addr=0x%02x, filename=%s, op=%s",
-                 fd, addr,
-                 filename_for_fd_t(fd),
-                 (op == I2C_SLAVE) ? "I2C_SLAVE" : "I2C_SLAVE_FORCE");
+   DBGTRC_STARTING(debug, TRACE_GROUP, "fd=%d, addr=0x%02x, filename=%s, op=%s",
+                   fd, addr, filename_for_fd_t(fd), op_name);
 
-   Status_Errno result = 0;
-   int ioctl_rc = 0;
-   int errsv = 0;
+   int ioctl_rc;
+   int errsv;
 
+   // Retry loop for system interruptions (EINTR)
    do {
-   RECORD_IO_EVENT(fd, IE_OTHER, ( ioctl_rc = ioctl(fd, op, addr) ) );
-   } while (ioctl_rc < 0 && errno == EINTR);
+      RECORD_IO_EVENT(fd, IE_OTHER, (ioctl_rc = ioctl(fd, op, addr)));
+      errsv = (ioctl_rc < 0) ? errno : 0;
+   } while (ioctl_rc < 0 && errsv == EINTR);
 
-   if (ioctl_rc < 0) {
-      errsv = errno;
-      if (errsv == EBUSY) {
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP, "ioctl(%s, I2C_SLAVE, 0x%02x) returned EBUSY",
-                   filename_for_fd_t(fd), addr);
-      }
-      else {
-         REPORT_IOCTL_ERROR( (op == I2C_SLAVE) ? "I2C_SLAVE" : "I2C_SLAVE_FORCE", errsv);
-      }
-      result = -errsv;
+   // Success path: return early
+   if (ioctl_rc >= 0) {
+      DBGTRC_RET_DDCRC(debug, TRACE_GROUP, 0, "");
+      return 0;
    }
 
-   assert(result <= 0);
+   // Error handling path
+   if (errsv == EBUSY) {
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "ioctl(%s, %s, 0x%02x) returned EBUSY",
+                      filename_for_fd_t(fd), op_name, addr);
+   } else {
+      REPORT_IOCTL_ERROR(op_name, errsv);
+   }
+
+   Status_Errno result = -(errsv ? errsv : EIO);
+   
+   assert(result < 0); // Guaranteed to be negative here
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "");
    return result;
 }
@@ -138,8 +142,15 @@ i2c_set_addr(int fd, int addr) {
                  filename_for_fd_t(fd),
                  sbool(i2c_forceable_slave_addr_flag) );
 
+   if (fd < 0) {
+      return -EBADF;
+   }
+   if (addr < 0 || addr > 0x7f) {
+      return -EINVAL;
+   }
+
    Status_Errno result = 0;
-   uint16_t op = I2C_SLAVE;
+   bool force_attempted = false;
 
    result = i2c_set_addr0(fd, I2C_SLAVE, addr);
 
@@ -152,26 +163,24 @@ i2c_set_addr(int fd, int addr) {
           fd,
           I2C_SLAVE_FORCE,
           addr);
-
-      op = I2C_SLAVE_FORCE;
+      force_attempted = true;
    }
 
    if (result == -EBUSY) {
       char msgbuf[128];
       g_snprintf(msgbuf, sizeof(msgbuf), "set_addr(%s,%s,0x%02x) failed, error = EBUSY",
                              filename_for_fd_t(fd),
-                             (op == I2C_SLAVE) ? "I2C_SLAVE" : "I2C_SLAVE_FORCE",
+                             force_attempted ? "I2C_SLAVE_FORCE" : "I2C_SLAVE",
                              addr);
       DBGTRC_NOPREFIX(debug || get_output_level() >= DDCA_OL_VERBOSE, TRACE_GROUP, "%s", msgbuf);
       SYSLOG2(DDCA_SYSLOG_ERROR, "%s", msgbuf);
-   }
-   else if (result == 0 && op == I2C_SLAVE_FORCE) {
+   } else if (result == 0 && force_attempted) {
       char msgbuf[128];
       g_snprintf(msgbuf, sizeof(msgbuf), "set_addr(%s,I2C_SLAVE_FORCE,0x%02x) succeeded on retry after EBUSY error",
             filename_for_fd_t(fd),
             addr);
       DBGTRC_NOPREFIX(debug || get_output_level() >= DDCA_OL_VERBOSE, TRACE_GROUP, "%s", msgbuf);
-      SYSLOG2(DDCA_SYSLOG_ERROR, "%s", msgbuf);
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "%s", msgbuf);
    }
 
    assert(result <= 0);
@@ -218,6 +227,20 @@ i2c_fileio_writer(
                    bytect, pbytes, hexstring_t(pbytes, bytect));
    int rc = 0;
 
+   // 1. Structural Sanity Validation (Fail-fast inputs)
+   if (!pbytes) {
+      return -EINVAL;
+   }
+   if (bytect <= 0 || bytect > 65535) {
+      return -EINVAL;
+   }
+   if (fd < 0) {
+      return -EBADF;
+   }
+   if (slave_address > 0x7f) {
+      return -EINVAL;
+   }
+
    rc = i2c_set_addr(fd, slave_address);
    if (rc < 0)
       goto bye;
@@ -232,13 +255,15 @@ i2c_fileio_writer(
    }
 
    ssize_t bytes_written;
+   int errsv = 0;
    do {
      RECORD_IO_EVENT(
            fd,
            IE_FILEIO_WRITE,
            ( bytes_written = write(fd, pbytes, bytect) )
            );
-   } while (bytes_written < 0 && errno == EINTR);
+     errsv = (bytes_written < 0) ? errno : 0;
+   } while (bytes_written < 0 && errsv == EINTR);
 
    if (bytes_written >= 0) {
       if (bytes_written == bytect)
@@ -249,9 +274,15 @@ i2c_fileio_writer(
       }
    }
    else {
-      int errsv = errno;
       DBGMSF(debug, "write() failed, errno=%s", linux_errno_desc(errsv));
-      rc = -errsv;
+      SYSLOG2(DDCA_SYSLOG_DEBUG, "(%s) Error in write(), errno=%s, device=%s",
+            __func__, linux_errno_desc(errsv), filename_for_fd_t(fd));
+      rc = -(errsv ? errsv : EIO);
+
+      if (IS_DBGTRC(debug, TRACE_GROUP)) {
+         show_backtrace(0);
+         dbgrpt_traced_callstack_call_table(0);
+      }
    }
 
   bye:
@@ -284,15 +315,26 @@ i2c_fileio_reader(
       Byte * readbuf)
 {
    bool debug = false;
-   if (!readbuf)
-      return -EINVAL;
-
-   if (bytect <= 0)
-      return -EINVAL;
    DBGTRC_STARTING(debug, TRACE_GROUP,
                    "fd=%d, fn=%s, bytect=%d, slave_address=0x%02x, single_byte_reads=%s",
                    fd, filename_for_fd_t(fd),
                    bytect, slave_address, sbool(single_byte_reads));
+
+   // 1. Structural Sanity Validation (Fail-fast inputs)
+   if (!readbuf) {
+      return -EINVAL;
+   }
+   if (bytect <= 0 || bytect > 65535) {
+      return -EINVAL;
+   }
+   if (fd < 0) {
+      return -EBADF;
+   }
+   if (slave_address > 0x7f) {
+      return -EINVAL;
+   }
+
+   memset(readbuf, 0x00, (size_t)bytect);
 
    int rc = i2c_set_addr(fd, slave_address);
    if (rc < 0)
@@ -306,20 +348,29 @@ i2c_fileio_reader(
          }
 
          ssize_t this_read;
+         int errsv = 0;
          do {
-         RECORD_IO_EVENT(
-            fd,
-            IE_FILEIO_READ,
-            ( this_read = read(fd, readbuf + ndx, 1) )
-           );
-         } while (this_read < 0 && errno == EINTR);
+            RECORD_IO_EVENT(
+               fd,
+               IE_FILEIO_READ,
+               ( this_read = read(fd, readbuf + ndx, 1) )
+            );
+            errsv = (this_read < 0) ? errno : 0;
+         } while (this_read < 0 && errsv == EINTR);
 
          if (this_read == 1)
             rc = 0;
          else if (this_read >= 0)
             rc = DDCRC_DDC_DATA;
-         else
-            rc = -errno;
+         else {
+            rc = -(errsv ? errsv : EIO);
+            SYSLOG2(DDCA_SYSLOG_DEBUG, "(%s) Error in read(), errno=%s, device=%s",
+                  __func__, linux_errno_desc(errsv), filename_for_fd_t(fd));
+            if (IS_DBGTRC(debug, TRACE_GROUP)) {
+               show_backtrace(0);
+               dbgrpt_traced_callstack_call_table(0);
+            }
+         }
       }
    }
    else {
@@ -333,13 +384,15 @@ i2c_fileio_reader(
       }
 
       ssize_t total_read;
+      int errsv = 0;
       do {
-      RECORD_IO_EVENT(
-         fd,
-         IE_FILEIO_READ,
-         ( total_read = read(fd, readbuf, bytect) )
-      );
-      } while (total_read < 0 && errno == EINTR);
+         RECORD_IO_EVENT(
+            fd,
+            IE_FILEIO_READ,
+            ( total_read = read(fd, readbuf, bytect) )
+         );
+         errsv = (total_read < 0) ? errno : 0;
+      } while (total_read < 0 && errsv == EINTR);
 
       if (total_read >= 0) {
          if (total_read == bytect)
@@ -349,8 +402,15 @@ i2c_fileio_reader(
             rc = DDCRC_DDC_DATA;    // was DDCRC_BAD_BYTECT
          }
       }
-      else
-         rc = -errno;
+      else {
+         rc = -(errsv ? errsv : EIO);
+         SYSLOG2(DDCA_SYSLOG_DEBUG, "(%s) Error in read(), errno=%s, device=%s",
+               __func__, linux_errno_desc(errsv), filename_for_fd_t(fd));
+         if (IS_DBGTRC(debug, TRACE_GROUP)) {
+            show_backtrace(0);
+            dbgrpt_traced_callstack_call_table(0);
+         }
+      }
    }
 
 bye:
@@ -418,68 +478,87 @@ i2c_ioctl_writer(
          fd, filename_for_fd_t(fd), slave_address, bytect, pbytes, hexstring_t(pbytes, bytect));
 
    int rc = 0;
-   struct i2c_msg              messages[1];
+   int errsv = 0;
+   
+   // 1. Structural Sanity Validation
+   if (!pbytes) {
+      return -EINVAL;
+   }
+   if (bytect <= 0 || bytect > 65535) {
+      return -EINVAL;
+   }
+   if (fd < 0) {
+      return -EBADF;
+   }
+   if (slave_address > 0x7f) {
+      return -EINVAL;
+   }
+
+   struct i2c_msg msg = {
+      .addr  = slave_address,
+      .flags = 0,
+      .len   = (uint16_t)bytect,
+      .buf   = pbytes
+   };
+
    struct i2c_rdwr_ioctl_data  msgset;
-
-   // The memset() calls are logically unnecessary, and code works fine without them.
-   // However, without the memset() calls, valgrind complains about uninitialized bytes
-   // on the ioctl() call.
-   // See:  https://stackoverflow.com/questions/17859320/valgrind-error-in-ioctl-call-while-sending-an-i2c-message
-   // Also: https://github.com/the-tcpdump-group/libpcap/issues/1083
-   memset(messages,0, sizeof(messages));
-   memset(&msgset,0,sizeof(msgset));
-
-   messages[0].addr  = slave_address;
-   messages[0].flags = 0;
-   messages[0].len   = bytect;
-   messages[0].buf   = pbytes;
-
-   msgset.msgs  = messages;
+   memset(&msgset, 0, sizeof(msgset));
+   msgset.msgs  = &msg;
    msgset.nmsgs = 1;
 
    if (IS_DBGTRC(debug, DDCA_TRC_NONE))
       dbgrpt_i2c_rdwr_ioctl_data(1, &msgset);
 
-   // per ioctl() man page:
-   // if success:
-   //    normally:  0
-   //    occasionally >0 is output parm
-   // if error:
-   //    -1, errno is set
-   // 11/15: as seen: always returns 1 for success
+   /* 
+    * Execution Step:
+    * Per ioctl() man page, returns 0 or a positive value on success, -1 on error.
+    * For I2C_RDWR, the Linux kernel returns the number of messages successfully 
+    * processed (which should be 1 in this case).
+    */
    do {
-   RECORD_IO_EVENT(
-         fd,
-         IE_IOCTL_WRITE,
-         ( rc = ioctl(fd, I2C_RDWR, &msgset) )
-         );
-   } while (rc < 0 && errno == EINTR);
+      RECORD_IO_EVENT(
+            fd,
+            IE_IOCTL_WRITE,
+            ( rc = ioctl(fd, I2C_RDWR, &msgset) )
+      );
+      errsv = (rc < 0) ? errno : 0;
+   } while (rc < 0 && errsv == EINTR);
 
-   int errsv = errno;
    if (rc < 0) {
-      if (rc != -1) {
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP,  "Unexpected: ioctl() write returned %d", rc);
-         SYSLOG2(DDCA_SYSLOG_ERROR,
-               "Unexpected: (%s) ioctl() write returned %d", __func__, rc);
-         // show_backtrace(1);
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Error in ioctl() write, rc=%d, errno=%s, device=%s",
+                      rc, psc_desc(-errsv), filename_for_fd_t(fd));
+      SYSLOG2(DDCA_SYSLOG_DEBUG, "(%s) Error in ioctl() write, rc=%d, errno=%s, device=%s",
+              __func__, rc, psc_desc(-errsv), filename_for_fd_t(fd));
+      rc = -(errsv ? errsv : EIO);
+
+      if (IS_DBGTRC(debug, TRACE_GROUP)) {
+         show_backtrace(0);
+         dbgrpt_traced_callstack_call_table(0);
       }
-      rc = -errsv;
    }
-   else {    // (rc >= 0) {
-      if (rc != 1)   {   // expected success value
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP,  "Unexpected: ioctl() write returned %d", rc);
-         SYSLOG2(DDCA_SYSLOG_ERROR, "(%s) Unexpected: ioctl() write returned %d", __func__, rc);
-         // show_backtrace(1);
+   else if (rc != 1) {
+      // Partial success for a single message is treated as an I/O failure
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Unexpected ioctl() write rc=%d, bytect=%d, device=%s",
+                      rc, bytect, filename_for_fd_t(fd));
+      SYSLOG2(DDCA_SYSLOG_ERROR, "(%s) Unexpected ioctl() write rc=%d, bytect=%d, device=%s",
+              __func__, rc, bytect, filename_for_fd_t(fd));
+      
+      if (IS_DBGTRC(debug, TRACE_GROUP)) {
+         show_backtrace(0);
+         dbgrpt_traced_callstack_call_table(0);
       }
-      rc = 0;
+      rc = -EIO;
+   }
+   else {
+      rc = 0; // Strict success path
    }
 
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "fh=%d, filename=%s", fd, filename_for_fd_t(fd));
    return rc;
 }
 
-
-/** Reads from I2C bus using ioctl(I2C_RDWR)
+/**
+ * Reads from I2C bus using ioctl(I2C_RDWR)
  *
  * @param  fd         Linux file descriptor
  * @param  slave_addr slave address to read from
@@ -495,70 +574,98 @@ i2c_ioctl_reader1(
       Byte   slave_addr,
       int    bytect,
       Byte * readbuf) {
+   
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "fd=%d, fn=%s, slave_addr=0x%02x, bytect=%d, readbuf=%p",
                  fd, filename_for_fd_t(fd), slave_addr, bytect, readbuf);
 
-   // If read fails, readbuf will not be set.
-   // Initialize it here, otherwise valgrind complains about uninitialized variable
-   // in hexstring_t()
-   memset(readbuf, 0x00, bytect);
+   // 1. Defensive Guard Clauses (Fail-fast inputs)
+   if (!readbuf) {
+      return -EINVAL;
+   }
+   // Linux I2C msg len is __u16. Catch negative numbers or truncation risks.
+   if (bytect <= 0 || bytect > 65535) {
+      return -EINVAL;
+   }
+   if (fd < 0) {
+      return -EBADF;
+   }
+   if (slave_addr > 0x7f) {
+      return -EINVAL;
+   }
 
-   int rc = 0;
-   // Optimization: Use stack allocation instead of calloc() to reduce memory 
-   // management overhead during high-frequency DDC/CI communication.
-   struct i2c_msg messages[1];
-   struct i2c_rdwr_ioctl_data  msgset;
-   memset(messages, 0, sizeof(messages));
-   memset(&msgset, 0, sizeof(msgset));
+   // 2. Clear out buffer safely *after* validation passes
+   memset(readbuf, 0x00, (size_t)bytect);
 
-   messages[0].addr  = slave_addr;
-   messages[0].flags = I2C_M_RD;
-   messages[0].len   = bytect;
-   messages[0].buf   = readbuf;
+   // 3. Setup message structures
+   struct i2c_msg msg = {
+      .addr  = slave_addr,
+      .flags = I2C_M_RD,
+      .len   = (uint16_t)bytect,
+      .buf   = readbuf
+   };
+   
+   struct i2c_rdwr_ioctl_data msgset = {
+      .msgs  = &msg,
+      .nmsgs = 1
+   };
 
-   msgset.msgs  = messages;
-   msgset.nmsgs = 1;
-
-   if (IS_DBGTRC(debug, DDCA_TRC_NONE))
+   if (IS_DBGTRC(debug, DDCA_TRC_NONE)) {
       dbgrpt_i2c_rdwr_ioctl_data(1, &msgset);
+   }
 
+   // 4. Execution loop with safely decoupled macro side-effects
+   int sys_rc = 0;
+   int errsv = 0;
    do {
-   RECORD_IO_EVENT(
-      fd,
-      IE_IOCTL_READ,
-      ( rc = ioctl(fd, I2C_RDWR, &msgset))
-     );
-   } while (rc < 0 && errno == EINTR);
+      RECORD_IO_EVENT(
+         fd,
+         IE_IOCTL_READ,
+         ( sys_rc = ioctl(fd, I2C_RDWR, &msgset) )
+      );
+      errsv = (sys_rc < 0) ? errno : 0;
+   } while (sys_rc < 0 && errsv == EINTR);
 
-   int errsv = errno;
-   if (rc < 0) {
+   // 5. Explicit, non-overlapping status determination
+   Status_Errno_DDC final_status = 0;
+
+   if (sys_rc < 0) {
       DBGTRC_NOPREFIX(debug, TRACE_GROUP,
             "Error in ioctl() read, rc=%d, errno=%s, device=%s",
-                        rc, psc_desc(-errsv), filename_for_fd_t(fd));
+                        sys_rc, psc_desc(-errsv), filename_for_fd_t(fd));
       SYSLOG2(DDCA_SYSLOG_DEBUG, "(%s) Error in ioctl() read, rc=%d, errno=%s, device=%s",
-            __func__, rc, psc_desc(-errsv), filename_for_fd_t(fd));
+            __func__, sys_rc, psc_desc(-errsv), filename_for_fd_t(fd));
+      
       if (IS_DBGTRC(debug, TRACE_GROUP)) {
          show_backtrace(0);
          dbgrpt_traced_callstack_call_table(0);
       }
-      rc = -errsv;
+      final_status = -(errsv ? errsv : EIO);
+   }
+   else if (sys_rc != 1) {
+      // I2C_RDWR returns number of messages transferred.
+      // We submitted exactly one message, therefore success == 1.
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP,
+            "Unexpected ioctl() read rc=%d, bytect=%d, device=%s",
+                        sys_rc, bytect, filename_for_fd_t(fd));
+      SYSLOG2(DDCA_SYSLOG_ERROR, "(%s) Unexpected ioctl() read rc=%d, bytect=%d, device=%s",
+            __func__, sys_rc, bytect, filename_for_fd_t(fd));
+
+      if (IS_DBGTRC(debug, TRACE_GROUP)) {
+         show_backtrace(0);
+         dbgrpt_traced_callstack_call_table(0);
+      }
+      
+      final_status = -EIO; // Return Input/Output error state
    }
    else {
-      if (rc != 1) {
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-               "Unexpected ioctl() read rc=%d, bytect =%d,  device=%s",
-                           rc, bytect, filename_for_fd_t(fd));
-         SYSLOG2(DDCA_SYSLOG_ERROR, "(%s) Unexpected ioctl() read rc = %d, bytect =%d, device=%s",
-               __func__, rc, bytect, filename_for_fd_t(fd));
-        //  show_backtrace(1);
-      }
-      rc = 0;
+      final_status = 0; // Strict explicit success path
    }
    
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "fh=%d, filename=%s, readbuf: %s",
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, final_status, "fh=%d, filename=%s, readbuf: %s",
          fd, filename_for_fd_t(fd), hexstring_t(readbuf, bytect));
-   return rc;
+         
+   return final_status;
 }
 
 
