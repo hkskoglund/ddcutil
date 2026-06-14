@@ -269,7 +269,9 @@ i2c_fileio_writer(
       if (bytes_written == bytect)
          rc = 0;
       else {
+         int busno = extract_number_after_hyphen(filename_for_fd_t(fd));
          DBGMSF(debug, "Short write: requested %d, actual %zd", bytect, bytes_written);
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Short write to /dev/i2c-%d: requested %d, actual %zd", busno, bytect, bytes_written);
          rc = DDCRC_DDC_DATA;
       }
    }
@@ -398,7 +400,9 @@ i2c_fileio_reader(
          if (total_read == bytect)
            rc = 0;
          else {
+            int busno = extract_number_after_hyphen(filename_for_fd_t(fd));
             DBGMSF(debug, "Short read: requested %d, actual %zd", bytect, total_read);
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "Short read from /dev/i2c-%d: requested %d, actual %zd", busno, bytect, total_read);
             rc = DDCRC_DDC_DATA;    // was DDCRC_BAD_BYTECT
          }
       }
@@ -501,13 +505,14 @@ i2c_ioctl_writer(
       .buf   = pbytes
    };
 
-   struct i2c_rdwr_ioctl_data  msgset;
-   memset(&msgset, 0, sizeof(msgset));
-   msgset.msgs  = &msg;
-   msgset.nmsgs = 1;
+   struct i2c_rdwr_ioctl_data msgset = {
+      .msgs  = &msg,
+      .nmsgs = 1
+   };
 
-   if (IS_DBGTRC(debug, DDCA_TRC_NONE))
+   if (IS_DBGTRC(debug, DDCA_TRC_NONE)) {
       dbgrpt_i2c_rdwr_ioctl_data(1, &msgset);
+   }
 
    /* 
     * Execution Step:
@@ -695,6 +700,10 @@ i2c_ioctl_reader(
    int rc = 0;
 
    if (read_bytewise) {
+      if (IS_DBGTRC(debug, TRACE_GROUP)) {
+         DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Performing bytewise read workaround for %s", filename_for_fd_t(fd));
+      }
+
       int ndx = 0;
       for (; ndx < bytect && rc == 0; ndx++) {
          rc = i2c_ioctl_reader1(fd, slave_addr, 1, readbuf+ndx);
