@@ -652,7 +652,7 @@ _ddca_terminate(void) {
 #ifdef WATCH_DISPLAYS
       DDCA_Display_Event_Class active_classes;
       if (dw_is_watch_displays_executing())
-         dw_stop_watch_displays(/*wait=*/ true, &active_classes);   // in case it was started
+         dw_stop_watch_displays(&dw_ctx, /*wait=*/ true, &active_classes);   // in case it was started
       DBGTRC_NOPREFIX(debug, DDCA_TRC_API, "After ddc_stop_watch_displays");
       // sleep(5); // still needed?
       ldbus_stop_sleep_watch_thread();
@@ -1035,7 +1035,7 @@ ddca_start_watch_displays(DDCA_Display_Event_Class enabled_classes) {
       edet = new_ddca_error_detail (DDCRC_ARG, "Invalid event class specified");
    }
    else {
-      Error_Info * erec = dw_start_watch_displays(enabled_classes);
+      Error_Info * erec = dw_start_watch_displays(&dw_ctx, enabled_classes);
       edet = error_info_to_ddca_detail(erec);
       ERRINFO_FREE(erec);
    }
@@ -1065,7 +1065,7 @@ ddca_stop_watch_displays(bool wait) {
    API_PROLOGX(debug, NORESPECT_QUIESCE, "wait=%s", SBOOL(wait));
 #ifdef WATCH_DISPLAYS
    DDCA_Display_Event_Class active_classes;
-   DDCA_Status ddcrc = dw_stop_watch_displays(wait, &active_classes);
+   DDCA_Status ddcrc = dw_stop_watch_displays(&dw_ctx, wait, &active_classes);
 #else
    DDCA_Status ddcrc = DDCRC_UNIMPLEMENTED;
 #endif
@@ -1081,7 +1081,7 @@ ddca_get_active_watch_classes(DDCA_Display_Event_Class * classes_loc) {
    DDCA_Status ddcrc = 0;
 #ifdef WATCH_DISPLAYS
    if (classes_loc)
-      ddcrc = dw_get_active_watch_classes(classes_loc);
+      ddcrc = dw_get_active_watch_classes(&dw_ctx, classes_loc);
    else
       ddcrc = DDCRC_ARG;
 #else
@@ -1107,7 +1107,7 @@ ddca_get_display_watch_settings(DDCA_DW_Settings * settings_buffer) {
    if (!settings_buffer)
       ddcrc = DDCRC_ARG;
    else
-      dw_get_display_watch_settings(settings_buffer);
+      dw_get_display_watch_settings(&dw_ctx, settings_buffer);
 #else
    DDCA_Status ddcrc = DDCRC_UNIMPLEMENTED;
 #endif
@@ -1124,7 +1124,7 @@ ddca_set_display_watch_settings(DDCA_DW_Settings * settings_buffer) {
 #ifdef WATCH_DISPLAYS
    DDCA_Status ddcrc = DDCRC_ARG;
    if (settings_buffer)
-      ddcrc = dw_set_display_watch_settings(settings_buffer);
+      ddcrc = dw_set_display_watch_settings(&dw_ctx, settings_buffer);
 #else
    DDCA_Status ddcrc = DDCRC_UNIMPLEMENTED;
 #endif

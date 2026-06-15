@@ -28,20 +28,20 @@ void dw_watch_loop_poll(Watch_Displays_Data *wdd) {
       int busno;
       while ((busno = bs256_iter_next(appeared_iter)) >= 0) {
           DBGTRC(debug, TRACE_GROUP, "Bus %d newly appeared. Queuing update.", busno);
-          queue_process_screen_change_event(busno, true, wdd->watch_mode); 
+          queue_process_screen_change_event(wdd->ctx, busno, true, wdd->watch_mode); 
       }
       bs256_iter_free(appeared_iter);
 
       Bit_Set_256_Iterator disappeared_iter = bs256_iter_new(newly_disappeared_buses);
       while ((busno = bs256_iter_next(disappeared_iter)) >= 0) {
           DBGTRC(debug, TRACE_GROUP, "Bus %d newly disappeared. Queuing update.", busno);
-          queue_process_screen_change_event(busno, true, wdd->watch_mode);
+          queue_process_screen_change_event(wdd->ctx, busno, true, wdd->watch_mode);
       }
       bs256_iter_free(disappeared_iter);
 
       // Also queue updates for any buses currently in a transitional or ready state
       // to ensure their state machines are advanced.
-      queue_tracked_buses(wdd->watch_mode, &current_existing_buses); 
+      queue_tracked_buses(wdd->ctx, wdd->watch_mode, &current_existing_buses); 
 
       wdd->prev_existing_buses = current_existing_buses;
 

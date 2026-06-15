@@ -13,6 +13,9 @@
 
 #include "base/displays.h"
 
+/** Forward declaration of the internal context struct. */
+typedef struct dw_context_s DW_Context;
+
 #define CALLBACK_QUEUE_ENTRY_MARKER "CQEM"
 typedef struct {
    char                              marker[4];
@@ -33,8 +36,8 @@ DDCA_Display_Status_Event
                                              const char *            connector_name,
                                              Display_Ref*            dref,
                                              DDCA_IO_Path            io_path);
-void         dw_emit_display_status_record(DDCA_Display_Status_Event  evt, Display_Ref * dref);
-void         dw_emit_display_status_event(DDCA_Display_Event_Type event_type,
+void         dw_emit_display_status_record(DW_Context * ctx, DDCA_Display_Status_Event  evt, Display_Ref * dref);
+void         dw_emit_display_status_event(DW_Context * ctx, DDCA_Display_Event_Type event_type,
                                               const char *            connector_name,
                                               Display_Ref*            dref,
                                               DDCA_IO_Path            io_path);

@@ -22,12 +22,11 @@
 #include "base/sleep.h"
 #include "base/rtti.h"
 
+#include "dw_common.h"
 #include "sysfs/sysfs_sys_drm_connector.h"
 
 #include "ddc/ddc_display_ref_reports.h"
 #include "ddc/ddc_packet_io.h"
-
-#include "dw_common.h"
 
 #include "dw_status_events.h"
 
@@ -114,7 +113,7 @@ gpointer dw_execute_callback_func(gpointer data) {
          GThread * self = g_thread_self();
 
          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Executing callback for event %s", display_status_event_repr_t(cqe->event));
-         record_active_callback_thread(self);
+         record_active_callback_thread(&dw_ctx, self);
 
          SYSLOG2(DDCA_SYSLOG_NOTICE, "Invoking callback function %p for event %s in thread "PRItid,
                  cqe->func, display_status_event_repr_t(cqe->event), TID());
@@ -130,7 +129,7 @@ gpointer dw_execute_callback_func(gpointer data) {
                  cqe->func, display_status_event_repr_t(cqe->event));
          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Event %s callback execution complete", display_status_event_repr_t(cqe->event));
 
-         remove_active_callback_thread(self);
+         remove_active_callback_thread(&dw_ctx, self);
       }
 
       dw_free_callback_queue_entry(cqe);
@@ -253,11 +252,12 @@ dw_create_display_status_event(
  *  @param  evt The event to emit.
  */
 void dw_emit_display_status_record(
+      DW_Context * ctx,
       DDCA_Display_Status_Event  evt,
       Display_Ref * dref)
 {
    bool debug = false;
-   if (dw_ctx.watch_cancellable && g_cancellable_is_cancelled(dw_ctx.watch_cancellable)) {
+   if (ctx->watch_cancellable && g_cancellable_is_cancelled(ctx->watch_cancellable)) {
       // Note: we do NOT unref dref here as the caller retains ownership.
       return;
    }
@@ -297,6 +297,7 @@ void dw_emit_display_status_record(
  *  @param  io_path        IO path details.
  */
 void dw_emit_display_status_event(
+      DW_Context * ctx,
       DDCA_Display_Event_Type event_type,
       const char * connector_name,
       Display_Ref* dref,
@@ -321,7 +322,7 @@ void dw_emit_display_status_event(
          dref,
          io_path);
 
-   dw_emit_display_status_record(evt, dref);
+   dw_emit_display_status_record(ctx, evt, dref);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 

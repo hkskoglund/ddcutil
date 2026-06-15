@@ -27,17 +27,17 @@ void dw_watch_loop_udev(Watch_Displays_Data *wdd) {
             if (res->busno == -1) {
                full_scan_requested = true;
             } else {
-               queue_process_screen_change_event(res->busno, true, wdd->watch_mode);
+               queue_process_screen_change_event(wdd->ctx, res->busno, true, wdd->watch_mode);
             }
          }
 
          if (full_scan_requested) { 
-            queue_process_screen_change_event(-1, true, wdd->watch_mode);
+            queue_process_screen_change_event(wdd->ctx, -1, true, wdd->watch_mode);
          }
          g_ptr_array_free(events, true);
        
       } else {
-         queue_tracked_buses(wdd->watch_mode, NULL);
+         queue_tracked_buses(wdd->ctx, wdd->watch_mode, NULL);
       }
    }
    dw_udev_stop_monitor();

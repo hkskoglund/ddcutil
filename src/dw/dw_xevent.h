@@ -10,6 +10,9 @@
 #include <X11/Xlib.h>
 #include <glib-2.0/glib.h>
 
+/** Forward declaration of the internal context struct. */
+typedef struct dw_context_s DW_Context;
+
 #define XEVENT_DATA_MARKER "XEDM"
 typedef struct {
    char     marker[4];
@@ -29,7 +32,7 @@ XEvent_Data * dw_init_xevent_screen_change_notification();
 GArray *      dw_detect_xevent_screen_change(XEvent_Data * evdata);
 bool          dw_next_X11_event_of_interest(XEvent_Data * evdata);
 void          dw_send_x11_termination_message(XEvent_Data * evdata);
-bool          dw_xevent_wait(XEvent_Data * evdata, int timeout_ms);
+bool          dw_xevent_wait(DW_Context * ctx, XEvent_Data * evdata, int timeout_ms);
 
 void          init_dw_xevent();
 

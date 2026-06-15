@@ -15,19 +15,22 @@
 #include "util/error_info.h"
 /** \endcond */
 
+/** Forward declaration of the internal context struct. */
+typedef struct dw_context_s DW_Context;
+
 extern DDC_Watch_Mode watch_displays_mode;
 extern bool           enable_watch_displays;
 extern bool           enable_dw_start_check_dev_i2c_devices_rw;
 extern int            dw_start_watch_delay_ms;
 
-Error_Info * dw_start_watch_displays(DDCA_Display_Event_Class event_classes);
-DDCA_Status  dw_stop_watch_displays(bool wait, DDCA_Display_Event_Class* enabled_classes);
-DDCA_Status  dw_get_active_watch_classes(DDCA_Display_Event_Class * classes_loc);
-Error_Info * dw_redetect_displays();
+Error_Info * dw_start_watch_displays(DW_Context *ctx, DDCA_Display_Event_Class event_classes);
+DDCA_Status  dw_stop_watch_displays(DW_Context *ctx, bool wait, DDCA_Display_Event_Class* enabled_classes);
+DDCA_Status  dw_get_active_watch_classes(DW_Context *ctx, DDCA_Display_Event_Class * classes_loc);
+Error_Info * dw_redetect_displays(DW_Context *ctx);
 bool         dw_is_running_under_powerdevil();
 bool         dw_is_watch_displays_executing();
-void         dw_get_display_watch_settings(DDCA_DW_Settings * settings_buffer);
-DDCA_Status  dw_set_display_watch_settings(DDCA_DW_Settings * settings_buffer);
+void         dw_get_display_watch_settings(DW_Context *ctx, DDCA_DW_Settings * settings_buffer);
+DDCA_Status  dw_set_display_watch_settings(DW_Context *ctx, DDCA_DW_Settings * settings_buffer);
 void         init_dw_main();
 
 #endif /* DW_MAIN_H_ */

@@ -349,7 +349,7 @@ bool dw_next_X11_event_of_interest(XEvent_Data * evdata) {
  *  @retval true events are available
  *  @retval false timed out
  */
-bool dw_xevent_wait(XEvent_Data * evdata, int timeout_ms) {
+bool dw_xevent_wait(DW_Context * ctx, XEvent_Data * evdata, int timeout_ms) {
    if (XPending(evdata->dpy) > 0)
       return true;
 
@@ -360,7 +360,7 @@ bool dw_xevent_wait(XEvent_Data * evdata, int timeout_ms) {
    fds[nfds].events = G_IO_IN;
    nfds++;
 
-   if (dw_ctx.watch_cancellable && g_cancellable_make_pollfd(dw_ctx.watch_cancellable, &fds[nfds])) {
+   if (ctx->watch_cancellable && g_cancellable_make_pollfd(ctx->watch_cancellable, &fds[nfds])) {
       nfds++;
    }
 

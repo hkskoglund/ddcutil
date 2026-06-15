@@ -109,22 +109,22 @@ Bit_Set_256 dw_get_present_i2c_buses() {
  * @param force If true, bypass sysfs status optimizations.
  * @param watch_mode Current loop mode, needed for post-resume initialization.
  */
-void queue_process_screen_change_event(int target_bus, bool force, DDC_Watch_Mode watch_mode) {
+void queue_process_screen_change_event(DW_Context *ctx, int target_bus, bool force, DDC_Watch_Mode watch_mode) {
    // Gateway 1: Reject all tasks while system is going to sleep.
-   if (dw_ctx.is_sleeping || g_cancellable_is_cancelled(dw_ctx.watch_cancellable)) return;
+   if (ctx->is_sleeping || g_cancellable_is_cancelled(ctx->watch_cancellable)) return;
 
    // Gateway 2: Manage resume stabilization.
-   if (dw_ctx.resume_scan_needed) {
+   if (ctx->resume_scan_needed) {
       uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
       if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
-         dw_ctx.resume_scan_needed = false;
+         ctx->resume_scan_needed = false;
          SYSLOG2(DDCA_SYSLOG_NOTICE, "Resume stabilization period ended. Performing recovery scan.");
          if (watch_mode == Watch_Mode_Udev) {
             dw_udev_setup_monitor();
          }
-         g_mutex_lock(&dw_ctx.mutex);
-         dw_sync_bus_state_machine_with_current_displays(&dw_ctx);
-         g_mutex_unlock(&dw_ctx.mutex);
+         g_mutex_lock(&ctx->mutex);
+         dw_sync_bus_state_machine_with_current_displays(ctx);
+         g_mutex_unlock(&ctx->mutex);
          // Upgrade this request to a full scan to ensure everything is caught up.
          target_bus = -1;
          force = true;
@@ -136,9 +136,9 @@ void queue_process_screen_change_event(int target_bus, bool force, DDC_Watch_Mod
    if (target_bus == -2) return; // Maintenance call handled.
 
    if (target_bus == -1) {
-       dw_worker_queue_full_scan(&dw_ctx, force);
+       dw_worker_queue_full_scan(ctx, force);
    } else {
-       dw_worker_queue_bus_scan(&dw_ctx, target_bus, force);
+       dw_worker_queue_bus_scan(ctx, target_bus, force);
    }
 }
 
@@ -146,7 +146,7 @@ void queue_process_screen_change_event(int target_bus, bool force, DDC_Watch_Mod
  *  This ensures state transitions for tracked displays are processed. 
  *  Also performs throttled background discovery for new monitors on existing nodes.
  *  @param existing_buses Optional bitset of already detected i2c nodes to avoid redundant dir scans. */
-void queue_tracked_buses(DDC_Watch_Mode watch_mode, const Bit_Set_256 *existing_buses) {
+void queue_tracked_buses(DW_Context *ctx, DDC_Watch_Mode watch_mode, const Bit_Set_256 *existing_buses) {
    static int discovery_throttle_counter = 0;
    // Background discovery on EMPTY nodes is expensive but necessary as a fallback 
    // for missed hotplug events or slow hardware initialization.
@@ -165,18 +165,18 @@ void queue_tracked_buses(DDC_Watch_Mode watch_mode, const Bit_Set_256 *existing_
 
    bool any_bus_queued = false;
    for (int i = 0; i < I2C_BUS_MAX; i++) {
-      bool is_tracked = (dw_ctx.machines[i].state != BUS_ST_EMPTY);
+      bool is_tracked = (ctx->machines[i].state != BUS_ST_EMPTY);
       bool discovery_hit = (discovery_loop && bs256_contains(existing, i));
 
       if (is_tracked || discovery_hit) {
-         queue_process_screen_change_event(i, false, watch_mode);
+         queue_process_screen_change_event(ctx, i, false, watch_mode);
          any_bus_queued = true;
       }
    }
 
    if (!any_bus_queued) {
       // Maintenance call to ensure resume logic is evaluated even when no buses are active.
-      queue_process_screen_change_event(-2, false, watch_mode);
+      queue_process_screen_change_event(ctx, -2, false, watch_mode);
    }
 }
 

@@ -58,6 +58,7 @@
 
 #include "i2c/i2c_bus_core.h"
 
+#include "dw_common.h"
 #include "ddc/ddc_displays.h"
 #include "ddc/ddc_display_ref_reports.h"
 #include "ddc/ddc_initial_checks.h"
@@ -70,8 +71,6 @@
 #include "dw_xevent.h"
 #endif
 #include "dw_poll.h"
-
-#include "dw_common.h"
 
 /* =========================
  * Trace
@@ -390,6 +389,7 @@ static void update_bus_state(int busno,
  *  This function may be slow and must be called WITHOUT holding the DW_Context mutex.
  */
 static void execute_bus_actions(int busno,
+                                DW_Context *dw_subsystem_ctx,
                                 Bus_Machine_Context *ctx,
                                 const Bus_Transition *transition,
                                 const Bus_Snapshot *snapshot,
@@ -429,13 +429,13 @@ static void execute_bus_actions(int busno,
               dref->dispno = ++dispno_max;
           }
           dw_emit_display_status_event(
-             DDCA_EVENT_DISPLAY_CONNECTED, dref->drm_connector, dref, dref->io_path);
+             dw_subsystem_ctx, DDCA_EVENT_DISPLAY_CONNECTED, dref->drm_connector, dref, dref->io_path);
           if (ddc_working) {
              dw_emit_display_status_event(
-                DDCA_EVENT_DDC_ENABLED, dref->drm_connector, dref, dref->io_path);
+                dw_subsystem_ctx, DDCA_EVENT_DDC_ENABLED, dref->drm_connector, dref, dref->io_path);
           }
           dref_unref(dref);
-          ddc_syslog_all_display_refs("After display connected");
+          ddc_syslog_all_display_refs(dw_subsystem_ctx, "After display connected");
       }
    }
 
@@ -448,9 +448,9 @@ static void execute_bus_actions(int busno,
          Display_Ref *removed_dref = dw_remove_display_by_businfo(businfo);
          if (removed_dref) {
             dw_emit_display_status_event(
-               DDCA_EVENT_DISPLAY_DISCONNECTED, removed_dref->drm_connector, removed_dref, removed_dref->io_path);
+               dw_subsystem_ctx, DDCA_EVENT_DISPLAY_DISCONNECTED, removed_dref->drm_connector, removed_dref, removed_dref->io_path);
             dref_unref(removed_dref);
-            ddc_syslog_all_display_refs("After display disconnected");
+            ddc_syslog_all_display_refs(dw_subsystem_ctx, "After display disconnected");
          }
       }
    }
@@ -559,7 +559,7 @@ void dw_update_bus_state_machine(DW_Context *ctx, int target_bus, bool force)
       g_mutex_unlock(&ctx->mutex);
 
       // Layer 5: Execute bus actions and events (Unlocked, may block)
-      execute_bus_actions(i, m_ctx, &transition, &snapshot, perform_recheck);
+      execute_bus_actions(i, ctx, m_ctx, &transition, &snapshot, perform_recheck);
 
       g_free(snapshot.drm_status);
       g_free(snapshot.drm_dpms);
@@ -607,38 +607,38 @@ void dw_sync_bus_state_machine_with_current_displays(DW_Context *ctx) {
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
-void record_active_callback_thread(GThread *pthread) {
+void record_active_callback_thread(DW_Context *ctx, GThread *pthread) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "pthread=%p", pthread);
 
-   g_mutex_lock(&dw_ctx.active_threads_mutex);
-   if (!dw_ctx.active_threads)
-      dw_ctx.active_threads = g_hash_table_new(g_direct_hash, g_direct_equal);
-   g_hash_table_add(dw_ctx.active_threads, pthread);
-   g_mutex_unlock(&dw_ctx.active_threads_mutex);
+   g_mutex_lock(&ctx->active_threads_mutex);
+   if (!ctx->active_threads)
+      ctx->active_threads = g_hash_table_new(g_direct_hash, g_direct_equal);
+   g_hash_table_add(ctx->active_threads, pthread);
+   g_mutex_unlock(&ctx->active_threads_mutex);
 
    DBGTRC_DONE(debug, TRACE_GROUP, "pthread=%p", pthread);
 }
 
-void remove_active_callback_thread(GThread *pthread) {
+void remove_active_callback_thread(DW_Context *ctx, GThread *pthread) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "pthread=%p", pthread);
 
-   g_mutex_lock(&dw_ctx.active_threads_mutex);
-   if (dw_ctx.active_threads) {
-      g_hash_table_remove(dw_ctx.active_threads, pthread);
+   g_mutex_lock(&ctx->active_threads_mutex);
+   if (ctx->active_threads) {
+      g_hash_table_remove(ctx->active_threads, pthread);
    }
-   g_mutex_unlock(&dw_ctx.active_threads_mutex);
+   g_mutex_unlock(&ctx->active_threads_mutex);
 
    DBGTRC_DONE(debug, TRACE_GROUP, "pthread=%p", pthread);
 }
 
-int active_callback_thread_ct() {
+int active_callback_thread_ct(DW_Context *ctx) {
    int ct = 0;
-   g_mutex_lock(&dw_ctx.active_threads_mutex);
-   if (dw_ctx.active_threads)
-      ct = g_hash_table_size(dw_ctx.active_threads);
-   g_mutex_unlock(&dw_ctx.active_threads_mutex);
+   g_mutex_lock(&ctx->active_threads_mutex);
+   if (ctx->active_threads)
+      ct = g_hash_table_size(ctx->active_threads);
+   g_mutex_unlock(&ctx->active_threads_mutex);
    return ct;
 }
 

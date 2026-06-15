@@ -28,12 +28,15 @@
 #include "util/string_util.h"
 #include "util/timestamp.h"
 #include "util/sysfs_util.h"
+#include "util/dbus_util.h"
 
 #include "base/core.h"
 #include "base/displays.h"
 #include "base/ddcutil_types_internal.h"
 #include "base/dsa2.h"
 #include "base/drm_connector_state.h"
+#include "dw_common.h"
+
 #include "base/i2c_bus_base.h"
 #include "base/parms.h"
 #include "base/rtti.h"
@@ -45,17 +48,16 @@
 #include "i2c/i2c_bus_core.h"
 #include "i2c/i2c_edid.h"
 
-#include "ddc/ddc_displays.h"
-#include "ddc/ddc_display_ref_reports.h"
 
 #include "dw_status_events.h"
-#include "dw_common.h"
 #include "dw_udev2.h"
 #include "dw_poll.h"
 #ifdef USE_X11
 #include "dw_xevent.h"
 #endif
 
+#include "ddc/ddc_displays.h"
+#include "ddc/ddc_display_ref_reports.h"
 #include "dw_main.h"
 
 
@@ -180,7 +182,7 @@ resolve_watch_mode(DDC_Watch_Mode initial_mode) {
  *  Used to provide a consistent baseline before starting the watch thread.
  */
 STATIC void
-ensure_initial_detection_and_sync() {
+ensure_initial_detection_and_sync(DW_Context *ctx) {
    g_mutex_lock(&all_display_refs_mutex);
    if (!all_display_refs || all_display_refs->len == 0) {
       SYSLOG2(DDCA_SYSLOG_NOTICE, "Performing initial display detection.");
@@ -194,9 +196,9 @@ ensure_initial_detection_and_sync() {
    }
    g_mutex_unlock(&all_display_refs_mutex);
 
-   g_mutex_lock(&dw_ctx.mutex);
-   dw_sync_bus_state_machine_with_current_displays(&dw_ctx);
-   g_mutex_unlock(&dw_ctx.mutex);
+   g_mutex_lock(&ctx->mutex);
+   dw_sync_bus_state_machine_with_current_displays(ctx);
+   g_mutex_unlock(&ctx->mutex);
 }
 
 /** Starts thread that watches for changes in display connection status.
@@ -207,7 +209,7 @@ ensure_initial_detection_and_sync() {
  *           -  DDCRC_ARG                event_classes == DDCA_EVENT_CLASS_NONE
  */
 Error_Info *
-dw_start_watch_displays(DDCA_Display_Event_Class event_classes) {
+dw_start_watch_displays(DW_Context *ctx, DDCA_Display_Event_Class event_classes) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP,
         "dw_watch_mode = %s, watch_thread=%p, event_classes=0x%02x, all_video_adapters_implement_drm=%s",
@@ -254,7 +256,7 @@ dw_start_watch_displays(DDCA_Display_Event_Class event_classes) {
       }
    }
 
-   ensure_initial_detection_and_sync();
+   ensure_initial_detection_and_sync(ctx);
 
    DDC_Watch_Mode resolved_watch_mode = resolve_watch_mode(watch_displays_mode);
 #ifdef USE_X11
@@ -272,7 +274,7 @@ dw_start_watch_displays(DDCA_Display_Event_Class event_classes) {
    }
 #endif
 
-   int calculated_watch_loop_millisec = dw_calc_watch_loop_millisec(&dw_ctx, resolved_watch_mode);
+   int calculated_watch_loop_millisec = dw_calc_watch_loop_millisec(ctx, resolved_watch_mode);
    // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "calc_watch_loop_millisec() returned %d", calculated_watch_loop_millisec);
    MSG_W_SYSLOG(DDCA_SYSLOG_NOTICE,
          "Watching for display connection changes, resolved watch mode = %s, poll loop interval = %d millisec",
@@ -286,12 +288,12 @@ dw_start_watch_displays(DDCA_Display_Event_Class event_classes) {
       err = ERRINFO_NEW(DDCRC_INVALID_OPERATION, "Watch thread already running");
    }
    else {
-      dw_ctx.watch_cancellable = g_cancellable_new();
+      ctx->watch_cancellable = g_cancellable_new();
 
       // Start watch thread
       Watch_Displays_Data * wdd = calloc(1, sizeof(Watch_Displays_Data));
       memcpy(wdd->marker, WATCH_DISPLAYS_DATA_MARKER, 4);
-      wdd->ctx = &dw_ctx;
+      wdd->ctx = ctx;
       wdd->main_process_id = pid();
       wdd->main_thread_id = tid();    // alt = syscall(SYS_gettid);
       // event_classes &= ~DDCA_EVENT_CLASS_DPMS;     // *** TEMP ***
@@ -329,8 +331,6 @@ bye:
    return err;
 }
 
-void process_screen_change_event(bool full_scan);
-
 /** Halts threads that watch for changes in display connection status.
  *
  *  @param   wait                if true, does not return until the watch thread exits,
@@ -340,7 +340,7 @@ void process_screen_change_event(bool full_scan);
  *  @retval  DDCRC_INVALID_OPERATION  watch thread not executing
  */
 DDCA_Status
-dw_stop_watch_displays(bool wait, DDCA_Display_Event_Class* enabled_classes_loc)
+dw_stop_watch_displays(DW_Context *ctx, bool wait, DDCA_Display_Event_Class* enabled_classes_loc)
 {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "wait=%s, watch_thread=%p", SBOOL(wait), watch_thread );
@@ -353,14 +353,14 @@ dw_stop_watch_displays(bool wait, DDCA_Display_Event_Class* enabled_classes_loc)
    g_mutex_lock(&watch_thread_mutex);
 
    if (watch_thread) {
-      g_cancellable_cancel(dw_ctx.watch_cancellable);
+      g_cancellable_cancel(ctx->watch_cancellable);
 
       // Reset the state machine to EMPTY. When the watch restarts (e.g. after resume), 
       // it should start from a clean slate to avoid ghost disconnect events 
       // caused by transiently unreadable EDIDs during hardware wake-up.
-      g_mutex_lock(&dw_ctx.mutex);
-      dw_clear_bus_state_machine(&dw_ctx);
-      g_mutex_unlock(&dw_ctx.mutex);
+      g_mutex_lock(&ctx->mutex);
+      dw_clear_bus_state_machine(ctx);
+      g_mutex_unlock(&ctx->mutex);
 
       // DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Waiting %d millisec for watch thread to terminate...", 4000);
       // usleep(4000*1000);  // greater than the sleep in watch_displays_using_poll()
@@ -370,8 +370,8 @@ dw_stop_watch_displays(bool wait, DDCA_Display_Event_Class* enabled_classes_loc)
       else {
          g_thread_unref(watch_thread);
       }
-      g_object_unref(dw_ctx.watch_cancellable);
-      dw_ctx.watch_cancellable = NULL;
+      g_object_unref(ctx->watch_cancellable);
+      ctx->watch_cancellable = NULL;
       watch_thread = NULL;
       global_wdd = NULL;
       if (enabled_classes_loc)
@@ -406,7 +406,7 @@ bool dw_is_watch_displays_executing() {
  *  @retval DDCRC_INVALID_OPERATION watch thread not executing
  */
 DDCA_Status
-dw_get_active_watch_classes(DDCA_Display_Event_Class * classes_loc) {
+dw_get_active_watch_classes(DW_Context *ctx, DDCA_Display_Event_Class * classes_loc) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "classes_loc = %p", classes_loc);
    assert(classes_loc);
@@ -432,19 +432,19 @@ dw_get_active_watch_classes(DDCA_Display_Event_Class * classes_loc) {
  *  @remark Error_Info comes from dw_start_watch_displays()
  */
 Error_Info *
-dw_redetect_displays() {
+dw_redetect_displays(DW_Context *ctx) {
    bool debug = false || debug_locks;
    DBGTRC_STARTING(debug, TRACE_GROUP, "all_displays=%p", all_display_refs);
    SYSLOG2(DDCA_SYSLOG_NOTICE, "Display redetection starting.");
 
    Error_Info * err = NULL;
    DDCA_Display_Event_Class enabled_classes = DDCA_EVENT_CLASS_NONE;
-   DDCA_Status active_rc = dw_get_active_watch_classes(&enabled_classes);
+   DDCA_Status active_rc = dw_get_active_watch_classes(ctx,&enabled_classes);
    DDCA_Status stop_watch_rc = DDCRC_OK;
 
    if (active_rc == DDCRC_OK) {
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling ddc_stop_watch_displays()");
-      stop_watch_rc = dw_stop_watch_displays(/*wait*/ true, &enabled_classes);
+      stop_watch_rc = dw_stop_watch_displays(ctx, /*wait*/ true, &enabled_classes);
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "ddc_stop_watch_displays() returned %s",
                                             psc_name(stop_watch_rc));
       if (stop_watch_rc != DDCRC_OK)
@@ -452,7 +452,7 @@ dw_redetect_displays() {
                                       psc_name(stop_watch_rc));
    }
 
-   g_mutex_lock(&dw_ctx.mutex);
+   g_mutex_lock(&ctx->mutex);
 
    g_mutex_lock(&all_display_refs_mutex);
    ddc_discard_detected_displays();
@@ -479,15 +479,15 @@ dw_redetect_displays() {
    g_mutex_lock(&all_display_refs_mutex);
    all_display_refs = ddc_detect_all_displays(&display_open_errors);
    g_mutex_unlock(&all_display_refs_mutex);
-   dw_sync_bus_state_machine_with_current_displays(&dw_ctx);
+   dw_sync_bus_state_machine_with_current_displays(ctx);
 
    if (debug) {
       ddc_dbgrpt_drefs("all_displays:", all_display_refs, 1);
    }
-   g_mutex_unlock(&dw_ctx.mutex);
+   g_mutex_unlock(&ctx->mutex);
 
    if (active_rc == DDCRC_OK && stop_watch_rc == DDCRC_OK) {
-      err = dw_start_watch_displays(enabled_classes);
+      err = dw_start_watch_displays(ctx, enabled_classes);
       if (err)
          MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "dw_start_watch_displays() returned %s",
                       errinfo_summary(err));
@@ -520,15 +520,15 @@ bool dw_is_running_under_powerdevil() {
  *
  *  @param settings  #DDCA_DW_Settings struct to fill in
  */
-void dw_get_display_watch_settings(DDCA_DW_Settings * settings) {
+void dw_get_display_watch_settings(DW_Context *ctx, DDCA_DW_Settings * settings) {
    assert(settings);
    // settings->watch_mode = dw_watch_mode;
 
    // settings->udev_watch_interval_millisec   = dw_ctx.udev_loop_ms;
-   settings->poll_watch_interval_millisec    = dw_ctx.poll_loop_ms;
-   settings->xevent_watch_interval_millisec  = dw_ctx.xevent_loop_ms;
+   settings->poll_watch_interval_millisec    = ctx->poll_loop_ms;
+   settings->xevent_watch_interval_millisec  = ctx->xevent_loop_ms;
 
-   settings->watch_retry_interval_millisec = dw_ctx.retry_sleep_factor_ms;
+   settings->watch_retry_interval_millisec = ctx->retry_sleep_factor_ms;
 }
 
 
@@ -536,13 +536,13 @@ void dw_get_display_watch_settings(DDCA_DW_Settings * settings) {
  *
  *  @param settings  #DDCA_DW_Settings struct containing the parameters
  */
-DDCA_Status dw_set_display_watch_settings(DDCA_DW_Settings * settings) {
+DDCA_Status dw_set_display_watch_settings(DW_Context *ctx, DDCA_DW_Settings * settings) {
    assert(settings);
    // dw_ctx.udev_loop_ms   =     settings->udev_watch_udev_interval_millisec;
-   dw_ctx.poll_loop_ms   =     settings->poll_watch_interval_millisec;
-   dw_ctx.xevent_loop_ms =     settings->xevent_watch_interval_millisec;
+   ctx->poll_loop_ms   =     settings->poll_watch_interval_millisec;
+   ctx->xevent_loop_ms =     settings->xevent_watch_interval_millisec;
 
-   dw_ctx.retry_sleep_factor_ms = settings->watch_retry_interval_millisec;
+   ctx->retry_sleep_factor_ms = settings->watch_retry_interval_millisec;
 
    return DDCRC_OK;
 }

@@ -38,6 +38,7 @@
 #include "sleep.h"
 #include "rtti.h"
 #include "vcp_version.h"
+#include "dw/dw_common.h"
 #include "ddc/ddc_display_ref_reports.h"
 
 #include "displays.h"
@@ -1469,7 +1470,7 @@ Display_Ref * get_dref_by_busno_or_connector(
       SEVEREMSG("Multiple non-removed displays on device %s detected. "
                 "All but the most recent are being marked DREF_DISCONNECTED.",
                 dpath_repr_t(&result->io_path));
-      ddc_syslog_all_display_refs("Multiple non-removed displays detected");
+      ddc_syslog_all_display_refs(&dw_ctx, "Multiple non-removed displays detected");
       for (int ndx = 0; ndx < all_display_refs->len; ndx++) {
          Display_Ref * cur_dref = g_ptr_array_index(all_display_refs, ndx);
          if (cur_dref->io_path.io_mode != DDCA_IO_I2C || cur_dref->disconnected)

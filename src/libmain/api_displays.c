@@ -483,7 +483,7 @@ ddca_redetect_displays() {
    // g_mutex_unlock(ddca_redetect_active_mutex);
 
    if (perform_detect) {
-      if (active_callback_thread_ct() > 0) {
+      if (active_callback_thread_ct(&dw_ctx) > 0) {
          SYSLOG2(DDCA_SYSLOG_ERROR, "Calling ddca_redetect_displays() when callback threads are active");
          SYSLOG2(DDCA_SYSLOG_ERROR, "Behavior is indeterminate.");
          // ddcrc = DDCRC_INVALID_OPERATION;
@@ -495,7 +495,7 @@ ddca_redetect_displays() {
       ddca_redetect_active = true;
 
       quiesce_api();
-      erec = dw_redetect_displays();
+      erec = dw_redetect_displays(&dw_ctx);
       ddcrc = ERRINFO_STATUS(erec);
       unquiesce_api();
       ddca_redetect_active = false;

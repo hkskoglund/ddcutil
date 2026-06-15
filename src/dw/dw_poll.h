@@ -19,8 +19,8 @@ Bit_Set_256 dw_get_present_i2c_buses();
 void dw_watch_loop_poll(Watch_Displays_Data *wdd);
 void dw_watch_loop_udev(Watch_Displays_Data *wdd);
 void dw_watch_loop_xevent(Watch_Displays_Data *wdd);
-void queue_process_screen_change_event(int target_bus, bool force, DDC_Watch_Mode watch_mode);
-void queue_tracked_buses(DDC_Watch_Mode watch_mode, const Bit_Set_256 *existing_buses);
+void queue_process_screen_change_event(DW_Context *ctx, int target_bus, bool force, DDC_Watch_Mode watch_mode);
+void queue_tracked_buses(DW_Context *ctx, DDC_Watch_Mode watch_mode, const Bit_Set_256 *existing_buses);
 
 void init_dw_poll();
 

@@ -21,7 +21,7 @@ void dw_watch_loop_xevent(Watch_Displays_Data *wdd) {
    while (!g_cancellable_is_cancelled(wdd->ctx->watch_cancellable)) {
       // Wait for X11 events or timeout using blocking poll.
       // This eliminates idle wakeups and reduces syscall overhead.
-      bool has_events = dw_xevent_wait(wdd->evdata, wdd->watch_loop_millisec);
+      bool has_events = dw_xevent_wait(wdd->ctx, wdd->evdata, wdd->watch_loop_millisec);
 
       if (g_cancellable_is_cancelled(wdd->ctx->watch_cancellable)) continue;
 
@@ -31,11 +31,11 @@ void dw_watch_loop_xevent(Watch_Displays_Data *wdd) {
          if (x11_buses) {
             DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Screen change event occurred");
             if (x11_buses->len == 0) {
-               queue_process_screen_change_event(-1, true, wdd->watch_mode);
+               queue_process_screen_change_event(wdd->ctx, -1, true, wdd->watch_mode);
             } else {
                for (guint i = 0; i < x11_buses->len; i++) {
                   int busno = g_array_index(x11_buses, int, i);
-                  queue_process_screen_change_event(busno, true, wdd->watch_mode);
+                  queue_process_screen_change_event(wdd->ctx, busno, true, wdd->watch_mode);
                }
             }
             g_array_free(x11_buses, TRUE);
@@ -43,7 +43,7 @@ void dw_watch_loop_xevent(Watch_Displays_Data *wdd) {
       }
 
       if (!has_events || dw_has_any_transitional_bus_machines(wdd->ctx)) {
-         queue_tracked_buses(wdd->watch_mode, NULL);
+         queue_tracked_buses(wdd->ctx, wdd->watch_mode, NULL);
       }
    }
 }

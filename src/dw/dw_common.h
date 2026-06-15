@@ -19,6 +19,10 @@
 #include "base/displays.h"
 #include "base/parms.h"
 
+/** Opaque handle for the display-watch subsystem context. */
+typedef struct dw_context_s DW_Context;
+
+// Subsystem headers
 #ifdef USE_X11
 #include "dw_xevent.h"
 #endif
@@ -41,7 +45,7 @@ typedef struct {
 } Bus_Machine_Context;
 
 /** Consolidates global mutable state for the display-watch subsystem. */
-typedef struct {
+struct dw_context_s {
    Bus_Machine_Context machines[I2C_BUS_MAX];
    uint16_t            udev_loop_ms;
    uint16_t            poll_loop_ms;
@@ -57,7 +61,8 @@ typedef struct {
    // Thread tracking state (moved from static scope)
    GMutex              active_threads_mutex;
    GHashTable *        active_threads;
-} DW_Context;
+};
+
 
 /** Singleton context instance for the subsystem. */
 extern DW_Context dw_ctx;
@@ -134,9 +139,9 @@ void dw_update_bus_state_machine(DW_Context *ctx, int target_bus, bool force);
 bool dw_has_any_transitional_bus_machines(DW_Context *ctx);
 void dw_clear_bus_state_machine(DW_Context *ctx);
 void dw_sync_bus_state_machine_with_current_displays(DW_Context *ctx);
-void record_active_callback_thread(GThread* thread);
-void remove_active_callback_thread(GThread* thread);
-int  active_callback_thread_ct();
+void record_active_callback_thread(DW_Context *ctx, GThread* thread);
+void remove_active_callback_thread(DW_Context *ctx, GThread* thread);
+int  active_callback_thread_ct(DW_Context *ctx);
 
 void init_dw_common();
 

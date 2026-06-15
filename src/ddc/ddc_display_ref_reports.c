@@ -70,7 +70,7 @@ struct Results_Table;
  *
  *  @param msg  Header message for the syslog entry.
  */
-void ddc_syslog_all_display_refs(const char * msg) {
+void ddc_syslog_all_display_refs(DW_Context *ctx, const char * msg) {
    GPtrArray * all_displays = ddc_get_all_display_refs();
    intmax_t tid = get_thread_id();
    int laptop_ct = 0;
@@ -98,7 +98,7 @@ void ddc_syslog_all_display_refs(const char * msg) {
       else external_ct++;
 
 #ifdef WATCH_DISPLAYS
-      if (!dw_ctx.enable_laptop_watch && is_laptop) {
+      if (ctx && !ctx->enable_laptop_watch && is_laptop) {
          continue;
       }
 #endif
