@@ -194,9 +194,9 @@ ensure_initial_detection_and_sync() {
    }
    g_mutex_unlock(&all_display_refs_mutex);
 
-   g_mutex_lock(&master_dw_mutex);
-   dw_sync_bus_state_machine_with_current_displays();
-   g_mutex_unlock(&master_dw_mutex);
+   g_mutex_lock(&dw_ctx.mutex);
+   dw_sync_bus_state_machine_with_current_displays(&dw_ctx);
+   g_mutex_unlock(&dw_ctx.mutex);
 }
 
 /** Starts thread that watches for changes in display connection status.
@@ -272,7 +272,7 @@ dw_start_watch_displays(DDCA_Display_Event_Class event_classes) {
    }
 #endif
 
-   int calculated_watch_loop_millisec = dw_calc_watch_loop_millisec(resolved_watch_mode);
+   int calculated_watch_loop_millisec = dw_calc_watch_loop_millisec(&dw_ctx, resolved_watch_mode);
    // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "calc_watch_loop_millisec() returned %d", calculated_watch_loop_millisec);
    MSG_W_SYSLOG(DDCA_SYSLOG_NOTICE,
          "Watching for display connection changes, resolved watch mode = %s, poll loop interval = %d millisec",
@@ -286,11 +286,12 @@ dw_start_watch_displays(DDCA_Display_Event_Class event_classes) {
       err = ERRINFO_NEW(DDCRC_INVALID_OPERATION, "Watch thread already running");
    }
    else {
-      dw_watch_cancellable = g_cancellable_new();
+      dw_ctx.watch_cancellable = g_cancellable_new();
 
       // Start watch thread
       Watch_Displays_Data * wdd = calloc(1, sizeof(Watch_Displays_Data));
       memcpy(wdd->marker, WATCH_DISPLAYS_DATA_MARKER, 4);
+      wdd->ctx = &dw_ctx;
       wdd->main_process_id = pid();
       wdd->main_thread_id = tid();    // alt = syscall(SYS_gettid);
       // event_classes &= ~DDCA_EVENT_CLASS_DPMS;     // *** TEMP ***
@@ -352,12 +353,12 @@ dw_stop_watch_displays(bool wait, DDCA_Display_Event_Class* enabled_classes_loc)
    g_mutex_lock(&watch_thread_mutex);
 
    if (watch_thread) {
-      g_cancellable_cancel(dw_watch_cancellable);
+      g_cancellable_cancel(dw_ctx.watch_cancellable);
 
       // Reset the state machine to EMPTY. When the watch restarts (e.g. after resume), 
       // it should start from a clean slate to avoid ghost disconnect events 
       // caused by transiently unreadable EDIDs during hardware wake-up.
-      dw_clear_bus_state_machine();
+      dw_clear_bus_state_machine(&dw_ctx);
 
       // DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Waiting %d millisec for watch thread to terminate...", 4000);
       // usleep(4000*1000);  // greater than the sleep in watch_displays_using_poll()
@@ -367,8 +368,8 @@ dw_stop_watch_displays(bool wait, DDCA_Display_Event_Class* enabled_classes_loc)
       else {
          g_thread_unref(watch_thread);
       }
-      g_object_unref(dw_watch_cancellable);
-      dw_watch_cancellable = NULL;
+      g_object_unref(dw_ctx.watch_cancellable);
+      dw_ctx.watch_cancellable = NULL;
       watch_thread = NULL;
       global_wdd = NULL;
       if (enabled_classes_loc)
@@ -436,7 +437,7 @@ dw_redetect_displays() {
    DDCA_Status active_rc = dw_get_active_watch_classes(&enabled_classes);
    DDCA_Status stop_watch_rc = DDCRC_OK;
 
-   g_mutex_lock(&master_dw_mutex);
+   g_mutex_lock(&dw_ctx.mutex);
 
    if (active_rc == DDCRC_OK) {
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling ddc_stop_watch_displays()");
@@ -473,7 +474,7 @@ dw_redetect_displays() {
    g_mutex_lock(&all_display_refs_mutex);
    all_display_refs = ddc_detect_all_displays(&display_open_errors);
    g_mutex_unlock(&all_display_refs_mutex);
-   dw_sync_bus_state_machine_with_current_displays();
+   dw_sync_bus_state_machine_with_current_displays(&dw_ctx);
 
    if (debug) {
       ddc_dbgrpt_drefs("all_displays:", all_display_refs, 1);
@@ -492,7 +493,7 @@ dw_redetect_displays() {
       MSG_W_SYSLOG(DDCA_SYSLOG_WARNING,
             "watch displays not started because not running at start of redetection");
    
-   g_mutex_unlock(&master_dw_mutex);
+   g_mutex_unlock(&dw_ctx.mutex);
 
    SYSLOG2(DDCA_SYSLOG_NOTICE, "Display redetection finished.");
    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "all_displays=%p, all_displays->len = %d",
@@ -518,11 +519,11 @@ void dw_get_display_watch_settings(DDCA_DW_Settings * settings) {
    assert(settings);
    // settings->watch_mode = dw_watch_mode;
 
-   // settings->udev_watch_interval_millisec   = udev_watch_loop_millisec;
-   settings->poll_watch_interval_millisec    = poll_watch_loop_millisec;
-   settings->xevent_watch_interval_millisec  = xevent_watch_loop_millisec;
+   // settings->udev_watch_interval_millisec   = dw_ctx.udev_loop_ms;
+   settings->poll_watch_interval_millisec    = dw_ctx.poll_loop_ms;
+   settings->xevent_watch_interval_millisec  = dw_ctx.xevent_loop_ms;
 
-   settings->watch_retry_interval_millisec = retry_thread_sleep_factor_millisec;
+   settings->watch_retry_interval_millisec = dw_ctx.retry_sleep_factor_ms;
 }
 
 
@@ -532,11 +533,11 @@ void dw_get_display_watch_settings(DDCA_DW_Settings * settings) {
  */
 DDCA_Status dw_set_display_watch_settings(DDCA_DW_Settings * settings) {
    assert(settings);
-   // udev_watch_loop_millisec   =     settings->udev_watch_udev_interval_millisec;
-   poll_watch_loop_millisec   =     settings->poll_watch_interval_millisec;
-   xevent_watch_loop_millisec =     settings->xevent_watch_interval_millisec;
+   // dw_ctx.udev_loop_ms   =     settings->udev_watch_udev_interval_millisec;
+   dw_ctx.poll_loop_ms   =     settings->poll_watch_interval_millisec;
+   dw_ctx.xevent_loop_ms =     settings->xevent_watch_interval_millisec;
 
-   retry_thread_sleep_factor_millisec = settings->watch_retry_interval_millisec;
+   dw_ctx.retry_sleep_factor_ms = settings->watch_retry_interval_millisec;
 
    return DDCRC_OK;
 }

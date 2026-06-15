@@ -6,11 +6,13 @@
 #ifndef DW_WORKER_H_
 #define DW_WORKER_H_
 
+#include "dw_common.h"
+
 #include <stdbool.h>
 
 void dw_worker_init();
 void dw_worker_deinit();
-void dw_worker_queue_bus_scan(int busno, bool force);
-void dw_worker_queue_full_scan(bool force);
+void dw_worker_queue_bus_scan(DW_Context *ctx, int busno, bool force);
+void dw_worker_queue_full_scan(DW_Context *ctx, bool force);
 
 #endif /* DW_WORKER_H_ */

@@ -13,9 +13,9 @@
 /** Polling loop for Watch_Mode_Udev. */
 void dw_watch_loop_udev(Watch_Displays_Data *wdd) {
    dw_udev_setup_monitor();
-   while (!g_cancellable_is_cancelled(dw_watch_cancellable)) {
-      GPtrArray *events = dw_udev_watch(wdd->watch_loop_millisec);
-      if (g_cancellable_is_cancelled(dw_watch_cancellable)) {
+   while (!g_cancellable_is_cancelled(wdd->ctx->watch_cancellable)) {
+      GPtrArray *events = dw_udev_watch(wdd->ctx, wdd->watch_loop_millisec);
+      if (g_cancellable_is_cancelled(wdd->ctx->watch_cancellable)) {
          if (events) g_ptr_array_free(events, true);
          continue;
       }

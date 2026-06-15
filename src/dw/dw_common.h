@@ -23,25 +23,53 @@
 #include "dw_xevent.h"
 #endif
 
-extern uint16_t   udev_watch_loop_millisec;
-extern uint16_t   poll_watch_loop_millisec;
-extern uint16_t   xevent_watch_loop_millisec;
-extern int        retry_thread_sleep_factor_millisec;
-extern _Atomic bool is_system_preparing_for_sleep;
-extern _Atomic bool dw_resume_scan_needed;
-extern _Atomic uint64_t last_bus_scan_nanos;
-extern bool enable_dw_start_check_dev_i2c_devices_rw;
-extern GCancellable *   dw_watch_cancellable;
-extern GMutex     master_dw_mutex;
-extern bool       watch_laptops;
+typedef enum {
+   BUS_ST_EMPTY,
+   BUS_ST_ATTACHING,
+   BUS_ST_READY,
+   BUS_ST_DETACHING,
+   BUS_ST_RECHECKING, // Integrated DDC health/retry state
+} Bus_Status_State;
 
-uint32_t  dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode);
-uint32_t  dw_split_sleep(int watch_loop_millisec);
+typedef struct {
+   Bus_Status_State state;
+   uint64_t         state_start_nanos;
+   uint64_t         last_recheck_nanos;
+   bool             unstable_bus;
+   char *           sysfs_status;
+   char *           sysfs_dpms;
+} Bus_Machine_Context;
+
+/** Consolidates global mutable state for the display-watch subsystem. */
+typedef struct {
+   Bus_Machine_Context machines[I2C_BUS_MAX];
+   uint16_t            udev_loop_ms;
+   uint16_t            poll_loop_ms;
+   uint16_t            xevent_loop_ms;
+   int                 retry_sleep_factor_ms;
+   _Atomic bool        is_sleeping;
+   _Atomic bool        resume_scan_needed;
+   GCancellable *      watch_cancellable;
+   _Atomic uint64_t    last_scan_nanos;
+   GMutex              mutex;
+   bool                enable_laptop_watch;
+
+   // Thread tracking state (moved from static scope)
+   GMutex              active_threads_mutex;
+   GHashTable *        active_threads;
+} DW_Context;
+
+/** Singleton context instance for the subsystem. */
+extern DW_Context dw_ctx;
+
+uint32_t  dw_calc_watch_loop_millisec(DW_Context *ctx, DDC_Watch_Mode watch_mode);
+uint32_t  dw_split_sleep(DW_Context *ctx, int watch_loop_millisec);
 void      dw_terminate_if_invalid_thread_or_process(pid_t cur_pid, pid_t cur_tid);
 
 #define WATCH_DISPLAYS_DATA_MARKER "WDDM"
 typedef struct {
    char                     marker[4];
+   DW_Context *             ctx;
    pid_t                    main_process_id;
    pid_t                    main_thread_id;
    DDCA_Display_Event_Class event_classes;
@@ -70,31 +98,42 @@ Bit_Set_256 ddc_i2c_check_bus_asleep(
       GArray*      events_queue);
 #endif
 
-typedef enum {
-   BUS_ST_EMPTY,
-   BUS_ST_ATTACHING,
-   BUS_ST_READY,
-   BUS_ST_DETACHING,
-   BUS_ST_RECHECKING, // Integrated DDC health/retry state
-} Bus_Status_State;
-
 const char * bus_status_state_name(Bus_Status_State state);
 
+/** Captures the hardware state for logic evaluation. 
+ *  Separated to allow for unit testing with mocked snapshots. */
 typedef struct {
-   Bus_Status_State state;
-   uint64_t         state_start_nanos;
-   uint64_t         last_recheck_nanos;
-   bool             unstable_bus;
-   char *           sysfs_status;
-   char *           sysfs_dpms;
-} Bus_Machine_Context;
+   bool hardware_present;
+   I2C_Bus_Info *businfo;
+   bool is_laptop;
+   bool dref_exists;
+   bool ddc_working;
+   char *drm_status;
+   char *drm_dpms;
+} Bus_Snapshot;
 
-extern Bus_Machine_Context bus_status_machines[I2C_BUS_MAX];
+/** Deterministic result of a state machine step. */
+typedef struct {
+   Bus_Status_State next_state;
+   bool emit_connected;
+   bool emit_disconnected;
+} Bus_Transition;
 
-void dw_update_bus_state_machine(int target_bus, bool force);
-bool dw_has_any_transitional_bus_machines();
-void dw_clear_bus_state_machine();
-void dw_sync_bus_state_machine_with_current_displays();
+/** Pure logic function: determines next state based on current state and hardware.
+ *  Exposed internally for unit testing. */
+Bus_Transition dw_step_bus_machine(
+      DW_Context *ctx,
+      Bus_Status_State state,
+      uint32_t elapsed_ms,
+      const Bus_Snapshot *snapshot,
+      bool unstable_bus);
+
+void dw_snapshot_hardware(DW_Context *ctx, int busno, Bus_Snapshot *snapshot, Bus_Status_State current_state, bool force_ddc_probe);
+
+void dw_update_bus_state_machine(DW_Context *ctx, int target_bus, bool force);
+bool dw_has_any_transitional_bus_machines(DW_Context *ctx);
+void dw_clear_bus_state_machine(DW_Context *ctx);
+void dw_sync_bus_state_machine_with_current_displays(DW_Context *ctx);
 void record_active_callback_thread(GThread* thread);
 void remove_active_callback_thread(GThread* thread);
 int  active_callback_thread_ct();

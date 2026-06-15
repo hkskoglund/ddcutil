@@ -125,11 +125,11 @@ static void log_excluded_udev_event_details(Udev_Event_Detail * detail, bool deb
  *  @retval true    The event should be excluded (ignored)
  *  @retval false   The event should be processed
  */
-static bool exclude_event(Udev_Event_Detail * detail, bool debug) {
+static bool exclude_event(DW_Context *ctx, Udev_Event_Detail * detail, bool debug) {
    const char* exclusion_reason = NULL;
 
    // Ignore udev events if the system is preparing for sleep.
-   if (is_system_preparing_for_sleep) {
+   if (ctx->is_sleeping) {
       exclusion_reason = "System preparing for sleep";
        SYSLOG2(DDCA_SYSLOG_NOTICE, "Ignoring udev event: %s.", exclusion_reason);
        log_excluded_udev_event_details(detail, debug, exclusion_reason);
@@ -147,13 +147,13 @@ static bool exclude_event(Udev_Event_Detail * detail, bool debug) {
  *  @return GPtrArray of Udev_Event_Detail* if events detected, NULL on timeout/termination.
  *          The caller is responsible for freeing the array and its contents.
  */
-GPtrArray * dw_udev_watch(int watch_loop_millisec) {
+GPtrArray * dw_udev_watch(DW_Context *ctx, int watch_loop_millisec) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "watch_loop_millisec=%d", watch_loop_millisec);
 
    GPtrArray * events = NULL;
 
-   while (!events && !g_cancellable_is_cancelled(dw_watch_cancellable)) {
+   while (!events && !g_cancellable_is_cancelled(ctx->watch_cancellable)) {
       GPollFD fds[2] = {0};
       int nfds = 0;
       int monitor_idx = -1;
@@ -167,7 +167,7 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
          }
       }
 
-      if (dw_watch_cancellable && g_cancellable_make_pollfd(dw_watch_cancellable, &fds[nfds])) {
+      if (ctx->watch_cancellable && g_cancellable_make_pollfd(ctx->watch_cancellable, &fds[nfds])) {
          nfds++;
       }
 
@@ -206,7 +206,7 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
 
                Udev_Event_Detail * detail = collect_udev_event_detail(dev);
                int busno = -1;
-               if (!exclude_event(detail, debug)) {
+               if (!exclude_event(ctx, detail, debug)) {
                   DBGTRC(debug, DDCA_TRC_NONE, "Udev event detected");
                   SYSLOG2(DDCA_SYSLOG_NOTICE, "Udev event detected");
 
@@ -267,14 +267,14 @@ GPtrArray * dw_udev_watch(int watch_loop_millisec) {
             }
          }
          else if (monitor_idx != -1 && (fds[monitor_idx].revents & (G_IO_ERR | G_IO_HUP | G_IO_NVAL))) {
-               if (is_system_preparing_for_sleep) {
+               if (ctx->is_sleeping) {
                   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Udev monitor FD error (0x%04x) during sleep preparation. Ignoring.", fds[monitor_idx].revents);
                   goto bye;
                }
                DBGTRC(true, DDCA_TRC_NONE, "Udev monitor FD error: 0x%04x. Terminating watch.", fds[monitor_idx].revents);
                SYSLOG2(DDCA_SYSLOG_ERROR, "Udev monitor FD error: 0x%04x. Terminating watch.", fds[monitor_idx].revents);
-               if (dw_watch_cancellable) {
-                   g_cancellable_cancel(dw_watch_cancellable);
+               if (ctx->watch_cancellable) {
+                   g_cancellable_cancel(ctx->watch_cancellable);
                }
                break;
          }

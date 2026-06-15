@@ -12,6 +12,7 @@
 #include <glib-2.0/glib.h>
 #include <stdbool.h>
 #include "public/ddcutil_types.h"
+#include "dw_common.h"
 #include "util/udev_util.h"
 /** \endcond */
 
@@ -25,7 +26,7 @@ typedef struct {
 void dw_udev_stop_monitor();
 void dw_udev_setup_monitor();
 
-GPtrArray * dw_udev_watch(int watch_loop_millisec); // Returns array of Udev_Event_Result *
+GPtrArray * dw_udev_watch(DW_Context *ctx, int watch_loop_millisec); // Returns array of Udev_Event_Result *
 
 void init_dw_udev2();
 #endif /* DW_UDEV2_H_ */

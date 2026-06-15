@@ -21,6 +21,7 @@ static _Atomic bool  bus_probes_pending[I2C_BUS_MAX];
 static _Atomic bool  full_scan_is_queued = false;
 
 typedef struct {
+   DW_Context *ctx;
    int target_bus;
    bool force;
 } DW_Update_Task;
@@ -33,8 +34,8 @@ static void dw_prober_worker(gpointer data, gpointer user_data) {
     int bus = task->target_bus;
     bool force = task->force;
     
-    if (!g_cancellable_is_cancelled(dw_watch_cancellable)) {
-        invoke_process_screen_change_event(bus, force);
+    if (!g_cancellable_is_cancelled(task->ctx->watch_cancellable)) {
+        invoke_process_screen_change_event(task->ctx, bus, force);
     }
 
     if (bus >= 0 && bus < I2C_BUS_MAX) {
@@ -68,16 +69,23 @@ void dw_worker_deinit() {
 }
 
 /** Internal helper to allocate and push a task. */
-static void push_bus_task_internal(int busno, bool force) {
-    if (g_cancellable_is_cancelled(dw_watch_cancellable)) 
+static void push_bus_task_internal(DW_Context *ctx, int busno, bool force) {
+    if (g_cancellable_is_cancelled(ctx->watch_cancellable)) 
         return;
 
     if (!atomic_exchange(&bus_probes_pending[busno], true)) {
         DW_Update_Task *task = malloc(sizeof(DW_Update_Task));
         if (task) {
+            task->ctx = ctx;
             task->target_bus = busno;
             task->force = force;
-            g_thread_pool_push(dw_prober_pool, task, NULL);
+            GError *err = NULL;
+            if (!g_thread_pool_push(dw_prober_pool, task, &err)) {
+                SYSLOG2(DDCA_SYSLOG_ERROR, "Worker pool push failed: %s", err->message);
+                g_error_free(err);
+                atomic_store(&bus_probes_pending[busno], false);
+                free(task);
+            }
         } else {
             atomic_store(&bus_probes_pending[busno], false);
         }
@@ -85,36 +93,36 @@ static void push_bus_task_internal(int busno, bool force) {
 }
 
 /** Queues a probe task for a specific I2C bus. */
-void dw_worker_queue_bus_scan(int busno, bool force) {
+void dw_worker_queue_bus_scan(DW_Context *ctx, int busno, bool force) {
     if (busno < 0 || busno >= I2C_BUS_MAX) return;
 
     g_mutex_lock(&prober_pool_mutex);
     if (!dw_prober_pool) {
         g_mutex_unlock(&prober_pool_mutex);
-        invoke_process_screen_change_event(busno, force);
+        invoke_process_screen_change_event(ctx, busno, force);
         return;
     }
-    push_bus_task_internal(busno, force);
+    push_bus_task_internal(ctx, busno, force);
     g_mutex_unlock(&prober_pool_mutex);
 }
 
 /** Queues probe tasks for all existing and tracked I2C buses. */
-void dw_worker_queue_full_scan(bool force) {
+void dw_worker_queue_full_scan(DW_Context *ctx, bool force) {
     g_mutex_lock(&prober_pool_mutex);
     if (!dw_prober_pool) {
         g_mutex_unlock(&prober_pool_mutex);
-        invoke_process_screen_change_event(-1, force);
+        invoke_process_screen_change_event(ctx, -1, force);
         return;
     }
 
-    if (g_cancellable_is_cancelled(dw_watch_cancellable))
+    if (g_cancellable_is_cancelled(ctx->watch_cancellable))
         return;
 
     if (!atomic_exchange(&full_scan_is_queued, true)) {
         Bit_Set_256 existing = dw_get_present_i2c_buses();
         for (int i = 0; i < I2C_BUS_MAX; i++) {
-            if (bs256_contains(existing, i) || bus_status_machines[i].state != BUS_ST_EMPTY) {
-                push_bus_task_internal(i, force);
+            if (bs256_contains(existing, i) || ctx->machines[i].state != BUS_ST_EMPTY) {
+                push_bus_task_internal(ctx, i, force);
             }
         }
         atomic_store(&full_scan_is_queued, false);

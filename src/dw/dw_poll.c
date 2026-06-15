@@ -111,20 +111,20 @@ Bit_Set_256 dw_get_present_i2c_buses() {
  */
 void queue_process_screen_change_event(int target_bus, bool force, DDC_Watch_Mode watch_mode) {
    // Gateway 1: Reject all tasks while system is going to sleep.
-   if (is_system_preparing_for_sleep || g_cancellable_is_cancelled(dw_watch_cancellable)) return;
+   if (dw_ctx.is_sleeping || g_cancellable_is_cancelled(dw_ctx.watch_cancellable)) return;
 
    // Gateway 2: Manage resume stabilization.
-   if (dw_resume_scan_needed) {
+   if (dw_ctx.resume_scan_needed) {
       uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
       if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
-         dw_resume_scan_needed = false;
+         dw_ctx.resume_scan_needed = false;
          SYSLOG2(DDCA_SYSLOG_NOTICE, "Resume stabilization period ended. Performing recovery scan.");
          if (watch_mode == Watch_Mode_Udev) {
             dw_udev_setup_monitor();
          }
-         g_mutex_lock(&master_dw_mutex);
-         dw_sync_bus_state_machine_with_current_displays();
-         g_mutex_unlock(&master_dw_mutex);
+         g_mutex_lock(&dw_ctx.mutex);
+         dw_sync_bus_state_machine_with_current_displays(&dw_ctx);
+         g_mutex_unlock(&dw_ctx.mutex);
          // Upgrade this request to a full scan to ensure everything is caught up.
          target_bus = -1;
          force = true;
@@ -136,9 +136,9 @@ void queue_process_screen_change_event(int target_bus, bool force, DDC_Watch_Mod
    if (target_bus == -2) return; // Maintenance call handled.
 
    if (target_bus == -1) {
-       dw_worker_queue_full_scan(force);
+       dw_worker_queue_full_scan(&dw_ctx, force);
    } else {
-       dw_worker_queue_bus_scan(target_bus, force);
+       dw_worker_queue_bus_scan(&dw_ctx, target_bus, force);
    }
 }
 
@@ -165,7 +165,7 @@ void queue_tracked_buses(DDC_Watch_Mode watch_mode, const Bit_Set_256 *existing_
 
    bool any_bus_queued = false;
    for (int i = 0; i < I2C_BUS_MAX; i++) {
-      bool is_tracked = (bus_status_machines[i].state != BUS_ST_EMPTY);
+      bool is_tracked = (dw_ctx.machines[i].state != BUS_ST_EMPTY);
       bool discovery_hit = (discovery_loop && bs256_contains(existing, i));
 
       if (is_tracked || discovery_hit) {
@@ -181,45 +181,45 @@ void queue_tracked_buses(DDC_Watch_Mode watch_mode, const Bit_Set_256 *existing_
 }
 
 /** Updates the bus state machine in response to a screen change event. */
-void process_screen_change_event(int target_bus, bool force) {
+void process_screen_change_event(DW_Context *ctx, int target_bus, bool force) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "target_bus=%d", target_bus);
-   dw_update_bus_state_machine(target_bus, force);
+   dw_update_bus_state_machine(ctx, target_bus, force);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
 /** Orchestrates the processing of a screen change event with proper locking. */
-void invoke_process_screen_change_event(int target_bus, bool force) {
+void invoke_process_screen_change_event(DW_Context *ctx, int target_bus, bool force) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "target_bus=%d", target_bus);
 
-   if (is_system_preparing_for_sleep) {
+   if (ctx->is_sleeping) {
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "System preparing for sleep. Skipping event processing.");
       DBGTRC_DONE(debug, DDCA_TRC_NONE, "");
       return;
    }
    
-   process_screen_change_event(target_bus, force);
+   process_screen_change_event(ctx, target_bus, force);
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "");
 }
 
 /** Callback function to update the is_system_preparing_for_sleep flag. */
 static void dw_prepare_for_sleep_callback(bool preparing) {
    if (preparing) {
-      is_system_preparing_for_sleep = true;
+      dw_ctx.is_sleeping = true;
       dw_udev_stop_monitor();
       
-      g_mutex_lock(&master_dw_mutex);
-      dw_clear_bus_state_machine();
-      g_mutex_unlock(&master_dw_mutex);
+      g_mutex_lock(&dw_ctx.mutex);
+      dw_clear_bus_state_machine(&dw_ctx);
+      g_mutex_unlock(&dw_ctx.mutex);
       
-      dw_resume_scan_needed = false;
+      dw_ctx.resume_scan_needed = false;
    } else {
-      is_system_preparing_for_sleep = false;
-      dw_resume_scan_needed = true;
+      dw_ctx.is_sleeping = false;
+      dw_ctx.resume_scan_needed = true;
    }
-   SYSLOG2(DDCA_SYSLOG_NOTICE, "System is %s for sleep. is_system_preparing_for_sleep = %s",
-           preparing ? "preparing" : "resuming", sbool(is_system_preparing_for_sleep));
+   SYSLOG2(DDCA_SYSLOG_NOTICE, "System is %s for sleep. is_sleeping = %s",
+           preparing ? "preparing" : "resuming", sbool(dw_ctx.is_sleeping));
 }
 
 static void dispatch_watch_loop(Watch_Displays_Data *wdd) {
@@ -255,9 +255,9 @@ gpointer dw_watch_display_connections(gpointer data) {
           sbool(wdd->event_classes & DDCA_EVENT_CLASS_DPMS));
 #endif
 
-   g_mutex_lock(&master_dw_mutex);
-   dw_sync_bus_state_machine_with_current_displays();
-   g_mutex_unlock(&master_dw_mutex);
+   g_mutex_lock(&wdd->ctx->mutex);
+   dw_sync_bus_state_machine_with_current_displays(wdd->ctx);
+   g_mutex_unlock(&wdd->ctx->mutex);
 
    dw_worker_init();
 

@@ -360,7 +360,7 @@ bool dw_xevent_wait(XEvent_Data * evdata, int timeout_ms) {
    fds[nfds].events = G_IO_IN;
    nfds++;
 
-   if (dw_watch_cancellable && g_cancellable_make_pollfd(dw_watch_cancellable, &fds[nfds])) {
+   if (dw_ctx.watch_cancellable && g_cancellable_make_pollfd(dw_ctx.watch_cancellable, &fds[nfds])) {
       nfds++;
    }
 

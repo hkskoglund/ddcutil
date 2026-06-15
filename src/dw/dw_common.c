@@ -83,20 +83,18 @@ static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
  * Global state
  * ========================= */
 
-Bus_Machine_Context bus_status_machines[I2C_BUS_MAX];
-
-uint16_t udev_watch_loop_millisec = DEFAULT_UDEV_WATCH_LOOP_MILLISEC;
-uint16_t poll_watch_loop_millisec = DEFAULT_POLL_WATCH_LOOP_MILLISEC;
-uint16_t xevent_watch_loop_millisec = DEFAULT_XEVENT_WATCH_LOOP_MILLISEC;
-int      retry_thread_sleep_factor_millisec = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLISEC;
-
-_Atomic bool is_system_preparing_for_sleep = false;
-_Atomic bool dw_resume_scan_needed = false;
-
-GCancellable * dw_watch_cancellable = NULL;
-_Atomic uint64_t last_bus_scan_nanos = 0;
-GMutex master_dw_mutex;
-bool watch_laptops = false;
+DW_Context dw_ctx = {
+   .udev_loop_ms = DEFAULT_UDEV_WATCH_LOOP_MILLISEC,
+   .poll_loop_ms = DEFAULT_POLL_WATCH_LOOP_MILLISEC,
+   .xevent_loop_ms = DEFAULT_XEVENT_WATCH_LOOP_MILLISEC,
+   .retry_sleep_factor_ms = WATCH_RETRY_THREAD_SLEEP_FACTOR_MILLISEC,
+   .is_sleeping = false,
+   .resume_scan_needed = false,
+   .watch_cancellable = NULL,
+   .last_scan_nanos = 0,
+   .enable_laptop_watch = false,
+   .active_threads = NULL,
+};
 
 #define STABILIZATION_MS 3000       // for unstable/slow buses
 #define STABILIZATION_MS_FAST 1500  // for typical buses
@@ -125,11 +123,11 @@ const char *bus_status_state_name(Bus_Status_State state) {
  * * @param  watch_mode  The current watch mode (Udev, Xevent, or Poll).
  * @return The loop interval in milliseconds.
  */
-uint32_t dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode) {
+uint32_t dw_calc_watch_loop_millisec(DW_Context *ctx, DDC_Watch_Mode watch_mode) {
    switch (watch_mode) {
-   case Watch_Mode_Udev:   return udev_watch_loop_millisec;
-   case Watch_Mode_Xevent: return xevent_watch_loop_millisec;
-   case Watch_Mode_Poll:   return poll_watch_loop_millisec;
+   case Watch_Mode_Udev:   return ctx->udev_loop_ms;
+   case Watch_Mode_Xevent: return ctx->xevent_loop_ms;
+   case Watch_Mode_Poll:   return ctx->poll_loop_ms;
    default:
       PROGRAM_LOGIC_ERROR("Unexpected or unresolved watch_mode: %d", watch_mode);
       return DEFAULT_POLL_WATCH_LOOP_MILLISEC;
@@ -140,12 +138,12 @@ uint32_t dw_calc_watch_loop_millisec(DDC_Watch_Mode watch_mode) {
  * * @param  watch_loop_millisec  Total desired sleep time.
  * @return The actual number of milliseconds slept.
  */
-uint32_t dw_split_sleep(int watch_loop_millisec) {
+uint32_t dw_split_sleep(DW_Context *ctx, int watch_loop_millisec) {
    assert(watch_loop_millisec > 0);
    
-   if (dw_watch_cancellable) {
+   if (ctx->watch_cancellable) {
        GPollFD poll_fd;
-       if (g_cancellable_make_pollfd(dw_watch_cancellable, &poll_fd)) {
+       if (g_cancellable_make_pollfd(ctx->watch_cancellable, &poll_fd)) {
            g_poll(&poll_fd, 1, watch_loop_millisec);
        } else {
            g_usleep(watch_loop_millisec * 1000);
@@ -178,18 +176,9 @@ void dw_free_watch_displays_data(Watch_Displays_Data *wdd) {
  * LAYER 1 — Hardware Snapshot Layer (PURE READS)
  * ============================================================ */
 
-typedef struct {
-   bool hardware_present;
-   I2C_Bus_Info *businfo;
-   bool is_laptop;
-   bool dref_exists;
-   bool ddc_working;
-   char *drm_status;
-   char *drm_dpms;
-} Bus_Snapshot;
-
 static bool is_unstable_i2c_bus(int busno, const char *bus_name)
 {
+   // Optimization: Caller often already has businfo
    if (bus_name && (ascii_strcasestr(bus_name, "aux") != NULL || 
                     strstr(bus_name, "DPMST") != NULL)) {
       return true;
@@ -207,7 +196,7 @@ static bool is_unstable_i2c_bus(int busno, const char *bus_name)
  * @param  snapshot  Output structure to fill with hardware details.
  * @param  force_ddc_probe If true, bypass sysfs status optimizations.
  */
-static void snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_State current_state, bool force_ddc_probe)
+void dw_snapshot_hardware(DW_Context *ctx, int busno, Bus_Snapshot *snapshot, Bus_Status_State current_state, bool force_ddc_probe)
 {
    memset(snapshot, 0, sizeof(Bus_Snapshot));
    bool hardware_exists = i2c_device_exists(busno);
@@ -252,7 +241,7 @@ static void snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_Stat
 
       if (!skip_ddc_probe) {
          bool skip_laptop_probe = false;
-         if (!watch_laptops && cached_businfo && (cached_businfo->flags & I2C_BUS_LAPTOP)) {
+         if (!ctx->enable_laptop_watch && cached_businfo && (cached_businfo->flags & I2C_BUS_LAPTOP)) {
             skip_laptop_probe = true;
          }
          if (!skip_laptop_probe)
@@ -285,12 +274,6 @@ static void snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_Stat
  * LAYERS 2 & 3 — Unified Pure Policy & State Machine
  * ============================================================ */
 
-typedef struct {
-   Bus_Status_State next_state;
-   bool emit_connected;
-   bool emit_disconnected;
-} Bus_Transition;
-
 /** Implements the pure state transition logic combined with evaluation policy.
  * * @param  state        Current machine state.
  * @param  elapsed_ms   Milliseconds elapsed in current state.
@@ -298,14 +281,15 @@ typedef struct {
  * @param  unstable_bus Checked topology flag indicating a slow/unstable connection.
  * @return A transition object describing the next state and required side effects.
  */
-static Bus_Transition step_machine(
+Bus_Transition dw_step_bus_machine(
+      DW_Context *ctx,
       Bus_Status_State state,
       uint32_t elapsed_ms,
       const Bus_Snapshot *snapshot,
       bool unstable_bus)
 {
    // Policy filtering: Immediately drop tracking if the bus configuration is ignored
-   if (!watch_laptops && snapshot->is_laptop) {
+   if (!ctx->enable_laptop_watch && snapshot->is_laptop) {
       return (Bus_Transition){ .next_state = BUS_ST_EMPTY };
    }
 
@@ -381,6 +365,7 @@ static Bus_Transition step_machine(
  * @param  snapshot    The hardware status snapshot used for the decision.
  */
 static void apply_transition(int busno,
+                             DW_Context *dw_subsystem_ctx,
                              Bus_Machine_Context *ctx,
                              const Bus_Transition *transition,
                              const Bus_Snapshot *snapshot)
@@ -417,12 +402,12 @@ static void apply_transition(int busno,
            
            if (dref && !snapshot->ddc_working) {
               DBGTRC(debug, TRACE_GROUP, "Bus %d: triggering DDC probe (elapsed %u ms)", busno, elapsed_ms);
-              g_mutex_unlock(&master_dw_mutex);
+              g_mutex_unlock(&dw_subsystem_ctx->mutex);
               dref_lock(dref);
               dref->flags &= ~(DREF_DDC_COMMUNICATION_WORKING | DREF_DDC_COMMUNICATION_CHECKED | DREF_DDC_BUSY);
               Error_Info * err = ddc_initial_checks_by_dref(dref, false);
               dref_unlock(dref);
-              g_mutex_lock(&master_dw_mutex);
+              g_mutex_lock(&dw_subsystem_ctx->mutex);
               ERRINFO_FREE_WITH_REPORT(err, is_report_ddc_errors_enabled());
            }
            if (dref) dref_unref(dref);
@@ -479,7 +464,7 @@ static void apply_transition(int busno,
  * * @param  target_bus  The specific bus number to update (0-255). 
  * If -1, performs a scan of all relevant buses.
  */
-void dw_update_bus_state_machine(int target_bus, bool force)
+void dw_update_bus_state_machine(DW_Context *ctx, int target_bus, bool force)
 {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "target_bus=%d, thread_id="PRItid, target_bus, TID());
@@ -487,7 +472,7 @@ void dw_update_bus_state_machine(int target_bus, bool force)
 
    if (target_bus == -1) {
       SLEEP_MILLIS_SIMPLE(100);
-      last_bus_scan_nanos = cur_monotonic_nanosec();
+      ctx->last_scan_nanos = cur_monotonic_nanosec();
    }
 
    Bit_Set_256 existing_buses = EMPTY_BIT_SET_256;
@@ -499,12 +484,12 @@ void dw_update_bus_state_machine(int target_bus, bool force)
    int end   = (target_bus >= 0) ? target_bus + 1 : I2C_BUS_MAX;
 
    for (int i = start; i < end; i++) {
-      if (g_cancellable_is_cancelled(dw_watch_cancellable))
+      if (g_cancellable_is_cancelled(ctx->watch_cancellable))
          break;
 
       // If performing a full scan, skip buses that don't exist and aren't being tracked.
       if (target_bus == -1 && !bs256_contains(existing_buses, i) && 
-          bus_status_machines[i].state == BUS_ST_EMPTY) {
+          ctx->machines[i].state == BUS_ST_EMPTY) {
           continue;
       }
 
@@ -512,20 +497,20 @@ void dw_update_bus_state_machine(int target_bus, bool force)
       if (i2c_bus_is_excluded(i))
          continue;
 
-      Bus_Machine_Context *ctx = &bus_status_machines[i];
+      Bus_Machine_Context *m_ctx = &ctx->machines[i];
 
       // Ensure laptop displays are skipped before snapshotting to save syscalls
       I2C_Bus_Info * cached_businfo = i2c_find_bus_info_by_busno(i);
-      if (!watch_laptops && cached_businfo && (cached_businfo->flags & I2C_BUS_LAPTOP)) {
+      if (!ctx->enable_laptop_watch && cached_businfo && (cached_businfo->flags & I2C_BUS_LAPTOP)) {
          continue;
       }
 
 
       Bus_Status_State current_state;
 
-      g_mutex_lock(&master_dw_mutex);
-      current_state = ctx->state;
-      g_mutex_unlock(&master_dw_mutex);
+      g_mutex_lock(&ctx->mutex);
+      current_state = m_ctx->state;
+      g_mutex_unlock(&ctx->mutex);
 
       // Optimization: Avoid redundant existence check here.
       // snapshot_hardware(i, ...) performs its own check and handles EMPTY vs READY 
@@ -533,34 +518,34 @@ void dw_update_bus_state_machine(int target_bus, bool force)
 
       // Layer 1: Perform hardware queries (Slow I/O happens safely outside global lock)
       Bus_Snapshot snapshot;
-      snapshot_hardware(i, &snapshot, current_state, force);
+      dw_snapshot_hardware(ctx, i, &snapshot, current_state, force);
 
-      if (g_cancellable_is_cancelled(dw_watch_cancellable)) {
+      if (g_cancellable_is_cancelled(ctx->watch_cancellable)) {
          g_free(snapshot.drm_status);
          g_free(snapshot.drm_dpms);
          break;
       }
 
-      g_mutex_lock(&master_dw_mutex);
+      g_mutex_lock(&ctx->mutex);
       
       // Lazy-evaluation initialization of bus stability constraints
-      if (snapshot.hardware_present && ctx->state == BUS_ST_EMPTY && ctx->state_start_nanos == 0) {
+      if (snapshot.hardware_present && m_ctx->state == BUS_ST_EMPTY && m_ctx->state_start_nanos == 0) {
          char fn[64];
          g_snprintf(fn, sizeof(fn), "/sys/bus/i2c/devices/i2c-%d/name", i);
          char *bus_name = file_get_first_line(fn, false);
-         ctx->unstable_bus = is_unstable_i2c_bus(i, bus_name);
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d (%s): Detected unstable_bus = %s", i, bus_name ? bus_name : "unknown", sbool(ctx->unstable_bus));
+         m_ctx->unstable_bus = is_unstable_i2c_bus(i, bus_name);
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d (%s): Detected unstable_bus = %s", i, bus_name ? bus_name : "unknown", sbool(m_ctx->unstable_bus));
          free(bus_name);
       }
 
-      uint32_t elapsed_ms = NANOS2MILLIS(now - ctx->state_start_nanos);
+      uint32_t elapsed_ms = NANOS2MILLIS(now - m_ctx->state_start_nanos);
 
       // Layer 3: Calculate deterministic pure transitions
-      Bus_Transition transition = step_machine(ctx->state, elapsed_ms, &snapshot, ctx->unstable_bus);
+      Bus_Transition transition = dw_step_bus_machine(ctx, m_ctx->state, elapsed_ms, &snapshot, m_ctx->unstable_bus);
 
       // Layer 4: Apply execution side effects
-      apply_transition(i, ctx, &transition, &snapshot);
-      g_mutex_unlock(&master_dw_mutex);
+      apply_transition(i, ctx, m_ctx, &transition, &snapshot);
+      g_mutex_unlock(&ctx->mutex);
 
       g_free(snapshot.drm_status);
       g_free(snapshot.drm_dpms);
@@ -574,11 +559,11 @@ void dw_update_bus_state_machine(int target_bus, bool force)
 
 /** Synchronizes the internal state machine with the current global Display_Ref list.
  */
-void dw_sync_bus_state_machine_with_current_displays() {
+void dw_sync_bus_state_machine_with_current_displays(DW_Context *ctx) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
-   dw_clear_bus_state_machine();
+   dw_clear_bus_state_machine(ctx);
    g_mutex_lock(&all_display_refs_mutex);
    if (all_display_refs) {
       for (int i = 0; i < all_display_refs->len; i++) {
@@ -591,13 +576,13 @@ void dw_sync_bus_state_machine_with_current_displays() {
                if (businfo && (businfo->flags & I2C_BUS_LAPTOP)) {
                   is_laptop = true;
                }
-               if (is_laptop && !watch_laptops) {
+               if (is_laptop && !ctx->enable_laptop_watch) {
                   continue;
                }
 
-               bus_status_machines[busno].state = BUS_ST_READY;
-               bus_status_machines[busno].state_start_nanos = cur_monotonic_nanosec();
-               bus_status_machines[busno].unstable_bus = !is_laptop && is_unstable_i2c_bus(busno, NULL);
+               ctx->machines[busno].state = BUS_ST_READY;
+               ctx->machines[busno].state_start_nanos = cur_monotonic_nanosec();
+               ctx->machines[busno].unstable_bus = !is_laptop && is_unstable_i2c_bus(busno, NULL);
                DBGTRC(debug, TRACE_GROUP, "Synced Bus %d to READY", busno);
             }
          }
@@ -608,18 +593,15 @@ void dw_sync_bus_state_machine_with_current_displays() {
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
-static GMutex active_callback_threads_mutex;
-static GHashTable *active_callback_threads = NULL;
-
 void record_active_callback_thread(GThread *pthread) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "pthread=%p", pthread);
 
-   g_mutex_lock(&active_callback_threads_mutex);
-   if (!active_callback_threads)
-      active_callback_threads = g_hash_table_new(g_direct_hash, g_direct_equal);
-   g_hash_table_add(active_callback_threads, pthread);
-   g_mutex_unlock(&active_callback_threads_mutex);
+   g_mutex_lock(&dw_ctx.active_threads_mutex);
+   if (!dw_ctx.active_threads)
+      dw_ctx.active_threads = g_hash_table_new(g_direct_hash, g_direct_equal);
+   g_hash_table_add(dw_ctx.active_threads, pthread);
+   g_mutex_unlock(&dw_ctx.active_threads_mutex);
 
    DBGTRC_DONE(debug, TRACE_GROUP, "pthread=%p", pthread);
 }
@@ -628,21 +610,21 @@ void remove_active_callback_thread(GThread *pthread) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "pthread=%p", pthread);
 
-   g_mutex_lock(&active_callback_threads_mutex);
-   if (active_callback_threads) {
-      g_hash_table_remove(active_callback_threads, pthread);
+   g_mutex_lock(&dw_ctx.active_threads_mutex);
+   if (dw_ctx.active_threads) {
+      g_hash_table_remove(dw_ctx.active_threads, pthread);
    }
-   g_mutex_unlock(&active_callback_threads_mutex);
+   g_mutex_unlock(&dw_ctx.active_threads_mutex);
 
    DBGTRC_DONE(debug, TRACE_GROUP, "pthread=%p", pthread);
 }
 
 int active_callback_thread_ct() {
    int ct = 0;
-   g_mutex_lock(&active_callback_threads_mutex);
-   if (active_callback_threads)
-      ct = g_hash_table_size(active_callback_threads);
-   g_mutex_unlock(&active_callback_threads_mutex);
+   g_mutex_lock(&dw_ctx.active_threads_mutex);
+   if (dw_ctx.active_threads)
+      ct = g_hash_table_size(dw_ctx.active_threads);
+   g_mutex_unlock(&dw_ctx.active_threads_mutex);
    return ct;
 }
 
@@ -667,34 +649,34 @@ void init_dw_common() {
    RTTI_ADD_FUNC(record_active_callback_thread);
    RTTI_ADD_FUNC(remove_active_callback_thread);
 
-   g_mutex_init(&master_dw_mutex);
-   g_mutex_init(&active_callback_threads_mutex);
+   g_mutex_init(&dw_ctx.mutex);
+   g_mutex_init(&dw_ctx.active_threads_mutex);
 
-   dw_clear_bus_state_machine();
+   dw_clear_bus_state_machine(&dw_ctx);
 
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
-bool dw_has_any_transitional_bus_machines()
+bool dw_has_any_transitional_bus_machines(DW_Context *ctx)
 {
    for (int i = 0; i < I2C_BUS_MAX; i++) {
-      if (bus_status_machines[i].state == BUS_ST_ATTACHING ||
-          bus_status_machines[i].state == BUS_ST_DETACHING ||
-          bus_status_machines[i].state == BUS_ST_RECHECKING)
+      if (ctx->machines[i].state == BUS_ST_ATTACHING ||
+          ctx->machines[i].state == BUS_ST_DETACHING ||
+          ctx->machines[i].state == BUS_ST_RECHECKING)
          return true;
    }
    return false;
 }
 
-void dw_clear_bus_state_machine()
+void dw_clear_bus_state_machine(DW_Context *ctx)
 {
    for (int i = 0; i < I2C_BUS_MAX; i++) {
-      g_free(bus_status_machines[i].sysfs_status);
-      g_free(bus_status_machines[i].sysfs_dpms);
-      bus_status_machines[i].sysfs_status = NULL;
-      bus_status_machines[i].sysfs_dpms = NULL;
-      bus_status_machines[i].state = BUS_ST_EMPTY;
-      bus_status_machines[i].state_start_nanos = 0;
-      bus_status_machines[i].last_recheck_nanos = 0;
+      g_free(ctx->machines[i].sysfs_status);
+      g_free(ctx->machines[i].sysfs_dpms);
+      ctx->machines[i].sysfs_status = NULL;
+      ctx->machines[i].sysfs_dpms = NULL;
+      ctx->machines[i].state = BUS_ST_EMPTY;
+      ctx->machines[i].state_start_nanos = 0;
+      ctx->machines[i].last_recheck_nanos = 0;
    }
 }

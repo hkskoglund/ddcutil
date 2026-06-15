@@ -941,7 +941,7 @@ ddci_init(const char *      libopts,
 
    ddc_ensure_displays_detected();  // calls i2c_detect_buses() if necessary
 #ifdef WATCH_DISPLAYS
-   dw_sync_bus_state_machine_with_current_displays();
+   dw_sync_bus_state_machine_with_current_displays(&dw_ctx);
 #endif
 #ifdef OUT
       if (parsed_cmd->flags&CMD_FLAG_WATCH_DISPLAY_HOTPLUG_EVENTS) {

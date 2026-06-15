@@ -18,12 +18,12 @@ static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 /** Polling loop for Watch_Mode_Xevent. */
 void dw_watch_loop_xevent(Watch_Displays_Data *wdd) {
    bool debug = false;
-   while (!g_cancellable_is_cancelled(dw_watch_cancellable)) {
+   while (!g_cancellable_is_cancelled(wdd->ctx->watch_cancellable)) {
       // Wait for X11 events or timeout using blocking poll.
       // This eliminates idle wakeups and reduces syscall overhead.
       bool has_events = dw_xevent_wait(wdd->evdata, wdd->watch_loop_millisec);
 
-      if (g_cancellable_is_cancelled(dw_watch_cancellable)) continue;
+      if (g_cancellable_is_cancelled(wdd->ctx->watch_cancellable)) continue;
 
       if (has_events) {
          GArray * x11_buses = NULL;
@@ -42,7 +42,7 @@ void dw_watch_loop_xevent(Watch_Displays_Data *wdd) {
          }
       }
 
-      if (!has_events || dw_has_any_transitional_bus_machines()) {
+      if (!has_events || dw_has_any_transitional_bus_machines(wdd->ctx)) {
          queue_tracked_buses(wdd->watch_mode, NULL);
       }
    }

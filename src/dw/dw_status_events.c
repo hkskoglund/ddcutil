@@ -40,7 +40,8 @@ static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
  * Using a unique non-NULL pointer avoids ambiguity with g_async_queue_try_pop()
  * which returns NULL when the queue is empty.
  */
-static Callback_Queue_Entry * SENTINEL_TERMINATE = (Callback_Queue_Entry *)"TERMINATE";
+static Callback_Queue_Entry SENTINEL_TERMINATE_OBJ = { .marker = "TERM" };
+#define SENTINEL_TERMINATE (&SENTINEL_TERMINATE_OBJ)
 
 /** ABI compatibility check.
  * Ensures DDCA_Display_Status_Event size remains unchanged from version 2.1.4.
@@ -256,7 +257,7 @@ void dw_emit_display_status_record(
       Display_Ref * dref)
 {
    bool debug = false;
-   if (dw_watch_cancellable && g_cancellable_is_cancelled(dw_watch_cancellable)) {
+   if (dw_ctx.watch_cancellable && g_cancellable_is_cancelled(dw_ctx.watch_cancellable)) {
       // Note: we do NOT unref dref here as the caller retains ownership.
       return;
    }

@@ -98,7 +98,7 @@ void ddc_syslog_all_display_refs(const char * msg) {
       else external_ct++;
 
 #ifdef WATCH_DISPLAYS
-      if (!watch_laptops && is_laptop) {
+      if (!dw_ctx.enable_laptop_watch && is_laptop) {
          continue;
       }
 #endif

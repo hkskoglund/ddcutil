@@ -13,7 +13,7 @@
 #include <stdbool.h>
 
 gpointer dw_watch_display_connections(gpointer data);
-void invoke_process_screen_change_event(int target_bus, bool force);
+void invoke_process_screen_change_event(DW_Context *ctx, int target_bus, bool force);
 Bit_Set_256 dw_get_present_i2c_buses();
 
 void dw_watch_loop_poll(Watch_Displays_Data *wdd);

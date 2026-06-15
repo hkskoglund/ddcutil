@@ -407,11 +407,11 @@ STATIC void
 init_display_watch_options(Parsed_Cmd* parsed_cmd) {
    watch_displays_mode        = parsed_cmd->watch_mode;
    enable_watch_displays      = parsed_cmd->flags & CMD_FLAG_WATCH_DISPLAY_EVENTS;
-   poll_watch_loop_millisec   = parsed_cmd->poll_watch_loop_millisec;
-   xevent_watch_loop_millisec = parsed_cmd->xevent_watch_loop_millisec;
+   dw_ctx.poll_loop_ms        = parsed_cmd->poll_watch_loop_millisec;
+   dw_ctx.xevent_loop_ms      = parsed_cmd->xevent_watch_loop_millisec;
 
    if (parsed_cmd->i8 >= 0 && (parsed_cmd->flags2 & CMD_FLAG2_I8_SET))
-      udev_watch_loop_millisec = parsed_cmd->i8;
+      dw_ctx.udev_loop_ms = parsed_cmd->i8;
    if (parsed_cmd->flags2 & CMD_FLAG2_F18)
       report_udev_events = true;
 }
