@@ -79,7 +79,11 @@ Display_Ref * dw_add_display_by_businfo(I2C_Bus_Info * businfo) {
 
    // Sys_Drm_Connector * conrec = find_sys_drm_connector(-1, NULL, drm_connector_name);  // unused
 
-   assert(businfo->flags & I2C_BUS_PROBED);
+   if (!(businfo->flags & I2C_BUS_PROBED)) {
+      SYSLOG2(DDCA_SYSLOG_ERROR, "(%s) bus %d not probed", __func__, businfo->busno);
+      DBGTRC_DONE(debug, DDCA_TRC_CONN, "Returning NULL (bus not probed)");
+      return NULL;
+   }
    // businfo->flags &= ~I2C_BUS_PROBED;
    // unnecessary, already done by i2c_get_and_check_bus_info() call in our only caller, ddc_i2c_hotplug_change_handler()
    // i2c_check_bus2(businfo);  // if display on bus was previously removed, info in businfo, particularly EDID, will be stale
