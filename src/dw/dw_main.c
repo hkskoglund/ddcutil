@@ -391,7 +391,10 @@ dw_stop_watch_displays(bool wait, DDCA_Display_Event_Class* enabled_classes_loc)
 
 
 bool dw_is_watch_displays_executing() {
-   return watch_thread;
+   g_mutex_lock(&watch_thread_mutex);
+   bool result = (watch_thread != NULL);
+   g_mutex_unlock(&watch_thread_mutex);
+   return result;
 }
 
 
