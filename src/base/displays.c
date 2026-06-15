@@ -527,18 +527,13 @@ Display_Selector * display_id_to_dsel(Display_Identifier * pdid) {
    case DISP_ID_USB:       dsel->usb_bus = pdid->usb_bus;
                            dsel->usb_device = pdid->usb_device; break;
    case DISP_ID_EDID:
-      { dsel->edidbytes = malloc(128);
-        memcpy(dsel->edidbytes, &pdid->edidbytes[0], 128);
-        break;
-      }
+      dsel->edidbytes = g_memdup2(pdid->edidbytes, 128);
+      break;
    case DISP_ID_MONSER:
       {
-         dsel->mfg_id = malloc(sizeof(pdid->mfg_id));
-         memcpy(dsel->mfg_id, &pdid->mfg_id[0], sizeof(pdid->mfg_id));
-         dsel->model_name = malloc(sizeof(pdid->model_name));
-         memcpy(dsel->model_name, &pdid->model_name[0], sizeof(pdid->model_name));
-         dsel->serial_ascii = malloc(sizeof(pdid->serial_ascii));
-         memcpy(dsel->serial_ascii, &pdid->serial_ascii[0], sizeof(pdid->serial_ascii));
+         dsel->mfg_id = g_strdup(pdid->mfg_id);
+         dsel->model_name = g_strdup(pdid->model_name);
+         dsel->serial_ascii = g_strdup(pdid->serial_ascii);
          break;
       }
    }
