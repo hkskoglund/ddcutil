@@ -47,5 +47,7 @@ void terminate_dw_services() {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_CONN, "");
 
+   deinit_dw_status_events();
+
    DBGTRC_DONE(debug, DDCA_TRC_CONN, "");
 }

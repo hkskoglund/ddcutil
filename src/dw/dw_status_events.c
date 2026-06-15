@@ -105,8 +105,11 @@ gpointer dw_execute_callback_func(gpointer data) {
 
       assert(memcmp(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4) == 0);
 
-      // Execute callback only if it exists (protects against pure cleanup entries)
-      if (cqe->func && !(dw_watch_cancellable && g_cancellable_is_cancelled(dw_watch_cancellable))) {
+      // Execute callback only if it exists (protects against pure cleanup entries).
+      // Note: We avoid checking the global dw_watch_cancellable here because its lifetime 
+      // is bound to the watch thread, whereas this worker thread persists until library shutdown. 
+      // Accessing it without synchronization is unsafe during watch restart/shutdown.
+      if (cqe->func) {
          GThread * self = g_thread_self();
 
          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Executing callback for event %s", display_status_event_repr_t(cqe->event));
@@ -127,9 +130,6 @@ gpointer dw_execute_callback_func(gpointer data) {
          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Event %s callback execution complete", display_status_event_repr_t(cqe->event));
 
          remove_active_callback_thread(self);
-      }
-      else if (cqe->func) {
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Skipping callback for event %s (Watch cancelled)", display_status_event_repr_t(cqe->event));
       }
 
       dw_free_callback_queue_entry(cqe);
@@ -256,33 +256,34 @@ void dw_emit_display_status_record(
       Display_Ref * dref)
 {
    bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "evt=%s", display_status_event_repr_t(evt));
-   SYSLOG2(DDCA_SYSLOG_NOTICE, "Emitting %s",  display_status_event_repr_t(evt));
-
    if (dw_watch_cancellable && g_cancellable_is_cancelled(dw_watch_cancellable)) {
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Watch cancelled. Dropping event: %s", display_status_event_repr_t(evt));
-      if (dref) dref_unref(dref);
+      // Note: we do NOT unref dref here as the caller retains ownership.
       return;
    }
 
+   DBGTRC_STARTING(debug, TRACE_GROUP, "evt=%s", display_status_event_repr_t(evt));
+   SYSLOG2(DDCA_SYSLOG_NOTICE, "Emitting %s",  display_status_event_repr_t(evt));
+
    g_mutex_lock(&display_detection_callbacks_mutex);
-   guint callback_ct = display_detection_callbacks ? display_detection_callbacks->len : 0;
-   
-   if (callback_ct > 0) {
-      SYSLOG2(DDCA_SYSLOG_NOTICE, "Queuing %d callback invocations", callback_ct);
-      for (guint ndx = 0; ndx < callback_ct; ndx++)  {
-         Callback_Queue_Entry * cqe = calloc(1, sizeof (Callback_Queue_Entry));
-         memcpy(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4);
-         cqe->event = evt;
-         cqe->func = (DDCA_Display_Status_Callback_Func) g_ptr_array_index(display_detection_callbacks, ndx);
-         cqe->dref = dref;
-         dref_ref(dref); // Each entry holds its own reference
-         g_async_queue_push(callback_queue, cqe);
+   if (callback_queue && display_detection_callbacks) {
+      guint callback_ct = display_detection_callbacks->len;
+      if (callback_ct > 0) {
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Queuing %d callback invocations", callback_ct);
+         for (guint ndx = 0; ndx < callback_ct; ndx++)  {
+            Callback_Queue_Entry * cqe = calloc(1, sizeof (Callback_Queue_Entry));
+            memcpy(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4);
+            cqe->event = evt;
+            cqe->func = (DDCA_Display_Status_Callback_Func) g_ptr_array_index(display_detection_callbacks, ndx);
+            cqe->dref = dref;
+            dref_ref(dref); // Each entry holds its own reference
+            g_async_queue_push(callback_queue, cqe);
+         }
       }
+      DBGTRC_DONE(debug, TRACE_GROUP, "Queued %u event callback(s)", callback_ct);
+   } else {
+      DBGTRC_DONE(debug, TRACE_GROUP, "Status events subsystem inactive or shutting down. Dropping event.");
    }
-   
    g_mutex_unlock(&display_detection_callbacks_mutex);
-   DBGTRC_DONE(debug, TRACE_GROUP, "Queued %u event callback(s)", callback_ct);
 }
 
 
@@ -348,9 +349,17 @@ void init_dw_status_events() {
  *  and drains any remaining events from the queue.
  */
 void deinit_dw_status_events() {
+   g_mutex_lock(&display_detection_callbacks_mutex);
+   // Clear callbacks to prevent further queuing attempts while we drain
+   if (display_detection_callbacks) {
+      g_ptr_array_free(display_detection_callbacks, TRUE);
+      display_detection_callbacks = NULL;
+   }
+
    if (callback_queue) {
       g_async_queue_push(callback_queue, SENTINEL_TERMINATE);
    }
+   g_mutex_unlock(&display_detection_callbacks_mutex);
 
    if (callback_worker_thread) {
       g_thread_join(callback_worker_thread);

@@ -39,5 +39,6 @@ void         dw_emit_display_status_event(DDCA_Display_Event_Type event_type,
                                               Display_Ref*            dref,
                                               DDCA_IO_Path            io_path);
 void init_dw_status_events();
+void deinit_dw_status_events();
 
 #endif /* DW_STATUS_EVENTS_H_ */
