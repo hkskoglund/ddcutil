@@ -146,6 +146,37 @@ gpointer dw_execute_callback_func(gpointer data) {
    return NULL;   // terminates thread
 }
 
+/** Blocks until the callback queue is empty and no callback functions are executing.
+ *  The producer (watch thread) must be stopped before calling this to ensure 
+ *  a stable idle state.
+ */
+void dw_status_events_wait_idle() {
+   bool debug = false;
+   DBGTRC_STARTING(debug, TRACE_GROUP, "");
+
+   int wait_ms = 0;
+   const int timeout_ms = 10000; // 10 seconds timeout safety
+
+   while (wait_ms < timeout_ms) {
+      bool queue_empty = !callback_queue || g_async_queue_length(callback_queue) <= 0;
+      bool threads_idle = active_callback_thread_ct(&dw_ctx) == 0;
+
+      if (queue_empty && threads_idle)
+         break;
+
+      g_usleep(100 * 1000); // 100ms
+      wait_ms += 100;
+   }
+
+   if (wait_ms >= timeout_ms) {
+      SYSLOG2(DDCA_SYSLOG_ERROR, "Timed out waiting for callback worker to become idle (%d pending, %d active)",
+              callback_queue ? g_async_queue_length(callback_queue) : 0,
+              active_callback_thread_ct(&dw_ctx));
+   }
+
+   DBGTRC_DONE(debug, TRACE_GROUP, "Waited %d ms", wait_ms);
+}
+
 
 //
 // Display Status Events
@@ -337,6 +368,7 @@ void init_dw_status_events() {
    RTTI_ADD_FUNC(dw_register_display_status_callback);
    RTTI_ADD_FUNC(dw_unregister_display_status_callback);
    RTTI_ADD_FUNC(dw_execute_callback_func);
+   RTTI_ADD_FUNC(dw_status_events_wait_idle);
    g_mutex_init(&display_detection_callbacks_mutex);
 
    callback_queue = g_async_queue_new();

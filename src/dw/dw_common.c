@@ -95,8 +95,8 @@ DW_Context dw_ctx = {
    .active_threads = NULL,
 };
 
-#define STABILIZATION_MS 3000       // for unstable/slow buses
-#define STABILIZATION_MS_FAST 1500  // for typical buses
+#define DW_STABILIZATION_MS_DP_AUX 3000    // for unstable/slow buses
+#define DW_STABILIZATION_MS_STANDARD 1500  // for typical buses
 
 /* =========================
  * Utilities
@@ -292,7 +292,7 @@ Bus_Transition dw_step_bus_machine(
       return (Bus_Transition){ .next_state = BUS_ST_EMPTY };
    }
 
-   int stabilization_ms = unstable_bus ? STABILIZATION_MS : STABILIZATION_MS_FAST;
+   int stabilization_ms = unstable_bus ? DW_STABILIZATION_MS_DP_AUX : DW_STABILIZATION_MS_STANDARD;
    Bus_Transition transition = { .next_state = state };
 
    switch (state) {

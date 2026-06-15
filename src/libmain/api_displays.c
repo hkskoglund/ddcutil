@@ -444,7 +444,7 @@ ddca_create_display_ref(
    bool debug = false;
    free_thread_error_detail();
    API_PROLOGX(debug, RESPECT_QUIESCE, "did=%p, dref_loc=%p", did, dref_loc);
-   assert(library_initialized);
+   assert(library_initialized);<
    API_PRECOND_W_EPILOG(dref_loc);
 
    DDCA_Status rc = ddci_get_display_ref(did, dref_loc);
@@ -481,15 +481,6 @@ ddca_redetect_displays() {
 	   ddcrc = DDCRC_INVALID_OPERATION;
    }
    // g_mutex_unlock(ddca_redetect_active_mutex);
-
-   if (perform_detect) {
-      if (active_callback_thread_ct(&dw_ctx) > 0) {
-         SYSLOG2(DDCA_SYSLOG_ERROR, "Calling ddca_redetect_displays() when callback threads are active");
-         SYSLOG2(DDCA_SYSLOG_ERROR, "Behavior is indeterminate.");
-         // ddcrc = DDCRC_INVALID_OPERATION;
-         // perform_detect = false;
-      }
-   }
 
    if (perform_detect) {
       ddca_redetect_active = true;

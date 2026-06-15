@@ -26,6 +26,8 @@ typedef struct {
 
 gpointer dw_execute_callback_func(gpointer data);
 
+void dw_status_events_wait_idle();
+
 void dw_free_callback_queue_entry(Callback_Queue_Entry * entry);
 
 // Display Status Events

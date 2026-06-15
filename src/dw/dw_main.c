@@ -366,6 +366,9 @@ dw_stop_watch_displays(DW_Context *ctx, bool wait, DDCA_Display_Event_Class* ena
       // usleep(4000*1000);  // greater than the sleep in watch_displays_using_poll()
       if (wait) {
          g_thread_join(watch_thread);
+
+         // Ensure all asynchronous callbacks triggered by the watch thread have finished
+         dw_status_events_wait_idle();
       }
       else {
          g_thread_unref(watch_thread);
