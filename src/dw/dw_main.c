@@ -358,7 +358,9 @@ dw_stop_watch_displays(bool wait, DDCA_Display_Event_Class* enabled_classes_loc)
       // Reset the state machine to EMPTY. When the watch restarts (e.g. after resume), 
       // it should start from a clean slate to avoid ghost disconnect events 
       // caused by transiently unreadable EDIDs during hardware wake-up.
+      g_mutex_lock(&dw_ctx.mutex);
       dw_clear_bus_state_machine(&dw_ctx);
+      g_mutex_unlock(&dw_ctx.mutex);
 
       // DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Waiting %d millisec for watch thread to terminate...", 4000);
       // usleep(4000*1000);  // greater than the sleep in watch_displays_using_poll()
@@ -437,8 +439,6 @@ dw_redetect_displays() {
    DDCA_Status active_rc = dw_get_active_watch_classes(&enabled_classes);
    DDCA_Status stop_watch_rc = DDCRC_OK;
 
-   g_mutex_lock(&dw_ctx.mutex);
-
    if (active_rc == DDCRC_OK) {
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling ddc_stop_watch_displays()");
       stop_watch_rc = dw_stop_watch_displays(/*wait*/ true, &enabled_classes);
@@ -448,6 +448,8 @@ dw_redetect_displays() {
          MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "ddc_stop_watch_displays() returned %s",
                                       psc_name(stop_watch_rc));
    }
+
+   g_mutex_lock(&dw_ctx.mutex);
 
    g_mutex_lock(&all_display_refs_mutex);
    ddc_discard_detected_displays();
@@ -479,21 +481,21 @@ dw_redetect_displays() {
    if (debug) {
       ddc_dbgrpt_drefs("all_displays:", all_display_refs, 1);
    }
-   if (active_rc == DDCRC_OK && stop_watch_rc==DDCRC_OK) {
+   g_mutex_unlock(&dw_ctx.mutex);
+
+   if (active_rc == DDCRC_OK && stop_watch_rc == DDCRC_OK) {
       err = dw_start_watch_displays(enabled_classes);
       if (err)
          MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "dw_start_watch_displays() returned %s",
-                                           errinfo_summary(err));
+                      errinfo_summary(err));
    }
 
    if (active_rc != DDCRC_OK)
       MSG_W_SYSLOG(DDCA_SYSLOG_WARNING,
-            "watch displays not started because no prior watch classes detected");
+                   "watch displays not started because no prior watch classes detected");
    if (stop_watch_rc != DDCRC_OK)
       MSG_W_SYSLOG(DDCA_SYSLOG_WARNING,
-            "watch displays not started because not running at start of redetection");
-   
-   g_mutex_unlock(&dw_ctx.mutex);
+                   "watch displays not started because not running at start of redetection");
 
    SYSLOG2(DDCA_SYSLOG_NOTICE, "Display redetection finished.");
    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "all_displays=%p, all_displays->len = %d",
