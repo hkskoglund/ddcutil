@@ -199,6 +199,8 @@ typedef struct _display_ref {
    char *                   communication_error_summary;
    uint64_t                 creation_timestamp;
    GMutex                   access_mutex;
+   GCond                    access_cond;
+   bool                     access_locked;
    GMutex                   disconnect_mutex;
 } Display_Ref;
 
