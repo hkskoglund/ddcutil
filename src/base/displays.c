@@ -706,7 +706,7 @@ void published_dref_hash_to_syslog(int priority, const char * msg) {
 
 
 void init_published_dref_hash() {
-   published_dref_hash = g_hash_table_new(g_direct_hash, NULL);
+   published_dref_hash = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, (GDestroyNotify) dref_unref);
 }
 
 
@@ -768,7 +768,13 @@ static uint next_dref_id(Display_Ref * dref) {
 
 void add_published_dref_id_by_dref(Display_Ref * dref) {
    bool debug = false;
+
+   if (!dref || memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0) {
+       return;
+   }
+
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "dref=%s", dref_reprx_t(dref));
+   dref_ref(dref);
 
    g_mutex_lock (&dref_hash_mutex);
    g_hash_table_insert(published_dref_hash, GUINT_TO_POINTER(dref->dref_id), dref);
@@ -826,7 +832,10 @@ Display_Ref * dref_from_published_ddca_dref(DDCA_Display_Ref ddca_dref) {
     // if (debug)
     //    dbgrpt_published_dref_hash(__func__, 1);
    guint id = GPOINTER_TO_UINT(ddca_dref);
+   g_mutex_lock(&dref_hash_mutex);
    Display_Ref * dref = g_hash_table_lookup(published_dref_hash, GUINT_TO_POINTER(id));
+   if (dref) dref_ref(dref);
+   g_mutex_unlock(&dref_hash_mutex);
 
    if (dref) {
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "ddca_dref=%p -> %s", ddca_dref, dref_reprx_t(dref));
@@ -877,6 +886,7 @@ Display_Ref * create_base_display_ref(DDCA_IO_Path io_path) {
    memcpy(dref->marker, DISPLAY_REF_MARKER, 4);
    dref->io_path = io_path;
    dref->dref_id = next_dref_id(dref);
+   dref->ref_count = 1;
    dref->vcp_version_xdf = DDCA_VSPEC_UNQUERIED;
    dref->vcp_version_cmdline = DDCA_VSPEC_UNQUERIED;
    dref->creation_timestamp = cur_realtime_nanosec();
@@ -986,6 +996,35 @@ Display_Ref * copy_display_ref(Display_Ref * dref) {
 //#define CK_INVALIDATED_MARKER(_marker, _marker_name)  ( (memcmp(_marker, _marker_name, 3) == 0) && (_marker[3] = 'x')))
 //    assert( !(INVALIDATED_MARKER(dref->marker, DISPLAY_REF_MARKER));
 
+void dref_ref(Display_Ref * dref) {
+   if (dref) {
+      if (memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0) {
+         g_atomic_int_inc(&dref->ref_count);
+      }
+   }
+}
+
+static void dref_destroy_internal(Display_Ref * dref) {
+   free(dref->usb_hiddev_name);        // private copy
+   free(dref->capabilities_string);    // private copy
+   free(dref->mmid);                   // private copy
+   if (dref->pedid) {
+      free_parsed_edid(dref->pedid);  // private copy
+   }
+   dfr_free(dref->dfr);
+   free(dref->drm_connector);
+   free(dref->communication_error_summary);
+   g_mutex_clear(&dref->access_mutex);
+   g_mutex_clear(&dref->disconnect_mutex);
+   memset(dref->marker, 0, 4);
+   free(dref);
+}
+
+void dref_unref(Display_Ref * dref) {
+   if (dref && g_atomic_int_dec_and_test(&dref->ref_count)) {
+      dref_destroy_internal(dref);
+   }
+}
 
 /** Frees a display reference.
  *
@@ -999,41 +1038,19 @@ DDCA_Status free_display_ref(Display_Ref * dref) {
 
    DDCA_Status ddcrc = 0;
    if (dref) {
-      // Check marker to ensure it's a valid, unfreed Display_Ref.
-      if (memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0) {
-         // Invalid marker, likely corrupted memory or invalid pointer
-         SYSLOG2(DDCA_SYSLOG_ERROR, "Attempted to free invalid Display_Ref at %p (marker: %.4s)",
-                 dref, dref->marker);
-         ddcrc = DDCRC_ARG;
-         goto bye;
-      }
+       TRACED_ASSERT(memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0);
 
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_BASE, "dref=%s, DREF_OPEN=%s",
-            dref_repr_t(dref), SBOOL(dref->flags&DREF_OPEN));
-
-      if (dref->flags & DREF_OPEN) {
-         ddcrc = DDCRC_LOCKED; // Cannot free if still open
-      } else {
-         uint dref_id = dref->dref_id;
-         delete_published_dref_id(dref_id);
-         free(dref->usb_hiddev_name);        // private copy
-         free(dref->capabilities_string);    // private copy
-         free(dref->mmid);                   // private copy
-         if (dref->pedid)  {
-            DBGTRC(debug, DDCA_TRC_NONE, "Freeing dref->pedid = %p", dref->pedid);
-            free_parsed_edid(dref->pedid);  // private copy
-         }
-         dfr_free(dref->dfr);
-         free(dref->drm_connector);
-         free(dref->communication_error_summary);
-         g_mutex_clear(&dref->access_mutex);
-         // Invalidate marker before freeing
-         memset(dref->marker, 0, 4);
-         free(dref);
-      }
+       // Legacy ABI check: while refcounting makes it safe to destroy the object 
+       // when refs hit zero even if open, we preserve the convention that 
+       // an explicit "free" request is rejected if the display is currently busy.
+       if (dref->flags & DREF_OPEN) {
+           ddcrc = DDCRC_LOCKED;
+       } else {
+           delete_published_dref_id(dref->dref_id);
+           dref_unref(dref);
+       }
    }
 
-bye:
    DBGTRC_RET_DDCRC(debug, DDCA_TRC_BASE, ddcrc, "");
    return ddcrc;
 }
@@ -1172,6 +1189,10 @@ bool dref_get_alive(Display_Ref * dref) {
  *  \param  depth logical indentation depth
  */
 void dbgrpt_display_ref(Display_Ref * dref, bool include_businfo, int depth) {
+   if (!dref || memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0) {
+      rpt_vstring(depth, "Display_Ref: (invalid or already freed)");
+      return;
+   }
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "dref=%s", dref_repr_t(dref));
    int d1 = depth+1;
@@ -1189,7 +1210,7 @@ void dbgrpt_display_ref(Display_Ref * dref, bool include_businfo, int depth) {
    rpt_vstring(d1, "vcp_version_xdf:     %s", format_vspec(dref->vcp_version_xdf) );
    rpt_vstring(d1, "vcp_version_cmdline: %s", format_vspec(dref->vcp_version_cmdline) );
    rpt_vstring(d1, "flags:               %s", interpret_dref_flags_t(dref->flags) );
-   rpt_vstring(d1, "capabilities_string: %s", dref->capabilities_string);
+   rpt_vstring(d1, "capabilities_string: %s", (dref->capabilities_string) ? dref->capabilities_string : "(null)");
    rpt_vstring(d1, "mmid:                %s", (dref->mmid) ? mmk_repr(*dref->mmid) : "NULL");
    rpt_vstring(d1, "dispno:              %d", dref->dispno);
    rpt_vstring(d1, "pedid:               %p", dref->pedid);
@@ -1204,7 +1225,7 @@ void dbgrpt_display_ref(Display_Ref * dref, bool include_businfo, int depth) {
          i2c_dbgrpt_bus_info(businfo, true, d2);
       }
    }
-   rpt_vstring(d1, "drm_connector:   %s", dref->drm_connector);
+   rpt_vstring(d1, "drm_connector:   %s", (dref->drm_connector) ? dref->drm_connector : "(null)");
    rpt_vstring(d1, "drm_connector_found_by: %s",  drm_connector_found_by_name(dref->drm_connector_found_by));
    rpt_vstring(d1, "drm_connector_id: %d", dref->drm_connector_id);
    rpt_vstring(d1, "creation_timestamp: %s", formatted_time_t(dref->creation_timestamp));
@@ -1225,6 +1246,10 @@ void dbgrpt_display_ref_summary(Display_Ref * dref, bool include_businfo, int de
    int d2 = depth+2;
    assert(dref);
 
+   if (!dref || memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0) {
+      return;
+   }
+
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "dref=%s", dref_reprx_t(dref));
    rpt_vstring(depth, "%s", dref_reprx_t(dref));
    rpt_vstring(d1, "dref_id              %d", dref->dref_id);
@@ -1242,7 +1267,7 @@ void dbgrpt_display_ref_summary(Display_Ref * dref, bool include_businfo, int de
          i2c_dbgrpt_bus_info(businfo, false, d2);
       }
    }
-   rpt_vstring(d1, "drm_connector:       %s", dref->drm_connector);
+   rpt_vstring(d1, "drm_connector:       %s", (dref->drm_connector) ? dref->drm_connector : "(null)");
    rpt_vstring(d1, "drm_connector_id: %d", dref->drm_connector_id);
 
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "");
@@ -1464,6 +1489,9 @@ Display_Ref * get_dref_by_busno_or_connector(
    g_mutex_unlock(&all_display_refs_mutex);
    g_hash_table_destroy(seen_refs);
 
+   if (result)
+      dref_ref(result);
+
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "Returning: %p= %s", result, dref_repr_t(result));
    return result;
 }
@@ -1574,6 +1602,7 @@ Display_Handle * create_base_display_handle(int fd, Display_Ref * dref) {
    memcpy(dh->marker, DISPLAY_HANDLE_MARKER, 4);
    dh->fd = fd;
    dh->dref = dref;
+   dref_ref(dref);
    if (dref->io_path.io_mode == DDCA_IO_I2C) {
       dh->repr = g_strdup_printf("Display_Handle[i2c-%d: fd=%d]",
                           dh->dref->io_path.path.i2c_busno, dh->fd);
@@ -1685,6 +1714,7 @@ void free_display_handle(Display_Handle * dh) {
       dh->marker[3] = 'x';
       free(dh->repr);
       free(dh->repr_p);
+      dref_unref(dh->dref);
       free(dh);
    }
 

@@ -278,6 +278,7 @@ static void snapshot_hardware(int busno, Bus_Snapshot *snapshot, Bus_Status_Stat
    Display_Ref * dref = GET_DREF_BY_BUSNO(busno, false);
    snapshot->dref_exists = (dref && !dref->disconnected);
    snapshot->ddc_working = (dref && (dref->flags & DREF_DDC_COMMUNICATION_WORKING));
+   if (dref) dref_unref(dref);
 }
 
 /* ============================================================
@@ -424,11 +425,16 @@ static void apply_transition(int busno,
               g_mutex_lock(&master_dw_mutex);
               ERRINFO_FREE_WITH_REPORT(err, is_report_ddc_errors_enabled());
            }
+           if (dref) dref_unref(dref);
        }
    }
 
    if (transition->emit_connected) {
       Display_Ref * dref = GET_DREF_BY_BUSNO(busno, false);
+      if (!dref && snapshot->businfo) {
+          dref = dw_add_display_by_businfo(snapshot->businfo);
+      }
+
       if (dref) {
           bool ddc_working = (dref->flags & DREF_DDC_COMMUNICATION_WORKING);
           SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d CONNECTED (model: %s, ddc_working: %s)",
@@ -444,6 +450,7 @@ static void apply_transition(int busno,
              dw_emit_display_status_event(
                 DDCA_EVENT_DDC_ENABLED, dref->drm_connector, dref, dref->io_path);
           }
+          dref_unref(dref);
           ddc_syslog_all_display_refs("After display connected");
       }
    }
@@ -457,6 +464,7 @@ static void apply_transition(int busno,
          if (removed_dref) {
             dw_emit_display_status_event(
                DDCA_EVENT_DISPLAY_DISCONNECTED, removed_dref->drm_connector, removed_dref, removed_dref->io_path);
+            dref_unref(removed_dref);
             ddc_syslog_all_display_refs("After display disconnected");
          }
       }

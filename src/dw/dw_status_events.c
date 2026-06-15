@@ -71,7 +71,9 @@ void dw_free_callback_queue_entry(Callback_Queue_Entry * entry) {
    if (entry) {
       assert(memcmp(entry->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4) == 0);
       entry->marker[3] = 'x';
-      // Note: event and func are shallow copied into the entry; evt struct is by-value.
+      if (entry->dref) {
+         dref_unref(entry->dref);
+      }
       free(entry);
    }
 }
@@ -130,15 +132,9 @@ gpointer dw_execute_callback_func(gpointer data) {
          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Skipping callback for event %s (Watch cancelled)", display_status_event_repr_t(cqe->event));
       }
 
-      Display_Ref * dref_to_free = cqe->dref_to_free;
       dw_free_callback_queue_entry(cqe);
-
       ddc_close_all_displays_for_current_thread(/*error_if_open=*/ true);
       unlock_all_displays_for_current_thread();
-
-      if (dref_to_free) {
-         free_display_ref(dref_to_free);
-      }
    }
 
    if (traced_function_stack_enabled) {
@@ -256,23 +252,16 @@ dw_create_display_status_event(
  *  @param  evt The event to emit.
  */
 void dw_emit_display_status_record(
-      DDCA_Display_Status_Event  evt)
+      DDCA_Display_Status_Event  evt,
+      Display_Ref * dref)
 {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "evt=%s", display_status_event_repr_t(evt));
    SYSLOG2(DDCA_SYSLOG_NOTICE, "Emitting %s",  display_status_event_repr_t(evt));
 
-   Display_Ref * dref = dref_from_published_ddca_dref(evt.dref);
-   if (IS_DBGTRC(debug, DDCA_TRC_NONE)) {
-      DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "event->dref -> %s", dref_reprx_t(dref));
-   }
-   bool is_disconnect = (evt.event_type == DDCA_EVENT_DISPLAY_DISCONNECTED);
-
    if (dw_watch_cancellable && g_cancellable_is_cancelled(dw_watch_cancellable)) {
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Watch cancelled. Dropping event: %s", display_status_event_repr_t(evt));
-      if (is_disconnect && dref) {
-         free_display_ref(dref);
-      }
+      if (dref) dref_unref(dref);
       return;
    }
 
@@ -286,21 +275,10 @@ void dw_emit_display_status_record(
          memcpy(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4);
          cqe->event = evt;
          cqe->func = (DDCA_Display_Status_Callback_Func) g_ptr_array_index(display_detection_callbacks, ndx);
+         cqe->dref = dref;
+         dref_ref(dref); // Each entry holds its own reference
          g_async_queue_push(callback_queue, cqe);
       }
-      
-      // Push a dedicated independent cleanup payload if disconnecting
-      if (is_disconnect && dref) {
-         Callback_Queue_Entry * cleanup_cqe = calloc(1, sizeof (Callback_Queue_Entry));
-         memcpy(cleanup_cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4);
-         cleanup_cqe->event = evt; 
-         cleanup_cqe->func = NULL; // Sentinel preventing callback execution
-         cleanup_cqe->dref_to_free = dref;
-         g_async_queue_push(callback_queue, cleanup_cqe);
-      }
-   }
-   else if (is_disconnect && dref) {
-      free_display_ref(dref);
    }
    
    g_mutex_unlock(&display_detection_callbacks_mutex);
@@ -341,7 +319,7 @@ void dw_emit_display_status_event(
          dref,
          io_path);
 
-   dw_emit_display_status_record(evt);
+   dw_emit_display_status_record(evt, dref);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
@@ -385,9 +363,6 @@ void deinit_dw_status_events() {
       while ((cqe = g_async_queue_try_pop(callback_queue)) != NULL) {
          if (cqe == SENTINEL_TERMINATE) {
             continue;
-         }
-         if (cqe->dref_to_free) {
-            free_display_ref(cqe->dref_to_free);
          }
          dw_free_callback_queue_entry(cqe);
       }

@@ -448,7 +448,10 @@ dw_redetect_displays() {
                                       psc_name(stop_watch_rc));
    }
 
+   g_mutex_lock(&all_display_refs_mutex);
    ddc_discard_detected_displays();
+   g_mutex_unlock(&all_display_refs_mutex);
+
    if (dsa2_is_enabled())
       dsa2_save_persistent_stats();
    // free_sysfs_drm_connector_names();

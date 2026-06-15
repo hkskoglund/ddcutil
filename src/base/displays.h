@@ -174,6 +174,7 @@ char * interpret_dref_flags_t(Dref_Flags flags);
 typedef struct _display_ref {
    char                     marker[4];
    uint32_t                     dref_id;
+   gint                     ref_count;
    DDCA_IO_Path             io_path;
    int                      usb_bus;
    int                      usb_device;
@@ -224,6 +225,8 @@ void          dbgrpt_display_ref0(Display_Ref * dref, int depth);
 void          dbgrpt_display_ref_summary(Display_Ref * dref, bool include_businfo, int depth);
 char *        dref_short_name_t(Display_Ref * dref);
 char *        dref_repr_t(Display_Ref * dref);  // value valid until next call
+void          dref_ref(Display_Ref * dref);
+void          dref_unref(Display_Ref * dref);
 char *        dref_reprx_t(Display_Ref * dref);  // value valid until next call
 char *        ddci_dref_repr_t(DDCA_Display_Ref * ddca_dref);  // value valid until next call
 DDCA_Status   free_display_ref(Display_Ref * dref);

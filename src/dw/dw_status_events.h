@@ -18,7 +18,7 @@ typedef struct {
    char                              marker[4];
    DDCA_Display_Status_Callback_Func func;
    DDCA_Display_Status_Event         event;
-   Display_Ref *                     dref_to_free;
+   Display_Ref *                     dref;
 } Callback_Queue_Entry;
 
 gpointer dw_execute_callback_func(gpointer data);
@@ -33,7 +33,7 @@ DDCA_Display_Status_Event
                                              const char *            connector_name,
                                              Display_Ref*            dref,
                                              DDCA_IO_Path            io_path);
-void         dw_emit_display_status_record(DDCA_Display_Status_Event  evt);
+void         dw_emit_display_status_record(DDCA_Display_Status_Event  evt, Display_Ref * dref);
 void         dw_emit_display_status_event(DDCA_Display_Event_Type event_type,
                                               const char *            connector_name,
                                               Display_Ref*            dref,
