@@ -89,14 +89,18 @@ XEvent_Data * dw_init_xevent_screen_change_notification() {
 
    evdata->rr_notify_eventno = evdata->rr_event_base + RRNotify;
    evdata->termination_atom = XInternAtom(evdata->dpy, "TERMINATION_MSG", false);
-   if (evdata->termination_atom == None)
+   if (evdata->termination_atom == None) {
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "%s: XInternAtom failed for TERMINATION_MSG", __func__);
       goto bye;
+   }
 
    // Create a private window for internal signaling. 
    // It remains unmapped (invisible) but can still receive ClientMessages.
    evdata->msg_win = XCreateSimpleWindow(evdata->dpy, evdata->w, 0, 0, 1, 1, 0, 0, 0);
-   if (evdata->msg_win == None)
+   if (evdata->msg_win == None) {
+      SYSLOG2(DDCA_SYSLOG_NOTICE, "%s: XCreateSimpleWindow failed", __func__);
       goto bye;
+   }
 
    XRRSelectInput(evdata->dpy, evdata->w, RROutputChangeNotifyMask);
    ok = true;
