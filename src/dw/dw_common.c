@@ -358,25 +358,17 @@ Bus_Transition dw_step_bus_machine(
  * LAYER 4 — Side Effects Layer (ALL LOGGING + IO)
  * ============================================================ */
 
-/** Applies the results of a state machine transition, performing I/O and logging.
- * * @param  busno       The bus number.
- * @param  ctx         The persistent context for this bus's machine.
- * @param  transition  The computed transition step to apply.
- * @param  snapshot    The hardware status snapshot used for the decision.
+/** Updates the internal state machine context for a bus.
+ *  This function is fast and must be called while holding the DW_Context mutex.
  */
-static void apply_transition(int busno,
-                             DW_Context *dw_subsystem_ctx,
+static void update_bus_state(int busno,
                              Bus_Machine_Context *ctx,
                              const Bus_Transition *transition,
                              const Bus_Snapshot *snapshot)
 {
-   bool debug = false;
    uint64_t now = cur_monotonic_nanosec();
 
    if (transition->next_state != ctx->state) {
-      DBGTRC(debug, TRACE_GROUP,
-            "Bus %d: state machine transition %s -> %s",
-            busno, bus_status_state_name(ctx->state), bus_status_state_name(transition->next_state));
       SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: state machine transition %s -> %s",
               busno, bus_status_state_name(ctx->state), bus_status_state_name(transition->next_state));
       ctx->state = transition->next_state;
@@ -384,34 +376,44 @@ static void apply_transition(int busno,
       ctx->last_recheck_nanos = 0;
    }
 
-   if (snapshot->drm_status || snapshot->drm_dpms) {
+   if (snapshot->drm_status) {
       g_free(ctx->sysfs_status);
       ctx->sysfs_status = g_strdup(snapshot->drm_status);
+   }
+   if (snapshot->drm_dpms) {
       g_free(ctx->sysfs_dpms);
       ctx->sysfs_dpms = g_strdup(snapshot->drm_dpms);
    }
+}
 
-   if (ctx->state == BUS_ST_RECHECKING) {
+/** Performs hardware I/O and emits events based on a transition.
+ *  This function may be slow and must be called WITHOUT holding the DW_Context mutex.
+ */
+static void execute_bus_actions(int busno,
+                                Bus_Machine_Context *ctx,
+                                const Bus_Transition *transition,
+                                const Bus_Snapshot *snapshot,
+                                bool perform_recheck)
+{
+   bool debug = false;
+
+   if (perform_recheck) {
+       uint64_t now = cur_monotonic_nanosec();
        uint32_t elapsed_ms = NANOS2MILLIS(now - ctx->state_start_nanos);
-       if (now - ctx->last_recheck_nanos >= MILLIS2NANOS(1000)) {
-           ctx->last_recheck_nanos = now;
-           Display_Ref * dref = GET_DREF_BY_BUSNO(busno, false);
-           if (!dref && snapshot->businfo) {
-               dref = dw_add_display_by_businfo(snapshot->businfo);
-           }
-           
-           if (dref && !snapshot->ddc_working) {
-              DBGTRC(debug, TRACE_GROUP, "Bus %d: triggering DDC probe (elapsed %u ms)", busno, elapsed_ms);
-              g_mutex_unlock(&dw_subsystem_ctx->mutex);
-              dref_lock(dref);
-              dref->flags &= ~(DREF_DDC_COMMUNICATION_WORKING | DREF_DDC_COMMUNICATION_CHECKED | DREF_DDC_BUSY);
-              Error_Info * err = ddc_initial_checks_by_dref(dref, false);
-              dref_unlock(dref);
-              g_mutex_lock(&dw_subsystem_ctx->mutex);
-              ERRINFO_FREE_WITH_REPORT(err, is_report_ddc_errors_enabled());
-           }
-           if (dref) dref_unref(dref);
+       Display_Ref * dref = GET_DREF_BY_BUSNO(busno, false);
+       if (!dref && snapshot->businfo) {
+           dref = dw_add_display_by_businfo(snapshot->businfo);
        }
+       
+       if (dref && !snapshot->ddc_working) {
+          DBGTRC(debug, TRACE_GROUP, "Bus %d: triggering DDC probe (elapsed %u ms)", busno, elapsed_ms);
+          dref_lock(dref);
+          dref->flags &= ~(DREF_DDC_COMMUNICATION_WORKING | DREF_DDC_COMMUNICATION_CHECKED | DREF_DDC_BUSY);
+          Error_Info * err = ddc_initial_checks_by_dref(dref, false);
+          dref_unlock(dref);
+          ERRINFO_FREE_WITH_REPORT(err, is_report_ddc_errors_enabled());
+       }
+       if (dref) dref_unref(dref);
    }
 
    if (transition->emit_connected) {
@@ -419,16 +421,13 @@ static void apply_transition(int busno,
       if (!dref && snapshot->businfo) {
           dref = dw_add_display_by_businfo(snapshot->businfo);
       }
-
       if (dref) {
           bool ddc_working = (dref->flags & DREF_DDC_COMMUNICATION_WORKING);
           SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d CONNECTED (model: %s, ddc_working: %s)",
                   busno, dref->pedid ? dref->pedid->model_name : "N/A", sbool(ddc_working));
-          
           if (ddc_working) {
               dref->dispno = ++dispno_max;
           }
-          
           dw_emit_display_status_event(
              DDCA_EVENT_DISPLAY_CONNECTED, dref->drm_connector, dref, dref->io_path);
           if (ddc_working) {
@@ -439,6 +438,7 @@ static void apply_transition(int busno,
           ddc_syslog_all_display_refs("After display connected");
       }
    }
+
    if (transition->emit_disconnected) {
       I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(busno);
       if (businfo) {
@@ -543,9 +543,23 @@ void dw_update_bus_state_machine(DW_Context *ctx, int target_bus, bool force)
       // Layer 3: Calculate deterministic pure transitions
       Bus_Transition transition = dw_step_bus_machine(ctx, m_ctx->state, elapsed_ms, &snapshot, m_ctx->unstable_bus);
 
-      // Layer 4: Apply execution side effects
-      apply_transition(i, ctx, m_ctx, &transition, &snapshot);
+      // Determine if a recheck probe is needed based on state and timer.
+      // Must be evaluated while holding the lock to update last_recheck_nanos.
+      bool perform_recheck = false;
+      if (transition.next_state == BUS_ST_RECHECKING) {
+          uint64_t last_recheck = (transition.next_state != m_ctx->state) ? 0 : m_ctx->last_recheck_nanos;
+          if (now - last_recheck >= MILLIS2NANOS(1000)) {
+              perform_recheck = !snapshot.ddc_working;
+              if (perform_recheck) m_ctx->last_recheck_nanos = now;
+          }
+      }
+
+      // Layer 4: Apply state machine context updates (Locked, fast)
+      update_bus_state(i, m_ctx, &transition, &snapshot);
       g_mutex_unlock(&ctx->mutex);
+
+      // Layer 5: Execute bus actions and events (Unlocked, may block)
+      execute_bus_actions(i, m_ctx, &transition, &snapshot, perform_recheck);
 
       g_free(snapshot.drm_status);
       g_free(snapshot.drm_dpms);
