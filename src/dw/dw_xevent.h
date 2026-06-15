@@ -30,7 +30,7 @@ void          dw_dbgrpt_xevent_data(XEvent_Data* evdata, int depth);
 void          dw_deinit_xevent_screen_change_notification(XEvent_Data * evdata);
 XEvent_Data * dw_init_xevent_screen_change_notification();
 GArray *      dw_detect_xevent_screen_change(XEvent_Data * evdata);
-bool          dw_next_X11_event_of_interest(XEvent_Data * evdata);
+bool          dw_next_X11_event_of_interest(DW_Context * ctx, XEvent_Data * evdata);
 void          dw_send_x11_termination_message(XEvent_Data * evdata);
 bool          dw_xevent_wait(DW_Context * ctx, XEvent_Data * evdata, int timeout_ms);
 

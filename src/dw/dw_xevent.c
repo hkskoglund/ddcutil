@@ -168,26 +168,26 @@ GArray * dw_detect_xevent_screen_change(XEvent_Data *evdata) {
          if (first_output == None) {
             first_output = oe->output;
 
-         XRRScreenResources *res = XRRGetScreenResourcesCurrent(evdata->dpy, evdata->w);
-         XRROutputInfo *oi = XRRGetOutputInfo(evdata->dpy, res, oe->output);
+            XRRScreenResources *res = XRRGetScreenResourcesCurrent(evdata->dpy, evdata->w);
+            XRROutputInfo *oi = XRRGetOutputInfo(evdata->dpy, res, oe->output);
 
-         const char *conn_status = (oe->connection == RR_Connected) ? "Connected" : "Disconnected";
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "X11 Output change detected: %s (status: %s)", oi->name, conn_status);
+            const char *conn_status = (oe->connection == RR_Connected) ? "Connected" : "Disconnected";
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "X11 Output change detected: %s (status: %s)", oi->name, conn_status);
 
-         g_mutex_lock(&all_i2c_buses_mutex);
-         if (all_i2c_buses) {
-            for (int i = 0; i < (int)all_i2c_buses->len; i++) {
-               I2C_Bus_Info *bi = g_ptr_array_index(all_i2c_buses, i);
-               if (connector_names_match(bi->drm_connector_name, oi->name)) {
-                  first_busno = bi->busno;
-                  break;
+            g_mutex_lock(&all_i2c_buses_mutex);
+            if (all_i2c_buses) {
+               for (int i = 0; i < (int)all_i2c_buses->len; i++) {
+                  I2C_Bus_Info *bi = g_ptr_array_index(all_i2c_buses, i);
+                  if (connector_names_match(bi->drm_connector_name, oi->name)) {
+                     first_busno = bi->busno;
+                     break;
+                  }
                }
             }
-         }
-         g_mutex_unlock(&all_i2c_buses_mutex);
+            g_mutex_unlock(&all_i2c_buses_mutex);
 
-         XRRFreeOutputInfo(oi);
-         XRRFreeScreenResources(res);
+            XRRFreeOutputInfo(oi);
+            XRRFreeScreenResources(res);
          } else if (oe->output != first_output) {
             multiple_outputs = true;
          }
@@ -285,23 +285,40 @@ Bool dw_is_ddc_event(Display * dsp, XEvent * evt, XPointer arg) {
 
 /** Blocks until either a XRRScreenChangeEvent or ClientMessageEvent is returned
  *
+ * @param   ctx    pointer to DW_Context
  * @param   evdata pointer to XEvent_Data
  * @return  true  received ScreenChangeNotify event
  *          false received termination event
  */
-bool dw_next_X11_event_of_interest(XEvent_Data * evdata) {
+bool dw_next_X11_event_of_interest(DW_Context * ctx, XEvent_Data * evdata) {
    bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP,"evdata=%p", evdata);
+   DBGTRC_STARTING(debug, TRACE_GROUP, "ctx=%p, evdata=%p", ctx, evdata);
    assert(evdata && memcmp(evdata->marker, XEVENT_DATA_MARKER, 4) == 0);
 
    bool result = false;
-
    XEvent event_return;
 
-   // Blocks until a matching event is found. XIfEvent flushes the output 
-   // buffer automatically before blocking.
-   XIfEvent(evdata->dpy, &event_return, dw_is_ddc_event, (XPointer) evdata);
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "XIfEvent returned");
+   // Use a non-blocking check combined with a cancellable wait to avoid 
+   // thread blocking during shutdown.
+   while (true) {
+      if (XCheckIfEvent(evdata->dpy, &event_return, dw_is_ddc_event, (XPointer) evdata)) {
+         break;
+      }
+      if (!dw_xevent_wait(ctx, evdata, -1)) {
+         if (ctx->watch_cancellable && g_cancellable_is_cancelled(ctx->watch_cancellable)) {
+            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Wait interrupted by cancellation");
+            return false;
+         }
+      }
+      // If dw_xevent_wait returned true but XCheckIfEvent failed, it means 
+      // there's an event we don't care about. Since this is a private 
+      // connection, we can discard it to avoid a busy loop.
+      if (XPending(evdata->dpy) > 0) {
+         XEvent ignored;
+         XNextEvent(evdata->dpy, &ignored);
+      }
+   }
+   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Event of interest found");
 
    if (event_return.type == ClientMessage &&
        event_return.xclient.message_type ==  evdata->termination_atom )
@@ -322,18 +339,18 @@ bool dw_next_X11_event_of_interest(XEvent_Data * evdata) {
                if (first_output == None) {
                   first_output = oe->output;
 
-               XRRScreenResources *res = XRRGetScreenResourcesCurrent(evdata->dpy, evdata->w);
-               XRROutputInfo *oi = XRRGetOutputInfo(evdata->dpy, res, oe->output);
+                  XRRScreenResources *res = XRRGetScreenResourcesCurrent(evdata->dpy, evdata->w);
+                  XRROutputInfo *oi = XRRGetOutputInfo(evdata->dpy, res, oe->output);
 
-               const char *conn = (oe->connection == RR_Connected) ? "Connected" : "Disconnected";
-               SYSLOG2(DDCA_SYSLOG_NOTICE, "X11 Output change event: monitor=%s, output_id=0x%lx, status=%s",
-                       oi->name, (unsigned long)oe->output, conn);
+                  const char *conn = (oe->connection == RR_Connected) ? "Connected" : "Disconnected";
+                  SYSLOG2(DDCA_SYSLOG_NOTICE, "X11 Output change event: monitor=%s, output_id=0x%lx, status=%s",
+                          oi->name, (unsigned long)oe->output, conn);
 
-               XRRFreeOutputInfo(oi);
-               XRRFreeScreenResources(res);
-               result = true;
+                  XRRFreeOutputInfo(oi);
+                  XRRFreeScreenResources(res);
+                  result = true;
+               }
             }
-         }
          }
       } while (XCheckTypedEvent(evdata->dpy, evdata->rr_notify_eventno, &event));
    }
