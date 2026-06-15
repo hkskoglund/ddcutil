@@ -444,7 +444,7 @@ ddca_create_display_ref(
    bool debug = false;
    free_thread_error_detail();
    API_PROLOGX(debug, RESPECT_QUIESCE, "did=%p, dref_loc=%p", did, dref_loc);
-   assert(library_initialized);<
+   assert(library_initialized);
    API_PRECOND_W_EPILOG(dref_loc);
 
    DDCA_Status rc = ddci_get_display_ref(did, dref_loc);
