@@ -1039,7 +1039,13 @@ ddca_get_display_info_list2(
 
    filtered_ct = filtered_displays->len;
 
-   size_t reqd_size = offsetof(DDCA_Display_Info_List, info) + (size_t)filtered_ct * sizeof(DDCA_Display_Info);
+   size_t array_size, reqd_size;
+   if (__builtin_mul_overflow((size_t)filtered_ct, sizeof(DDCA_Display_Info), &array_size) ||
+       __builtin_add_overflow(offsetof(DDCA_Display_Info_List, info), array_size, &reqd_size)) {
+      g_ptr_array_free(filtered_displays, true);
+      ddcrc = DDCRC_OTHER;
+      goto epilog;
+   }
    DBGMSF(debug, "reqd_size=%zu", reqd_size);
    DDCA_Display_Info_List * result_list = calloc(1,reqd_size);
    if (!result_list) {
