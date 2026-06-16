@@ -430,7 +430,7 @@ ddca_redetect_displays() {
       API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OK, "Forced early exit for PowerDevil");
    }
 
-   DDCA_Status ddcrc = 0;
+   DDCA_Status ddcrc = DDCRC_OK;
    Error_Info * erec = NULL;
 #ifdef WATCH_DISPLAYS
    if (g_mutex_trylock(&redetect_mutex)) {
@@ -825,7 +825,7 @@ ddca_get_display_info(
    API_PROLOGX(debug, RESPECT_QUIESCE, "ddca_dref=%p, dref0=%s", ddca_dref, dref_reprx_t(dref0));
    // causes return DDCRC_ARG if dinfo_loc == NULL
    API_PRECOND_W_EPILOG(dinfo_loc);
-   DDCA_Status ddcrc = 0;
+   DDCA_Status ddcrc = DDCRC_OK;
 
    // if ddc_validate_display_ref() fails, returns its status code
    WITH_VALIDATED_DR4(
@@ -861,7 +861,7 @@ ddca_get_display_info2(
    API_PROLOGX(debug, RESPECT_QUIESCE, "ddca_dref=%p, dref0=%s", ddca_dref, dref_reprx_t(dref0));
    // causes return DDCRC_ARG if dinfo_loc == NULL
    API_PRECOND_W_EPILOG(dinfo_loc);
-   DDCA_Status ddcrc = 0;
+   DDCA_Status ddcrc = DDCRC_OK;
 
    // if ddc_validate_display_ref() fails, returns its status code
    WITH_VALIDATED_DR4(
@@ -948,7 +948,7 @@ ddca_get_display_refs(
    *drefs_loc = NULL;
 
    int dref_ct = 0;
-   DDCA_Status ddcrc = 0;
+   DDCA_Status ddcrc = DDCRC_OK;
    ddc_ensure_displays_detected();
    GPtrArray * filtered_displays = ddc_get_filtered_display_refs(
                                       include_invalid_displays,
@@ -1021,7 +1021,7 @@ ddca_get_display_info_list2(
    API_PRECOND_W_EPILOG(dlist_loc);
    *dlist_loc = NULL;
 
-   DDCA_Status ddcrc = 0;
+   DDCA_Status ddcrc = DDCRC_OK
    ddc_ensure_displays_detected();
    GPtrArray * filtered_displays = ddc_get_filtered_display_refs(
                                       include_invalid_displays,
