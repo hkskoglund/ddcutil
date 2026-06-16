@@ -1015,14 +1015,30 @@ ddca_get_display_info_list2(
    GPtrArray * filtered_displays = ddc_get_filtered_display_refs(
                                       include_invalid_displays,
                                       false);  // include_removed_drefs
+   if (!filtered_displays) {
+      ddcrc = DDCRC_OTHER;
+      goto epilog;
+   }
+
+   if (filtered_displays->len > 1024) { // Enforce a sane maximum
+      g_ptr_array_free(filtered_displays, true);
+      ddcrc = DDCRC_OTHER;
+      goto epilog;
+   }
+
    filtered_ct = filtered_displays->len;
 
-   int reqd_size =   offsetof(DDCA_Display_Info_List,info) + filtered_ct * sizeof(DDCA_Display_Info);
-   DBGMSF(debug, "reqd_size=%d", reqd_size);
+   size_t reqd_size = offsetof(DDCA_Display_Info_List, info) + (size_t)filtered_ct * sizeof(DDCA_Display_Info);
+   DBGMSF(debug, "reqd_size=%zu", reqd_size);
    DDCA_Display_Info_List * result_list = calloc(1,reqd_size);
+   if (!result_list) {
+      g_ptr_array_free(filtered_displays, true);
+      ddcrc = DDCRC_OTHER;
+      goto epilog;
+   }
    result_list->ct = filtered_ct;
-   DBGMSF(debug, "sizeof(DDCA_Display_Info) = %zu,"
-                 " sizeof(Display_Info_List) = %zu, reqd_size=%d, filtered_ct=%d, offsetof(DDCA_Display_Info_List,info) = %zu",
+   DBGMSF(debug, "sizeof(DDCA_Display_Info) = %zu, sizeof(Display_Info_List) = %zu, "
+                 "reqd_size=%zu, filtered_ct=%d, offsetof(DDCA_Display_Info_List,info) = %zu",
            sizeof(DDCA_Display_Info),
            sizeof(DDCA_Display_Info_List),
            reqd_size, filtered_ct, offsetof(DDCA_Display_Info_List,info));
@@ -1044,10 +1060,12 @@ ddca_get_display_info_list2(
       dbgrpt_published_dref_hash(__func__, 1);
    }
 
+epilog:
    set_ddca_error_detail_from_open_errors(__func__);
-   ddcrc = 0;
-   *dlist_loc = result_list;
-   assert(*dlist_loc);
+   if (ddcrc == 0) {
+      *dlist_loc = result_list;
+      assert(*dlist_loc);
+   }
 
    API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, ddcrc, "Returned list has %d displays", filtered_ct);
 }
