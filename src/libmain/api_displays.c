@@ -56,29 +56,6 @@ static inline bool valid_display_handle(Display_Handle * dh) {
    return (dh && memcmp(dh->marker, DISPLAY_HANDLE_MARKER, 4) == 0);
 }
 
-#ifdef UNUSED
-static inline bool valid_display_ref(Display_Ref * dref) {
-   return (dref && memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0);
-}
-#endif
-
-#ifdef OLD
-DDCA_Status ddci_validate_ddca_display_ref(
-      DDCA_Display_Ref ddca_dref,
-      bool             basic_only,
-      bool             require_not_asleep,
-      Display_Ref**    dref_loc) {
-   if (dref_loc)
-      *dref_loc = NULL;
-   Display_Ref * dref = (Display_Ref *) ddca_dref;
-   DDCA_Status result = ddc_validate_display_ref(dref, basic_only, require_not_asleep);
-   if (result == DDCRC_OK && dref_loc)
-      *dref_loc = dref;
-   return result;
-}
-#endif
-
-
 /** Validates an opaque #DDCA_Display_Ref, returning the corresponding
  *  #Display_Ref if successful.
  *
@@ -188,19 +165,6 @@ Error_Info * validate_ddca_display_handle_erec(
 // forward declarations
 STATIC void dbgrpt_display_info(DDCA_Display_Info * dinfo, int depth);
 STATIC void dbgrpt_display_info_list(DDCA_Display_Info_List * dlist, int depth);
-
-#ifdef REMOVED
-DDCA_Status
-ddca_enable_usb_display_detection(bool onoff) {
-   return ddc_enable_usb_display_detection(onoff);
-}
-
-bool
-ddca_ddca_is_usb_display_detection_enabled() {
-   return ddc_is_usb_display_detection_enabled();
-}
-#endif
-
 
 //
 // Display Identifiers
@@ -492,12 +456,6 @@ ddca_redetect_displays() {
       ddca_redetect_active = false;
    }
 #else
-#ifdef FUTURE
-   ddc_discard_detected_displays();
-   ddc_ensure_displays_detected();
-   set_ddca_error_detail_from_open_errors();
-#endif
-
    ddcrc = DDCRC_INVALID_OPERATION;
    SYSLOG2(DDCA_SYSLOG_ERROR, "ddca_redetect_displays() unsupported - libddcutil not built with support for watching display connection changes");
 #endif
@@ -583,33 +541,6 @@ ddca_validate_display_ref(DDCA_Display_Ref ddca_dref, bool require_not_asleep)
          opts |= DREF_VALIDATE_AWAKE;
       rc = ddci_validate_ddca_display_ref2(ddca_dref, opts, &dref);
    }
-#ifdef REDUNDANT
-   Error_Info * errinfo = NULL;
-   if (rc != 0)
-      errinfo = ERRINFO_NEW(rc, "");
-   else {
-      assert(sys_drm_connectors);
-      if (!dref->drm_connector) {
-         errinfo = ERRINFO_NEW(DDCRC_INTERNAL_ERROR, "dref->drm_connector == NULL");
-      }
-      else {
-         int d = (debug) ? 1 : -1;
-        bool edid_exists = RPT_ATTR_EDID(d, NULL, "/sys/class/drm", dref->drm_connector, "edid");
-        if (!edid_exists) {
-           errinfo = ERRINFO_NEW(DDCRC_DISCONNECTED, "/dev/i2c-%d", dref->io_path.path.i2c_busno);
-        }
-        else {
-           if (dpms_check_drm_asleep_by_dref(dref))
-              errinfo = ERRINFO_NEW(DDCRC_DPMS_ASLEEP, "/dev/i2c-%d", dref->io_path.path.i2c_busno);
-        }
-      }
-   }
-   DDCA_Status ddcrc = ERRINFO_STATUS(errinfo);
-   DDCA_Error_Detail * public_error_detail = error_info_to_ddca_detail(errinfo);
-   errinfo_free_with_report(errinfo, debug, __func__);
-   save_thread_error_detail(public_error_detail);
-#endif
-
    API_EPILOG_BEFORE_RETURN(debug, RESPECT_QUIESCE, rc, "");
    return rc;
 }
@@ -815,138 +746,9 @@ ddca_get_mccs_version_by_dh(
 }
 
 
-#ifdef NOT_PUBLISHED
-// not published
-DDCA_Status
-ddca_get_mccs_version_with_default(
-      DDCA_Display_Handle     ddca_dh,
-      DDCA_MCCS_Version_Spec  default_spec,
-      DDCA_MCCS_Version_Spec* p_spec)
-{
-   DDCA_Status rc = ddca_get_mccs_version_by_dh(ddca_dh, p_spec);
-   if (rc == 0 && vcp_version_eq(*p_spec, DDCA_VSPEC_UNKNOWN))
-      *p_spec = default_spec;
-   return rc;
-}
-#endif
-
-
-#ifdef MCCS_VERSION_ID
-//
-// DDCA_MCCS_Version_Id functions - Deprecated
-//
-
-DDCA_Status
-ddca_get_mccs_version_id(
-      DDCA_Display_Handle    ddca_dh,
-      DDCA_MCCS_Version_Id*  p_id)
-{
-   DDCA_MCCS_Version_Spec vspec;
-   DDCA_Status rc = ddca_get_mccs_version_by_dh(ddca_dh, &vspec);
-   if (rc == 0) {
-      DDCA_MCCS_Version_Id  version_id = mccs_version_spec_to_id(vspec);
-      *p_id = version_id;
-   }
-   else {
-      *p_id = DDCA_MCCS_VNONE;
-   }
-   return rc;
-}
-
-
-char *
-ddca_mccs_version_id_name(DDCA_MCCS_Version_Id version_id) {
-   return vcp_version_id_name(version_id);
-}
-
-
-#ifdef DEFINED_BUT_NOT_RELEASED
-/**  Returns the descriptive name of a #DDCA_MCCS_Version_Id,
- *  e.g. "2.0".
- *
- *  @param[in]  version_id  version id value
- *  @return descriptive name (do not free)
- *
- *  @remark added to replace ddca_mccs_version_id_desc() during 0.9
- *  development, but then use of DDCA_MCCS_Version_Id deprecated
- */
-
-char *
-ddca_mccs_version_id_string(DDCA_MCCS_Version_Id version_id) {
-   return format_vcp_version_id(version_id);
-}
-#endif
-
-char *
-ddca_mccs_version_id_desc(DDCA_MCCS_Version_Id version_id) {
-   return format_vcp_version_id(version_id);
-}
-#endif
-
-
 //
 // Monitor Model Identifier
 //
-
-#ifdef REMOVED
-
-const Monitor_Model_Key UNDEFINED_MONITOR_MODEL_KEY = {{0}};
-
-Monitor_Model_Key
-ddca_mmk(
-      const char * mfg_id,
-      const char * model_name,
-      uint16_t     product_code)
-{
-   Monitor_Model_Key result = UNDEFINED_MONITOR_MODEL_KEY;
-   if (mfg_id     && strlen(mfg_id)     < DDCA_EDID_MFG_ID_FIELD_SIZE &&
-       model_name && strlen(model_name) < DDCA_EDID_MODEL_NAME_FIELD_SIZE)
-   {
-      result = monitor_model_key_value(mfg_id, model_name, product_code);
-   }
-   return result;
-}
-
-bool
-ddca_mmk_eq(
-      Monitor_Model_Key mmk1,
-      Monitor_Model_Key mmk2)
-{
-   return monitor_model_key_eq(mmk1, mmk2);
-}
-
-
-bool
-ddca_mmk_is_defined(
-      Monitor_Model_Key mmk)
-{
-   return mmk.defined;
-}
-
-
-Monitor_Model_Key
-ddca_mmk_from_dref(
-      DDCA_Display_Ref   ddca_dref)
-{
-   Monitor_Model_Key result = UNDEFINED_MONITOR_MODEL_KEY;
-   Display_Ref * dref = (Display_Ref *) ddca_dref;
-   if (valid_display_ref(dref) && dref->mmid)
-      result = *dref->mmid;
-   return result;
-}
-
-
-Monitor_Model_Key
-ddca_mmk_from_dh(
-      DDCA_Display_Handle   ddca_dh)
-{
-   Monitor_Model_Key result = UNDEFINED_MONITOR_MODEL_KEY;
-   Display_Handle * dh = (Display_Handle *) ddca_dh;
-   if (valid_display_handle(dh) && dh->dref->mmid)
-      result = *dh->dref->mmid;
-   return result;
-}
-#endif
 
 //
 // Display Info
@@ -976,18 +778,6 @@ STATIC
    curinfo->product_code   = dref->pedid->product_code;
    curinfo->vcp_version    = vspec;
    curinfo->dref           = dref_to_ddca_dref(dref);
-
-#ifdef MMID
-   curinfo->mmid = monitor_model_key_value(
-                                  dref->pedid->mfg_id,
-                                  dref->pedid->model_name,
-                                  dref->pedid->product_code);
-// #ifdef OLD
-   assert(streq(curinfo->mfg_id,     curinfo->mmid.mfg_id));
-   assert(streq(curinfo->model_name, curinfo->mmid.model_name));
-   assert(curinfo->product_code == curinfo->mmid.product_code);
-// #endif
-#endif
 
    DBGTRC_DONE(debug, DDCA_TRC_API, "dref=%s", dref_reprx_t(dref));
 }
@@ -1399,13 +1189,6 @@ ddci_report_display_info(
          free_parsed_edid(edid);
       }
 
-#ifdef NOT_WORKING
-      if (dinfo->path.io_mode == DDCA_IO_I2C) {
-         I2C_Sys_Info * info = get_i2c_sys_info(dinfo->path.path.i2c_busno, -1);
-         rpt_vstring(d1, "DRM Connector:        %s", (info->connector) ? info->connector : "");
-      }
-#endif
-
       // rpt_label(  d1, "Monitor Model Id:");
       // rpt_vstring(d2, "Mfg Id:           %s", dinfo->mmid.mfg_id);
       // rpt_vstring(d2, "Model name:       %s", dinfo->mmid.model_name);
@@ -1425,15 +1208,6 @@ ddci_report_display_info(
       // rpt_vstring(d1, "VCP Version Id:      %s", format_vcp_version_id(dinfo->vcp_version_id) );
 
       if (dinfo->dispno == DISPNO_BUSY) {
-   #ifdef OLD
-         rpt_nl();
-         char fn[20];
-         int busno =  dinfo->path.path.i2c_busno;
-         g_snprintf(fn, 20, "/dev/bus/ddcci/%d", busno);
-         struct stat statrec;
-         if (stat(fn, &statrec) == 0 )
-            rpt_vstring(d1, "Driver ddcci is hogging I2C slave address x37 (DDC) on /dev/i2c-%d", busno);
-   #endif
          Display_Ref * dref = (Display_Ref *) dinfo->dref;
          int busno = dref->io_path.path.i2c_busno;
          GPtrArray * conflicts = collect_conflicting_drivers(busno, -1);
@@ -1494,26 +1268,6 @@ dbgrpt_display_info(
    DBGMSF(debug, "Done.");
 }
 
-#ifdef UNUSED
-STATIC void
-dbgrpt_display_info2(
-      DDCA_Display_Info2 * dinfo,
-      int                  depth)
-{
-   bool debug = false;
-   DBGMSF(debug, "Starting. dinfo=%p");
-   ddci_report_display_info((DDCA_Display_Info*)dinfo, depth);
-   int d1 = depth+1;
-
-   rpt_vstring(d1, "dref:                %s", dref_repr_t(dinfo->dref));
-   if (dinfo->dref) {  // paranoid, should never be NULL
-      rpt_vstring(d1, "VCP Version (dref xdf): %s", format_vspec_verbose(((Display_Ref*)dinfo->dref)->vcp_version_xdf));
-   }
-   DBGMSF(debug, "Done.");
-}
-#endif
-
-
 void
 ddca_report_display_info_list(
       DDCA_Display_Info_List * dlist,
@@ -1567,26 +1321,6 @@ ddca_report_displays(bool include_invalid_displays, int depth) {
    API_EPILOG_NO_RETURN(debug, false, ""); // hack
    return display_ct;
 }
-
-
-#ifdef DETAILED_DISPLAY_CHANGE_HANDLING
-
-typedef enum {
-   DDCA_DISPLAY_ADDED   = 0,
-   DDCA_DISPLAY_REMOVED = 1,
-} DDCA_Display_Detection_Op;
-
-typedef struct {
-   DDCA_Display_Ref dref;
-   DDCA_Display_Detection_Op operation;
-} DDCA_Display_Detection_Report;
-
-
-typedef void (*DDCA_Display_Status_Callback_Func)(DDCA_Display_Detection_Report);
-
-DDCA_Status
-ddca_register_display_status_callback(DDCA_Display_Status_Callback_Func func);
-#endif
 
 
 //
@@ -1742,9 +1476,6 @@ void init_api_displays() {
    RTTI_ADD_FUNC(ddca_unregister_display_status_callback);
    RTTI_ADD_FUNC(ddci_init_display_info);
    RTTI_ADD_FUNC(ddci_init_display_info2);
-#ifdef OLD
-   RTTI_ADD_FUNC(ddci_validate_ddca_display_ref);
-#endif
    RTTI_ADD_FUNC(ddci_validate_ddca_display_ref2);
    RTTI_ADD_FUNC(ddca_validate_display_ref);
 }
