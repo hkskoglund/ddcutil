@@ -1021,7 +1021,7 @@ ddca_get_display_info_list2(
    API_PRECOND_W_EPILOG(dlist_loc);
    *dlist_loc = NULL;
 
-   DDCA_Status ddcrc = DDCRC_OK
+   DDCA_Status ddcrc = DDCRC_OK;
    ddc_ensure_displays_detected();
    GPtrArray * filtered_displays = ddc_get_filtered_display_refs(
                                       include_invalid_displays,
@@ -1145,15 +1145,10 @@ ddci_report_display_info(
       int d0 = depth;
       int d1 = depth+1;
       int d2 = depth+2;
-      if (dinfo->dispno > 0) {
-         // rpt_vstring(d0, "Display number:  %d", dinfo->dispno);
-      }
-      else if (dinfo->dispno == DISPNO_BUSY)
+      if (dinfo->dispno == DISPNO_BUSY)
          rpt_vstring(d0, "Busy display - Cannot communicate DDC");
       else
          rpt_label(  d0, "Invalid display - Does not support DDC");
-      // rpt_vstring(      d1, "Display ref:         %p -> %s", dinfo->dref, dref_repr_t(dinfo->dref) );
-      // rpt_vstring(d1, "IO mode:             %s", io_mode_name(dinfo->path.io_mode));
       int tw = 22;   // title width
       switch(dinfo->path.io_mode) {
       case (DDCA_IO_I2C):
@@ -1170,12 +1165,9 @@ ddci_report_display_info(
       Display_Ref * dref = dref_from_published_ddca_dref(dinfo->dref);
       if (dref) {   // should never fail, but just in case
          if (dref->drm_connector_id > 0)
-            // rpt_vstring(d1, "%-*s %d", tw, "DRM connector id:", dref->drm_connector_id);
             rpt_vstring(d1, "%-*s %s (id: %d)",  tw, "DRM connector:", dref->drm_connector, dref->drm_connector_id);
          else
             rpt_vstring(d1, "%-*s %s",  tw, "DRM connector:", dref->drm_connector);
-         // TMI:
-         // rpt_vstring(d1, "%-*s %s",  tw, "DRM connector found by:",  drm_connector_found_by_public_name(dref->drm_connector_found_by));
       }
 
       rpt_vstring(d1, "%-*s %s", tw, "Mfg id:",dinfo->mfg_id);
@@ -1193,10 +1185,6 @@ ddci_report_display_info(
          free_parsed_edid(edid);
       }
 
-      // rpt_label(  d1, "Monitor Model Id:");
-      // rpt_vstring(d2, "Mfg Id:           %s", dinfo->mmid.mfg_id);
-      // rpt_vstring(d2, "Model name:       %s", dinfo->mmid.model_name);
-      // rpt_vstring(d2, "Product code:     %d", dinfo->mmid.product_code);
       rpt_vstring(d1, "EDID:");
       GPtrArray * edid_lines = g_ptr_array_new_with_free_func(g_free);
       hex_dump_indented_collect(edid_lines, dinfo->edid_bytes, 128, 0);
@@ -1205,9 +1193,7 @@ ddci_report_display_info(
       }
       g_ptr_array_free(edid_lines, true);
 
-      // rpt_vstring(d1, "dref:                %p", dinfo->dref);
       rpt_vstring(d1, "%-*s %s", tw, "VCP Version:", format_vspec(dinfo->vcp_version));
-      // rpt_vstring(d1, "VCP Version Id:      %s", format_vcp_version_id(dinfo->vcp_version_id) );
 
       if (dinfo->dispno == DISPNO_BUSY) {
          Display_Ref * dref = (Display_Ref *) dinfo->dref;
@@ -1222,9 +1208,7 @@ ddci_report_display_info(
             struct stat stat_buf;
             char buf[20];
             g_snprintf(buf, 20, "/dev/bus/ddcci/%d", busno);
-            // DBGMSG("buf: %s", buf);
             int rc = stat(buf, &stat_buf);
-            // DBGMSG("stat returned %d", rc);
             if (rc == 0)
                rpt_label(d1, "I2C bus is busy. Likely conflict with driver ddcci.");
          }
