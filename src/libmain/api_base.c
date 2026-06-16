@@ -110,19 +110,15 @@ DDCI_Api_Precondition_Failure_Mode api_failure_mode = DDCI_PRECOND_STDERR_RETURN
 
 DDCA_Ddcutil_Version_Spec
 ddca_ddcutil_version(void) {
-   static DDCA_Ddcutil_Version_Spec vspec = {255,255,255};
-   static bool vspec_init = false;
+   static DDCA_Ddcutil_Version_Spec vspec;
+   static gsize vspec_init = 0;
 
-   if (!vspec_init) {
-#ifndef NDEBUG
-      int ct =
-#endif
-            sscanf(get_base_ddcutil_version(),
-                      "%hhu.%hhu.%hhu", &vspec.major, &vspec.minor, &vspec.micro);
-#ifndef NDEBUG
-      assert(ct == 3);
-#endif
-      vspec_init = true;
+   if (g_once_init_enter(&vspec_init)) {
+      vspec = (DDCA_Ddcutil_Version_Spec){255, 255, 255};
+      int ct = sscanf(get_base_ddcutil_version(), "%hhu.%hhu.%hhu", 
+                      &vspec.major, &vspec.minor, &vspec.micro);
+      g_warn_if_fail(ct == 3);
+      g_once_init_leave(&vspec_init, 1);
    }
    return vspec;
 }
