@@ -844,8 +844,13 @@ ddca_get_display_info(
          ddca_dref, ddcrc, DREF_VALIDATE_EDID | DREF_VALIDATE_DDC_COMMUNICATION_FAILURE_OK,
          {
             DDCA_Display_Info * info = calloc(1, sizeof(DDCA_Display_Info));
-            ddci_init_display_info(dref, info);
-            *dinfo_loc = info;
+            if (info) {
+               ddci_init_display_info(dref, info);
+               *dinfo_loc = info;
+            }
+            else {
+               ddcrc = -ENOMEM;
+            }
          }
    )
 
@@ -875,8 +880,13 @@ ddca_get_display_info2(
          ddca_dref, ddcrc, DREF_VALIDATE_EDID | DREF_VALIDATE_DDC_COMMUNICATION_FAILURE_OK,
          {
             DDCA_Display_Info2 * info = calloc(1, sizeof(DDCA_Display_Info2));
-            ddci_init_display_info2(dref, info);
-            *dinfo_loc = info;
+            if (info) {
+               ddci_init_display_info2(dref, info);
+               *dinfo_loc = info;
+            }
+            else {
+               ddcrc = -ENOMEM;
+            }
          }
    )
 
