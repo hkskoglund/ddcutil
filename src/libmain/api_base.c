@@ -104,24 +104,6 @@ static GMutex api_quiesced_mutex;
 
 DDCI_Api_Precondition_Failure_Mode api_failure_mode = DDCI_PRECOND_STDERR_RETURN;
 
-#ifdef UNUSED
-static DDCI_Api_Precondition_Failure_Mode
-ddci_set_precondition_failure_mode(
-      DDCI_Api_Precondition_Failure_Mode failure_mode)
-{
-   DDCI_Api_Precondition_Failure_Mode old = api_failure_mode;
-   api_failure_mode = failure_mode;
-   return old;
-}
-
-static DDCI_Api_Precondition_Failure_Mode
-ddci_get_precondition_failure_mode()
-{
-   return api_failure_mode;
-}
-#endif
-
-
 //
 // Library Build Information
 //
@@ -142,7 +124,6 @@ ddca_ddcutil_version(void) {
 #endif
       vspec_init = true;
    }
-   // DBGMSG("Returning: %d.%d.%d", vspec.major, vspec.minor, vspec.micro);
    return vspec;
 }
 
@@ -162,19 +143,6 @@ ddca_ddcutil_extended_version_string(void) {
    return get_full_ddcutil_version();
 }
 
-
-#ifdef UNUSED
-// Indicates whether the ddcutil library was built with support for USB connected monitors.
-bool
-ddca_built_with_usb(void) {
-#ifdef ENABLE_USB
-   return true;
-#else
-   return false;
-#endif
-}
-#endif
-
 // Alternative to individual ddca_built_with...() functions.
 // conciseness vs documentability
 // how to document bits?   should doxygen doc be in header instead?
@@ -188,7 +156,6 @@ ddca_build_options(void) {
 #ifdef FAILSIM_ENABLED
          result |= DDCA_BUILT_WITH_FAILSIM;
 #endif
-   // DBGMSG("Returning 0x%02x", result);
    return result;
 }
 
@@ -436,7 +403,6 @@ get_parsed_libmain_config(const char * libopts_string,
       ntsa_free(cmd_name_array, true);
       assert(apply_config_rc <= 0);
       ASSERT_IFF(apply_config_rc == 0, errmsgs->len == 0);
-      // DBGF(debug, "Calling ntsa_free(cmd_name_array=%p", cmd_name_array);
 
       DBGF(debug, "apply_config_file() returned: %d (%s), new_argc=%d, new_argv=%p:",
                   apply_config_rc, psc_desc(apply_config_rc), new_argc, new_argv);
@@ -450,9 +416,6 @@ get_parsed_libmain_config(const char * libopts_string,
          }
 
       }
-      // else if (apply_config_rc == -ENOENT) {
-      //    result = errinfo_new(-ENOENT, __func__, "Configuration file not found");
-      // }
       else if (apply_config_rc < 0) {
          result = errinfo_new(apply_config_rc, __func__,
                      "Unexpected error reading configuration file: %s", psc_desc(apply_config_rc));
@@ -493,27 +456,6 @@ get_parsed_libmain_config(const char * libopts_string,
    return result;
 }
 
-
-#ifdef TESTING_CLEANUP
-void done() {
-   printf("(%s) Starting\n", __func__);
-   _ddca_terminate();
-   SYSLOG(LOG_INFO, "(%s) executing done()", __func__);
-   printf("(%s) Done.\n", __func__);
-}
-
-void dummy_sigterm_handler() {
-   printf("(%s) Executing. library_initialized = %s\n",
-         __func__, SBOOL(library_initialized));
-}
-
-void atexit_func() {
-   printf("(%s) Executing. library_initialized = %s\n",
-         __func__, SBOOL(library_initialized));
-}
-#endif
-
-
 /** Initializes the ddcutil library module.
  *
  *  Called automatically when the shared library is loaded.
@@ -539,10 +481,6 @@ _libddcutil_constructor(void) {
    init_ddc_services();     // initializes i2c, usb, ddc, vcp, dynvcp
    init_api_services();     // other files in directory libmain
 
-#ifdef TESTING_CLEANUP
-   // int atexit_rc = atexit(done);   // TESTING CLEANUP
-   // printf("(%s) atexit() returned %d\n", __func__, atexit_rc);
-#endif
 
    DBGF(debug, "Done.");
 }
@@ -654,7 +592,6 @@ _ddca_terminate(void) {
       if (dw_is_watch_displays_executing())
          dw_stop_watch_displays(&dw_ctx, /*wait=*/ true, &active_classes);   // in case it was started
       DBGTRC_NOPREFIX(debug, DDCA_TRC_API, "After ddc_stop_watch_displays");
-      // sleep(5); // still needed?
       ldbus_stop_sleep_watch_thread();
       terminate_dw_services();
 #endif
@@ -719,7 +656,6 @@ set_ddca_error_detail_from_init_errors(
       errinfo_free_with_report(master_error, debug, __func__);
       save_thread_error_detail(public_error_detail);
    }
-   // clear if no errors?
    return ddcrc;
 }
 
@@ -785,7 +721,6 @@ ddci_init(const char *      libopts,
    Error_Info * master_error = NULL;
    DDCA_Status ddcrc = 0;
    enable_init_msgs = opts & DDCA_INIT_OPTIONS_ENABLE_INIT_MSGS;
-   // enable_init_msgs = true;  // *** TEMP ***
    DBGF(debug, "enable_init_msgs=%s", SBOOL(enable_init_msgs));
 
    if (library_initialized) {
@@ -849,8 +784,6 @@ ddci_init(const char *      libopts,
          for (int ndx = 0; ndx < infomsgs->len; ndx++) {
             if (enable_init_msgs && !stdout_stderr_redirected)
                fprintf(fout(), "%s\n", (char*) g_ptr_array_index(infomsgs, ndx));
-            // already done in emit_parse_info_msg():
-            // syslog(LOG_NOTICE, "%s", (char*) g_ptr_array_index(infomsgs, ndx));
          }
          DBGF(debug, "emit infomsgs done");
 
@@ -870,7 +803,6 @@ ddci_init(const char *      libopts,
       master_error = init_tracing(parsed_cmd);
       if (master_error) {
          DBGF(debug, "init_tracing failed");
-        //  free_parsed_cmd(parsed_cmd);
       }
       else
          DBGF(debug, "init_tracing succeeded");
@@ -881,7 +813,6 @@ ddci_init(const char *      libopts,
       bool ok = ldbus_start_sleep_watch_thread();   // right location?
       if (!ok) {
          DBGF(true, "ldbus_start_sleep_watch_thread() failed");
-         // for now, don't set master_error
       }
    }
 
@@ -909,7 +840,6 @@ ddci_init(const char *      libopts,
          DBGF(debug, "Calling report_parse_errors()");
          report_parse_errors(master_error);
       }
-      // errinfo_free(master_error);
       library_initialization_failed = true;
       goto bye;
    }
@@ -922,8 +852,6 @@ ddci_init(const char *      libopts,
       goto bye;
    }
 
-    // i2c_detect_buses();  // needed by i2c_all_relevant_i2c_buses_rw()
-
    if (!enable_ddci_init_check_dev_i2c_devices_rw) {
       syslog(LOG_DEBUG, "Suppressing call to i2c_all_relevant_i2c_buses_rw()");
    }
@@ -931,8 +859,6 @@ ddci_init(const char *      libopts,
       master_error = i2c_all_relevant_i2c_buses_rw();
       if (master_error) {
          library_initialization_failed = true;
-         // syslog (LOG_ERR, "Not all relevant i2c buses rw");
-         // errinfo_report_to_syslog(LOG_ERR, master_err, 1);
          goto bye;
       }
    }
@@ -943,13 +869,7 @@ ddci_init(const char *      libopts,
 #ifdef WATCH_DISPLAYS
    dw_sync_bus_state_machine_with_current_displays(&dw_ctx);
 #endif
-#ifdef OUT
-      if (parsed_cmd->flags&CMD_FLAG_WATCH_DISPLAY_HOTPLUG_EVENTS) {
-         dw_start_watch_displays(DDCA_EVENT_CLASS_DISPLAY_CONNECTION | DDCA_EVENT_CLASS_DPMS);
-         SYSLOG2(DDCA_SYSLOG_NOTICE,
-               "Started watch displays for DDCA_EVENT_CLASS_DISPLAY_CONNECTION | DDCA_EVENT_CLASS_DPMS");
-   }
-#endif
+
    library_initialized = true;
    library_initialization_failed = false;
    syslog(LOG_NOTICE, "Library initialization complete.");
@@ -1005,14 +925,7 @@ ddca_start_watch_displays(DDCA_Display_Event_Class enabled_classes) {
    DBGTRC_NOPREFIX(debug, DDCA_TRC_API, "all_video_adapters_implement_drm=%s",
          sbool(all_video_adapters_implement_drm));
 
-#ifdef OUT
-   if (enabled_classes == DDCA_EVENT_CLASS_ALL)
-      enabled_classes = DDCA_EVENT_CLASS_DISPLAY_CONNECTION;
-   else
-#endif
 	   if (enabled_classes&DDCA_EVENT_CLASS_DPMS) {
-        // edet = new_ddca_error_detail(DDCRC_UNIMPLEMENTED, "Watching for DPMS state changes unimplemented");
-  	   // DBGMSG("Watching for DPMS state changes unimplemented");
   	   MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "Watching for DPMS state changes unimplemented");
         enabled_classes &=~DDCA_EVENT_CLASS_DPMS;
      }
@@ -1028,8 +941,6 @@ ddca_start_watch_displays(DDCA_Display_Event_Class enabled_classes) {
    }
    else if (enabled_classes&DDCA_EVENT_CLASS_DPMS) {
       edet = new_ddca_error_detail(DDCRC_UNIMPLEMENTED, "Watching for DPMS state changes unimplemented");
-	  // MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "Watching for DPMS state changes unimplemented");
-      //enabled_classes &=~DDCA_EVENT_CLASS_DPMS;
    }
    else if (enabled_classes != DDCA_EVENT_CLASS_DISPLAY_CONNECTION) {
       edet = new_ddca_error_detail (DDCRC_ARG, "Invalid event class specified");
@@ -1163,17 +1074,6 @@ ddca_report_error_detail(DDCA_Error_Detail * ddca_erec, int depth) {
    report_error_detail(ddca_erec, depth);
 }
 
-
-// DDCA_Error_Detail * ddca_dup_error_detail(DDCA_Error_Detail * original) {
-//     return dup_error_detail(original);
-// }
-
-// void ddci_error_detail_to_syslog() {
-//    int depth = 2;
-//    report_error_detail(get_thread_error_detail(), depth);
-// }
-
-
 //
 // Status Code Management
 //
@@ -1205,7 +1105,6 @@ ddca_rc_desc(DDCA_Status status_code) {
 // Redirects output that normally would go to STDOUT
 void
 ddca_set_fout(FILE * fout) {
-   // DBGMSG("Starting. fout=%p", fout);
    set_fout(fout);
 }
 
@@ -1279,117 +1178,15 @@ ddca_output_level_name(DDCA_Output_Level val) {
 // Global Settings
 //
 
-#ifdef REMOVED
-int
-ddca_max_max_tries(void) {
-   return MAX_MAX_TRIES;
-}
-
-
-//  *** THIS IS FOR THE CURRENT THREAD
-//  *** replace using function specifying display
-//  *** for now, revert to old try_data_get_maxtries2()
-int
-ddca_get_max_tries(DDCA_Retry_Type retry_type) {
-   // stats for multi part writes and reads are separate, but the
-   // max tries for both are identical
-// #ifndef NDEBUG
-   Retry_Op_Value result3 = try_data_get_maxtries2((Retry_Operation) retry_type);
-// #endif
-   // // new way using retry_mgt
-   // Retry_Op_Value result2 = trd_get_thread_max_tries((Retry_Operation) retry_type);
-   // assert(result == result2);
-   // assert(result2 == result3);
-   return result3;
-}
-
-
-// ** THIS IS FOR CURRENT THREAD - FIX
-DDCA_Status
-ddca_set_max_tries(
-      DDCA_Retry_Type retry_type,
-      int             max_tries)
-{
-   DDCA_Status rc = 0;
-   free_thread_error_detail();
-   if (max_tries < 1 || max_tries > MAX_MAX_TRIES)
-      rc = DDCRC_ARG;
-   else {
-      try_data_set_maxtries2((Retry_Operation) retry_type, max_tries);
-      // for DDCA_MULTI_PART_TRIES, set both  MULTI_PART_WRITE_OP and MULTI_PART_READ_OP
-      if (retry_type == DDCA_MULTI_PART_TRIES)
-         try_data_set_maxtries2(MULTI_PART_WRITE_OP, max_tries);
-
-      // new way, set in retry_mgt
-#ifdef TRD
-      trd_set_thread_max_tries((Retry_Operation) retry_type, max_tries);
-      if (retry_type == DDCA_MULTI_PART_TRIES)
-           trd_set_thread_max_tries(MULTI_PART_WRITE_OP, max_tries);
-#endif
-   }
-   return rc;
-}
-#endif
-
 bool
 ddca_enable_verify(bool onoff) {
    return ddc_set_verify_setvcp(onoff);
 }
 
-
 bool
-ddca_is_verify_enabled() {
+ddca_is_verify_enabled(void) {
    return ddc_get_verify_setvcp();
 }
-
-
-#ifdef REMOVED
-
-// *** FOR CURRENT THREAD
-double
-ddca_set_default_sleep_multiplier(double multiplier)
-{
-   bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_API, "Setting multiplier = %6.3f", multiplier);
-
-   double old_value = -1.0;
-   if (multiplier >= 0.0 && multiplier <= 10.0) {
-// #ifdef TSD
-      old_value = pdd_get_default_sleep_multiplier_factor();
-      pdd_set_default_sleep_multiplier_factor(multiplier, Reset);
-// #endif
-    }
-
-   DBGTRC_DONE(debug, DDCA_TRC_API, "Returning: %6.3f", old_value);
-   return old_value;
-}
-
-
-double
-ddca_get_default_sleep_multiplier()
-{
-   bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_API, "");
-   double result = pdd_get_default_sleep_multiplier_factor();
-   DBGTRC(debug, DDCA_TRC_API, "Returning %6.3f", result);
-   return result;
-}
-
-
-void
-ddca_set_global_sleep_multiplier(double multiplier)
-{
-   ddca_set_default_sleep_multiplier(multiplier);
-   return;
-}
-
-double
-ddca_get_global_sleep_multiplier()
-{
-   return ddca_get_default_sleep_multiplier();
-}
-#endif
-
 
 
 // for display on current thread
@@ -1429,109 +1226,10 @@ ddca_get_sleep_multiplier()
       Per_Display_Data * pdd = ptd->cur_dh->dref->pdd;
       result = pdd->user_sleep_multiplier;
    }
-#ifdef TSD
-   result = tsd_get_sleep_multiplier_factor();
-#endif
-   DBGTRC(debug, DDCA_TRC_API, "Returning %6.3f", result);
-   return result;
-}
-
-#ifdef RELEASE_2_1_0
-double
-ddca_set_sleep_multiplier(double multiplier)
-{
-   bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_API, "Setting multiplier = %6.3f", multiplier);
-
-   double old_value = -1.0;
-   if (multiplier >= 0.0 && multiplier <= 10.0) {
-      Per_Thread_Data * ptd = ptd_get_per_thread_data();
-      old_value = ptd->sleep_multiplier;
-      ptd->sleep_multiplier = multiplier;
-   }
-
-   DBGTRC_DONE(debug, DDCA_TRC_API, "Returning: %6.3f", old_value);
-   return old_value;
-}
-
-double
-ddca_get_sleep_multiplier()
-{
-   bool debug = false;
-   DBGTRC(debug, DDCA_TRC_API, "");
-
-   Per_Thread_Data * ptd = ptd_get_per_thread_data();
-   double result = ptd->sleep_multiplier;
 
    DBGTRC(debug, DDCA_TRC_API, "Returning %6.3f", result);
    return result;
 }
-#endif
-
-#ifdef FUTURE
-
-/** Gets the I2C timeout in milliseconds for the specified timeout class.
- * @param timeout_type timeout type
- * @return timeout in milliseconds
- */
-int
-ddca_get_timeout_millis(
-      DDCA_Timeout_Type timeout_type) {
-   return 0;    // *** UNIMPLEMENTED ***
-}
-
-/** Sets the I2C timeout in milliseconds for the specified timeout class
- * @param timeout_type  timeout class
- * @param millisec      timeout to set, in milliseconds
- */
-void
-ddca_set_timeout_millis(
-      DDCA_Timeout_Type timeout_type,
-      int               millisec)
-{
-   // *** UNIMPLEMENTED
-}
-#endif
-
-
-#ifdef REMOVED
-
-/** Controls the force I2C slave address setting.
- *
- *  Normally, ioctl operation I2C_SLAVE is used to set the I2C slave address.
- *  If that returns EBUSY and this setting is in effect, slave address setting
- *  is retried using operation I2C_SLAVE_FORCE.
- *
- *  @param[in] onoff true/false
- *  @return  prior value
- *  @since 1.2.2
- */
-bool
-ddca_enable_force_slave_address(bool onoff);
-
-/** Query the force I2C slave address setting.
- *
- *  @return true/false
- *  @since 1.2.2
- */
-bool
-ddca_is_force_slave_address_enabled(void);
-#endif
-
-#ifdef REMOVED
-bool
-ddca_enable_force_slave_address(bool onoff) {
-   bool old = i2c_forceable_slave_addr_flag;
-   i2c_forceable_slave_addr_flag = onoff;
-   return old;
-}
-
-
-bool
-ddca_is_force_slave_address_enabled(void) {
-   return i2c_forceable_slave_addr_flag;
-}
-#endif
 
 
 //
@@ -1553,7 +1251,6 @@ ddca_reset_stats(void) {
    g_mutex_unlock(&api_quiesced_mutex);
 }
 
-
 // TODO: Functions that return stats in data structures
 void
 ddca_show_stats(
@@ -1570,14 +1267,7 @@ ddca_show_stats(
    }
 
    rpt_vstring(0, "Max concurrent API calls: %d", max_active_calls);
-#ifdef REDUNDANT
-   if (stats_types & DDCA_STATS_API) {
-      if (ptd_api_profiling_enabled) {
-         rpt_nl();
-         profile_report(NULL, false);  // redundant
-      }
-   }
-#endif
+
    API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
 }
 
@@ -1590,7 +1280,6 @@ ddca_report_locks(
 
 
 void init_api_base() {
-   // DBGMSG("Executing");
    g_mutex_init(&active_calls_mutex);
    g_mutex_init(&api_quiesced_mutex);
    g_cond_init(&active_calls_cond);
@@ -1605,8 +1294,4 @@ void init_api_base() {
    RTTI_ADD_FUNC(unquiesce_api);
    RTTI_ADD_FUNC(increment_active_api_calls);
    RTTI_ADD_FUNC(decrement_active_api_calls);
-#ifdef REMOVED
-   RTTI_ADD_FUNC(ddca_set_sleep_multiplier);
-   RTTI_ADD_FUNC(ddca_set_default_sleep_multiplier);
-#endif
 }
