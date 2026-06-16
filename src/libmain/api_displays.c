@@ -93,7 +93,6 @@ DDCA_Status ddci_validate_ddca_display_ref2(
       result = DDCRC_ARG;
    }
    else {
-      // should be redundant with ddc_validate_display_ref2(), but something not being caught
       if (dref->disconnected) {
          char * msg = g_strdup_printf("disconnected set for %s!",dref_reprx_t(dref));
          DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "%s", msg);
@@ -179,7 +178,6 @@ ddca_create_dispno_display_identifier(
    free_thread_error_detail();
    if (traced_function_stack_enabled)
      reset_current_traced_function_stack();
-   // assert(did_loc);
    API_PRECOND(did_loc);
    Display_Identifier* did = create_dispno_display_identifier(dispno);
    *did_loc = did;
@@ -194,7 +192,6 @@ ddca_create_busno_display_identifier(
       DDCA_Display_Identifier* did_loc)
 {
    free_thread_error_detail();
-   // assert(did_loc);
    if (traced_function_stack_enabled)
       reset_current_traced_function_stack();
    API_PRECOND(did_loc);
@@ -215,7 +212,6 @@ ddca_create_mfg_model_sn_display_identifier(
    free_thread_error_detail();
    if (traced_function_stack_enabled)
       reset_current_traced_function_stack();
-   // assert(did_loc);
    API_PRECOND(did_loc);
    *did_loc = NULL;
    DDCA_Status rc = 0;
@@ -251,7 +247,6 @@ ddca_create_edid_display_identifier(
       const Byte *              edid,
       DDCA_Display_Identifier * did_loc)    // 128 byte EDID
 {
-   // assert(did_loc);
    free_thread_error_detail();
    if (traced_function_stack_enabled)
       reset_current_traced_function_stack();
@@ -276,7 +271,6 @@ ddca_create_usb_display_identifier(
       int                      device,
       DDCA_Display_Identifier* did_loc)
 {
-   // assert(did_loc);
    free_thread_error_detail();
    if (traced_function_stack_enabled)
       reset_current_traced_function_stack();
@@ -293,7 +287,6 @@ ddca_create_usb_hiddev_display_identifier(
       int                      hiddev_devno,
       DDCA_Display_Identifier* did_loc)
 {
-   // assert(did_loc);
    free_thread_error_detail();
    if (traced_function_stack_enabled)
       reset_current_traced_function_stack();
@@ -329,13 +322,11 @@ ddca_free_display_identifier(
 
 const char *
 ddca_did_repr(DDCA_Display_Identifier ddca_did) {
-   // DBGMSG("Starting.  ddca_did=%p", ddca_did);
    char * result = NULL;
    Display_Identifier * pdid = (Display_Identifier *) ddca_did;
    if (pdid != NULL && memcmp(pdid->marker, DISPLAY_IDENTIFIER_MARKER, 4) == 0 )  {
       result = did_repr(pdid);
    }
-   // DBGMSG("Done.     Returning: %p", result);
    return result;
 }
 
@@ -512,7 +503,6 @@ ddca_report_display_by_dref(
    assert(library_initialized);
 
    Display_Ref * dref = NULL;
-   // DDCA_Status rc = ddci_validate_ddca_display_ref(ddca_dref,  /* basic_only*/ true, /*require_not_asleep*/ false,  &dref);
    DDCA_Status rc = ddci_validate_ddca_display_ref2(ddca_dref,  DREF_VALIDATE_EDID,  &dref);
    if (rc == 0)
       ddc_report_display_by_dref(dref, depth);
@@ -533,7 +523,6 @@ ddca_validate_display_ref(DDCA_Display_Ref ddca_dref, bool require_not_asleep)
    Display_Ref * dref = NULL;
    DDCA_Status rc = DDCRC_ARG;
    if (ddca_dref) {
-      // rc = ddci_validate_ddca_display_ref(ddca_dref, /* basic_only*/ false,  require_not_asleep, &dref);
       Dref_Validation_Options opts = DREF_VALIDATE_EDID;
       if (require_not_asleep)
          opts |= DREF_VALIDATE_AWAKE;
@@ -667,7 +656,6 @@ ddca_close_display(DDCA_Display_Handle ddca_dh) {
          err = ERRINFO_NEW(DDCRC_ARG, "Invalid display handle");
       }
       else {
-         // TODO: ddc_close_display() needs an action if failure parm,
          err = ddc_close_display(dh);
       }
    }
@@ -734,7 +722,6 @@ ddca_get_mccs_version_by_dh(
       p_spec->minor = 0;
    }
    else {
-      // need to call function, may not yet be set
       DDCA_MCCS_Version_Spec vspec = get_vcp_version_by_dh(dh);
       p_spec->major = vspec.major;
       p_spec->minor = vspec.minor;
@@ -744,10 +731,6 @@ ddca_get_mccs_version_by_dh(
    return rc;
 }
 
-
-//
-// Monitor Model Identifier
-//
 
 //
 // Display Info
@@ -906,7 +889,6 @@ STATIC void
 set_ddca_error_detail_from_open_errors(const char * api_func) {
    bool debug = false;
    GPtrArray * errs = ddc_get_bus_open_errors();
-   // DDCA_Status master_rc = 0;
    if (errs && errs->len > 0) {
       Error_Info * master_error = ERRINFO_NEW(DDCRC_OTHER, "Error(s) opening ddc devices");
       MSG_W_SYSLOG(DDCA_SYSLOG_ERROR, "Setting client error detail for %s, Error(s) opening ddc devices", api_func);
@@ -927,12 +909,10 @@ set_ddca_error_detail_from_open_errors(const char * api_func) {
          }
          errinfo_add_cause(master_error, errinfo);
       }
-      // master_rc = master_error->status_code;
       DDCA_Error_Detail * public_error_detail = error_info_to_ddca_detail(master_error);
       errinfo_free_with_report(master_error, debug, __func__);
       save_thread_error_detail(public_error_detail);
    }
-   // return master_rc;
 }
 
 
@@ -979,7 +959,6 @@ ddca_get_display_refs(
    for (int ndx = 0; ndx < filtered_displays->len; ndx++) {
          Display_Ref * dref = g_ptr_array_index(filtered_displays, ndx);
          *cur_ddca_dref = dref_to_ddca_dref(dref);
-         // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "%p -> %p", cur_ddca_dref, *cur_ddca_dref);
          add_published_dref_id_by_dref(dref);
          cur_ddca_dref++;
    }
@@ -1051,7 +1030,6 @@ ddca_get_display_info_list2(
    DDCA_Display_Info * curinfo = &result_list->info[0];
    for (int ndx = 0; ndx < filtered_displays->len; ndx++) {
       Display_Ref * dref = g_ptr_array_index(filtered_displays, ndx);
-      // DDCA_Display_Info * curinfo = &result_list->info[ndx++];
 
       DBGMSF(debug, "dref=%p, curinfo=%p", dref, curinfo);
       ddci_init_display_info(dref, curinfo);
@@ -1080,8 +1058,6 @@ ddca_free_display_info(DDCA_Display_Info * info_rec) {
    bool debug = false;
    API_PROLOG_NO_DISPLAY_IO(debug, "info_rec=%p", info_rec);
    if (info_rec && memcmp(info_rec->marker, DDCA_DISPLAY_INFO_MARKER, 4) == 0) {
-      // DDCA_IO_Path path = info_rec->path;
-      // DDCA_Display_Info contains no pointers, can simply be free'd.
       info_rec->marker[3] = 'x';
       free(info_rec);
    }
@@ -1095,7 +1071,6 @@ ddca_free_display_info2(DDCA_Display_Info2 * info_rec) {
    bool debug = false;
    API_PROLOG_NO_DISPLAY_IO(debug, "info_rec=%p", info_rec);
    if (info_rec && memcmp(info_rec->marker, DDCA_DISPLAY_INFO_MARKER, 4) == 0) {
-      // DDCA_Display_Info contains no pointers, can simply be free'd
       info_rec->marker[3] = 'x';
       free(info_rec);
    }
@@ -1109,8 +1084,6 @@ ddca_free_display_info_list(DDCA_Display_Info_List * dlist) {
    bool debug = false;
    API_PROLOG_NO_DISPLAY_IO(debug, "dlist=%p", dlist);
    if (dlist) {
-      // n. DDCA_Display_Info contains no pointers,
-      // DDCA_Display_Info_List can simply be free'd.
       for (int ndx = 0; ndx < dlist->ct; ndx++) {
           DDCA_Display_Info * info_rec = &dlist->info[ndx];
           if (memcmp(info_rec->marker, DDCA_DISPLAY_INFO_MARKER, 4) == 0)
@@ -1119,7 +1092,6 @@ ddca_free_display_info_list(DDCA_Display_Info_List * dlist) {
       free(dlist);
    }
    API_EPILOG_NO_RETURN(debug, false, "");
-   // DBGTRC_DONE(debug, DDCA_TRC_API, "");
    DISABLE_API_CALL_TRACING();
 }
 
@@ -1198,8 +1170,6 @@ ddci_report_display_info(
          rpt_vstring(d2, "%s", (char *) g_ptr_array_index(edid_lines, ndx));
       }
       g_ptr_array_free(edid_lines, true);
-
-      // OLD: rpt_hex_dump(dinfo->edid_bytes, 128, d2);
 
       // rpt_vstring(d1, "dref:                %p", dinfo->dref);
       rpt_vstring(d1, "%-*s %s", tw, "VCP Version:", format_vspec(dinfo->vcp_version));
@@ -1387,7 +1357,6 @@ ddca_set_display_sleep_multiplier(
 
     assert(library_initialized);
     Display_Ref * dref = NULL;
-     //DDCA_Status rc = ddci_validate_ddca_display_ref(ddca_dref, /* basic_only*/ true, /*require_not_asleep*/false, &dref);
     DDCA_Status rc = ddci_validate_ddca_display_ref2(ddca_dref,  DREF_VALIDATE_EDID,  &dref);
     if (rc == 0)  {
        Per_Display_Data * pdd = dref->pdd;
@@ -1415,7 +1384,6 @@ ddca_get_current_display_sleep_multiplier(
     API_PRECOND_W_EPILOG(multiplier_loc);
 
     Display_Ref * dref = NULL;
-    // DDCA_Status rc = ddci_validate_ddca_display_ref(ddca_dref, true, false, &dref);
     DDCA_Status rc = ddci_validate_ddca_display_ref2(ddca_dref,  DREF_VALIDATE_EDID,  &dref);
     if (rc == 0) {
        Per_Display_Data * pdd = dref->pdd;
