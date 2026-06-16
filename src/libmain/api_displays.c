@@ -578,10 +578,12 @@ ddci_open_display3(
             callopts |= CALLOPT_WAIT;
          err = ddc_open_display(dref,  callopts, &dh);
          if (err) {
-            char * detail2 = g_strdup_printf("%s, Internal display ref: %s",
-                                             err->detail, dref_reprx_t(dref));
-            free(err->detail);
-            err->detail = detail2;
+            char * old_detail = err->detail;
+            err->detail = g_strdup_printf("%s%sInternal display ref: %s",
+                                          (old_detail) ? old_detail : "",
+                                          (old_detail) ? ", " : "",
+                                          dref_reprx_t(dref));
+            free(old_detail);
          }
          else {
             *dh_loc = dh;
@@ -727,9 +729,7 @@ ddca_get_mccs_version_by_dh(
 //
 
 STATIC
- void ddci_init_display_info(Display_Ref * dref, DDCA_Display_Info * curinfo) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_API, "dref=%s, curinfo=%p", dref_reprx_t(dref),curinfo);
+ void ddci_init_display_info_common(Display_Ref * dref, DDCA_Display_Info * curinfo) {
    memcpy(curinfo->marker, DDCA_DISPLAY_INFO_MARKER, 4);
    curinfo->dispno        = dref->dispno;
 
@@ -750,7 +750,14 @@ STATIC
    curinfo->product_code   = dref->pedid->product_code;
    curinfo->vcp_version    = vspec;
    curinfo->dref           = dref_to_ddca_dref(dref);
+}
 
+
+STATIC
+ void ddci_init_display_info(Display_Ref * dref, DDCA_Display_Info * curinfo) {
+   bool debug = false;
+   DBGTRC_STARTING(debug, DDCA_TRC_API, "dref=%s, curinfo=%p", dref_reprx_t(dref),curinfo);
+   ddci_init_display_info_common(dref, curinfo);
    DBGTRC_DONE(debug, DDCA_TRC_API, "dref=%s", dref_reprx_t(dref));
 }
 
@@ -773,26 +780,7 @@ STATIC
  void ddci_init_display_info2(Display_Ref * dref, DDCA_Display_Info2 * curinfo) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_API, "dref=%s, curinfo=%p", dref_reprx_t(dref),curinfo);
-   memcpy(curinfo->marker, DDCA_DISPLAY_INFO_MARKER, 4);
-   curinfo->dispno        = dref->dispno;
-
-   curinfo->path = dref->io_path;
-   if (dref->io_path.io_mode == DDCA_IO_USB) {
-      curinfo->usb_bus    = dref->usb_bus;
-      curinfo->usb_device = dref->usb_device;
-   }
-
-   DDCA_MCCS_Version_Spec vspec = DDCA_VSPEC_UNKNOWN;
-   if (dref->dispno > 0 && (dref->flags&DREF_DDC_COMMUNICATION_WORKING)) {
-      vspec = get_vcp_version_by_dref(dref);
-   }
-   memcpy(curinfo->edid_bytes,    dref->pedid->bytes, 128);
-   G_STRLCPY(curinfo->mfg_id,     dref->pedid->mfg_id,       EDID_MFG_ID_FIELD_SIZE);
-   G_STRLCPY(curinfo->model_name, dref->pedid->model_name,   EDID_MODEL_NAME_FIELD_SIZE);
-   G_STRLCPY(curinfo->sn,         dref->pedid->serial_ascii, DDCA_EDID_SN_ASCII_FIELD_SIZE);
-   curinfo->product_code  = dref->pedid->product_code;
-   curinfo->vcp_version   = vspec;
-   curinfo->dref          = dref_to_ddca_dref(dref);
+   ddci_init_display_info_common(dref, (DDCA_Display_Info *)curinfo);
 
    // Additional fields in DDCA_Display_Info2 but not DDCA_Display_Info
 
@@ -839,7 +827,7 @@ ddca_get_display_info(
                *dinfo_loc = info;
             }
             else {
-               ddcrc = -ENOMEM;
+               ddcrc = DDCRC_OTHER;
             }
          }
    )
@@ -875,7 +863,7 @@ ddca_get_display_info2(
                *dinfo_loc = info;
             }
             else {
-               ddcrc = -ENOMEM;
+               ddcrc = DDCRC_OTHER;
             }
          }
    )
