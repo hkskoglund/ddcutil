@@ -50,6 +50,7 @@
 
 // Trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_API;
+static GMutex redetect_mutex;
 
 
 static inline bool valid_display_handle(Display_Handle * dh) {
@@ -223,8 +224,8 @@ ddca_create_mfg_model_sn_display_identifier(
 
    // At least 1 argument must be specified
    if (  ( !mfg_id       || strlen(mfg_id)       == 0)  &&
-         ( !model_name   || strlen(model_name)   == 0)  &&
-         ( !serial_ascii || strlen(serial_ascii) == 0)
+         ( !model_name   || !*model_name)               &&
+         ( !serial_ascii || !*serial_ascii)
       )
       rc = DDCRC_ARG;
 
@@ -418,10 +419,7 @@ ddca_create_display_ref(
    return rc;
 }
 
-
-// GMutex ddca_redetect_active_mutex;
-
-bool ddca_redetect_active = false;
+static bool ddca_redetect_active = false;
 
 DDCA_Status
 ddca_redetect_displays() {
@@ -438,13 +436,12 @@ ddca_redetect_displays() {
 #ifdef WATCH_DISPLAYS
    bool perform_detect = true;
 
-//   g_mutex_lock(ddca_redetect_active_mutex);
+   g_mutex_lock(&redetect_mutex);
    if (ddca_redetect_active) {
 	   SYSLOG2(DDCA_SYSLOG_ERROR, "Calling ddca_redetect_displays() when already active");
 	   perform_detect = false;
 	   ddcrc = DDCRC_INVALID_OPERATION;
    }
-   // g_mutex_unlock(ddca_redetect_active_mutex);
 
    if (perform_detect) {
       ddca_redetect_active = true;
@@ -455,6 +452,7 @@ ddca_redetect_displays() {
       unquiesce_api();
       ddca_redetect_active = false;
    }
+   g_mutex_unlock(&redetect_mutex);
 #else
    ddcrc = DDCRC_INVALID_OPERATION;
    SYSLOG2(DDCA_SYSLOG_ERROR, "ddca_redetect_displays() unsupported - libddcutil not built with support for watching display connection changes");
@@ -727,6 +725,7 @@ ddca_get_mccs_version_by_dh(
    API_PROLOGX(debug, true, "");
    free_thread_error_detail();
    assert(library_initialized);
+   API_PRECOND_W_EPILOG(p_spec);
    DDCA_Status rc = 0;
    Display_Handle * dh = (Display_Handle *) ddca_dh;
    if (dh == NULL || memcmp(dh->marker, DISPLAY_HANDLE_MARKER, 4) != 0 )  {
@@ -998,11 +997,7 @@ ddca_get_display_refs(
       }
       dbgrpt_published_dref_hash(__func__, 1);
    }
-
-   *drefs_loc = result_list;
-   assert(*drefs_loc);
-
-   if (!IS_DBGTRC(debug, DDCA_TRC_API|DDCA_TRC_DDC )) {
+   else {
       SIMPLE_SYSLOG(LOG_INFO, "Returned DDCA_Display_Ref list: ");
       cur_ddca_dref = result_list;
       while (*cur_ddca_dref) {
@@ -1012,6 +1007,9 @@ ddca_get_display_refs(
       }
       bus_open_errors_to_syslog(__func__);
    }
+
+   *drefs_loc = result_list;
+   assert(*drefs_loc);
 
    set_ddca_error_detail_from_open_errors(__func__);
    ddcrc = 0;
@@ -1414,6 +1412,8 @@ ddca_get_current_display_sleep_multiplier(
     API_PROLOGX(debug, NORESPECT_QUIESCE, "ddca_dref=%p", ddca_dref);
 
     assert(library_initialized);
+    API_PRECOND_W_EPILOG(multiplier_loc);
+
     Display_Ref * dref = NULL;
     // DDCA_Status rc = ddci_validate_ddca_display_ref(ddca_dref, true, false, &dref);
     DDCA_Status rc = ddci_validate_ddca_display_ref2(ddca_dref,  DREF_VALIDATE_EDID,  &dref);
