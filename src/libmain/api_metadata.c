@@ -549,8 +549,13 @@ ddca_get_feature_metadata_by_vspec(
    if (dfm) {
       // DBGMSG("Reading full_info");
       meta = dfm_to_ddca_feature_metadata(dfm);
+      if (!meta) {
+         psc = DDCRC_OTHER;
+      } else {
+         if (psc == DDCRC_ARG) // Default initial value
+            psc = 0;
+      }
       dfm_free(dfm);
-      psc = 0;
    }
 
    if (debug) {
@@ -560,7 +565,6 @@ ddca_get_feature_metadata_by_vspec(
    }
    *info_loc = meta;
 
-   ASSERT_IFF(psc==0, *info_loc);
    API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, psc, "");
 }
 
@@ -590,12 +594,14 @@ ddca_get_feature_metadata_by_dref(
                }
                else {
                   external_metadata = dfm_to_ddca_feature_metadata(internal_metadata);
+                  if (!external_metadata) {
+                     psc = DDCRC_OTHER;
+                  }
                   dfm_free(internal_metadata);
                }
                *metadata_loc = external_metadata;
          }
    );
-   ASSERT_IFF(psc==0, *metadata_loc);
    API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, psc, "");
    return psc;
 }
@@ -631,10 +637,12 @@ ddca_get_feature_metadata_by_dh(
                }
                else {
                   external_metadata = dfm_to_ddca_feature_metadata(internal_metadata);
+                  if (!external_metadata) {
+                     psc = DDCRC_OTHER;
+                  }
                   dfm_free(internal_metadata);
                }
                *metadata_loc = external_metadata;
-               ASSERT_IFF(psc == 0, *metadata_loc);
                 if (psc == 0 && IS_DBGTRC(debug,TRACE_GROUP)) {
                    dbgrpt_ddca_feature_metadata(external_metadata, 5);
                 }
@@ -1038,4 +1046,3 @@ void init_api_metadata() {
    RTTI_ADD_FUNC(ddca_dfr_check_by_dref);   // error because deprecated
    RTTI_ADD_FUNC(ddca_dfr_check_by_dh);
 }
-

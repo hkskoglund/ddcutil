@@ -179,9 +179,11 @@ ddca_create_dispno_display_identifier(
    if (traced_function_stack_enabled)
      reset_current_traced_function_stack();
    API_PRECOND(did_loc);
+   *did_loc = NULL;
    Display_Identifier* did = create_dispno_display_identifier(dispno);
+   if (!did)
+      return DDCRC_OTHER;
    *did_loc = did;
-   assert(*did_loc);
    return 0;
 }
 
@@ -195,9 +197,11 @@ ddca_create_busno_display_identifier(
    if (traced_function_stack_enabled)
       reset_current_traced_function_stack();
    API_PRECOND(did_loc);
+   *did_loc = NULL;
    Display_Identifier* did = create_busno_display_identifier(busno);
+   if (!did)
+      return DDCRC_OTHER;
    *did_loc = did;
-   assert(*did_loc);
    return 0;
 }
 
@@ -236,8 +240,9 @@ ddca_create_mfg_model_sn_display_identifier(
    else {
       *did_loc = create_mfg_model_sn_display_identifier(
                      mfg_id, model_name, serial_ascii);
+      if (!*did_loc)
+         rc = DDCRC_OTHER;
    }
-   assert( (rc==0 && *did_loc) || (rc!=0 && !*did_loc));
    return rc;
 }
 
@@ -259,8 +264,9 @@ ddca_create_edid_display_identifier(
    }
    else {
       *did_loc = create_edid_display_identifier(edid);
+      if (!*did_loc)
+         rc = DDCRC_OTHER;
    }
-   assert( (rc==0 && *did_loc) || (rc!=0 && !*did_loc));
    return rc;
 }
 
@@ -275,9 +281,11 @@ ddca_create_usb_display_identifier(
    if (traced_function_stack_enabled)
       reset_current_traced_function_stack();
    API_PRECOND(did_loc);
+   *did_loc = NULL;
    Display_Identifier* did = create_usb_display_identifier(bus, device);
+   if (!did)
+      return DDCRC_OTHER;
    *did_loc = did;
-   assert(*did_loc);
    return 0;
 }
 
@@ -291,9 +299,11 @@ ddca_create_usb_hiddev_display_identifier(
    if (traced_function_stack_enabled)
       reset_current_traced_function_stack();
    API_PRECOND(did_loc);
+   *did_loc = NULL;
    Display_Identifier* did = create_usb_hiddev_display_identifier(hiddev_devno);
+   if (!did)
+      return DDCRC_OTHER;
    *did_loc = did;
-   assert(*did_loc);
    return 0;
 }
 
@@ -935,6 +945,7 @@ ddca_get_display_refs(
    free_thread_error_detail();
    API_PROLOGX(debug, RESPECT_QUIESCE, "include_invalid_displays=%s", SBOOL(include_invalid_displays));
    API_PRECOND_W_EPILOG(drefs_loc);
+   *drefs_loc = NULL;
 
    int dref_ct = 0;
    DDCA_Status ddcrc = 0;
@@ -942,7 +953,18 @@ ddca_get_display_refs(
    GPtrArray * filtered_displays = ddc_get_filtered_display_refs(
                                       include_invalid_displays,
                                       false);  // include_removed_drefs
+   if (!filtered_displays) {
+      ddcrc = DDCRC_OTHER;
+      goto epilog;
+   }
+
    DDCA_Display_Ref * result_list = calloc(filtered_displays->len + 1,sizeof(DDCA_Display_Ref));
+   if (!result_list) {
+      g_ptr_array_free(filtered_displays, true);
+      ddcrc = DDCRC_OTHER;
+      goto epilog;
+   }
+
    DDCA_Display_Ref * cur_ddca_dref = result_list;
    for (int ndx = 0; ndx < filtered_displays->len; ndx++) {
          Display_Ref * dref = g_ptr_array_index(filtered_displays, ndx);
@@ -975,12 +997,12 @@ ddca_get_display_refs(
       bus_open_errors_to_syslog(__func__);
    }
 
-   *drefs_loc = result_list;
-   assert(*drefs_loc);
+   if (ddcrc == 0) {
+      *drefs_loc = result_list;
+   }
 
+epilog:
    set_ddca_error_detail_from_open_errors(__func__);
-   ddcrc = 0;
-
    API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, ddcrc, "*drefs_loc=%p, returned list has %d displays",
          *drefs_loc, dref_ct);
 }
@@ -997,6 +1019,7 @@ ddca_get_display_info_list2(
 
    int filtered_ct = 0;
    API_PRECOND_W_EPILOG(dlist_loc);
+   *dlist_loc = NULL;
 
    DDCA_Status ddcrc = 0;
    ddc_ensure_displays_detected();
@@ -1052,7 +1075,6 @@ epilog:
    set_ddca_error_detail_from_open_errors(__func__);
    if (ddcrc == 0) {
       *dlist_loc = result_list;
-      assert(*dlist_loc);
    }
 
    API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, ddcrc, "Returned list has %d displays", filtered_ct);

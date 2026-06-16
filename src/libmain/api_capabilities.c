@@ -158,6 +158,10 @@ ddca_parse_capabilities_string(
          DBGMSG("Convert to DDCA_Capabilities...");
       }
       result = calloc(1, sizeof(DDCA_Capabilities));
+      if (!result) {
+         ddcrc = DDCRC_OTHER;
+         goto bye;
+      }
       memcpy(result->marker, DDCA_CAPABILITIES_MARKER, 4);
       result->unparsed_string = g_strdup(capabilities_string);     // needed?
       result->version_spec = pcaps->parsed_mccs_version;
@@ -217,12 +221,12 @@ ddca_parse_capabilities_string(
       }
 
       ddcrc = 0;
+bye:
       free_parsed_capabilities(pcaps);
    }
    *parsed_capabilities_loc = result;
    API_EPILOG_BEFORE_RETURN(debug, NORESPECT_QUIESCE, ddcrc,
          "*parsed_capabilities_loc=%p", *parsed_capabilities_loc);
-   ASSERT_IFF(ddcrc==0, *parsed_capabilities_loc);
    // if ( IS_DBGTRC(debug, DDCA_TRC_API) && *parsed_capabilities_loc)
 #ifdef TMI
    if (is_traced_api_call(__func__) && *parsed_capabilities_loc)

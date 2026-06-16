@@ -108,6 +108,9 @@ Display_Identifier* common_create_display_identifier(Display_Id_Type id_type) {
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "id_type=%s", display_id_type_name(id_type));
 
    Display_Identifier* pIdent = calloc(1, sizeof(Display_Identifier));
+   if (!pIdent) {
+      return NULL;
+   }
    memcpy(pIdent->marker, DISPLAY_IDENTIFIER_MARKER, 4);
    pIdent->id_type = id_type;
    pIdent->busno  = -1;
@@ -133,6 +136,9 @@ Display_Identifier* common_create_display_identifier(Display_Id_Type id_type) {
  */
 Display_Identifier* create_dispno_display_identifier(int dispno) {
    Display_Identifier* pIdent = common_create_display_identifier(DISP_ID_DISPNO);
+   if (!pIdent) {
+      return NULL;
+   }
    pIdent->dispno = dispno;
    return pIdent;
 }
@@ -149,6 +155,9 @@ Display_Identifier* create_dispno_display_identifier(int dispno) {
  */
 Display_Identifier* create_busno_display_identifier(int busno) {
    Display_Identifier* pIdent = common_create_display_identifier(DISP_ID_BUSNO);
+   if (!pIdent) {
+      return NULL;
+   }
    pIdent->busno = busno;
    return pIdent;
 }
@@ -165,6 +174,9 @@ Display_Identifier* create_busno_display_identifier(int busno) {
  */
 Display_Identifier* create_edid_display_identifier(const Byte* edidbytes) {
    Display_Identifier* pIdent = common_create_display_identifier(DISP_ID_EDID);
+   if (!pIdent) {
+      return NULL;
+   }
    memcpy(pIdent->edidbytes, edidbytes, 128);
    return pIdent;
 }
@@ -197,6 +209,9 @@ Display_Identifier* create_mfg_model_sn_display_identifier(
    assert(!serial_ascii || strlen(serial_ascii) < EDID_SERIAL_ASCII_FIELD_SIZE);
 
    Display_Identifier* pIdent = common_create_display_identifier(DISP_ID_MONSER);
+   if (!pIdent) {
+      return NULL;
+   }
    if (mfg_id)
       strcpy(pIdent->mfg_id, mfg_id);
    else
@@ -227,6 +242,9 @@ Display_Identifier* create_mfg_model_sn_display_identifier(
  */
 Display_Identifier* create_usb_hiddev_display_identifier(int hiddev_devno) {
    Display_Identifier* pIdent = common_create_display_identifier(DISP_ID_HIDDEV);
+   if (!pIdent) {
+      return NULL;
+   }
    pIdent->hiddev_devno = hiddev_devno;
    return pIdent;
 }
@@ -244,6 +262,9 @@ Display_Identifier* create_usb_hiddev_display_identifier(int hiddev_devno) {
  */
 Display_Identifier* create_usb_display_identifier(int bus, int device) {
    Display_Identifier* pIdent = common_create_display_identifier(DISP_ID_USB);
+   if (!pIdent) {
+      return NULL;
+   }
    pIdent->usb_bus = bus;
    pIdent->usb_device = device;
    return pIdent;

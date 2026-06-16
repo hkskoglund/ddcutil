@@ -611,6 +611,9 @@ dfm_to_ddca_feature_metadata(
       dbgrpt_display_feature_metadata(dfm, 2);
 
    DDCA_Feature_Metadata * ddca_meta = calloc(1, sizeof(DDCA_Feature_Metadata));
+   if (!ddca_meta) {
+      return NULL;
+   }
    memcpy(ddca_meta->marker, DDCA_FEATURE_METADATA_MARKER, 4);
    ddca_meta->feature_code  = dfm->feature_code;
    ddca_meta->vcp_version   = dfm->vcp_version;
@@ -661,4 +664,3 @@ void init_feature_metadata() {
    RTTI_ADD_FUNC(dfm_from_dyn_feature_metadata);
    RTTI_ADD_FUNC(dfm_to_ddca_feature_metadata);
 }
-
