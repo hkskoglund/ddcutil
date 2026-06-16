@@ -50,7 +50,10 @@
 
 // Trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_API;
-static GMutex redetect_mutex;
+static GMutex redetect_mutex = {0};
+#define REPORT_TITLE_WIDTH 22
+#define EDID_SIZE 128
+#define DDCCI_PATH_BUFSIZE 32
 
 
 static inline bool valid_display_handle(Display_Handle * dh) {
@@ -218,7 +221,7 @@ ddca_create_mfg_model_sn_display_identifier(
       reset_current_traced_function_stack();
    API_PRECOND(did_loc);
    *did_loc = NULL;
-   DDCA_Status rc = 0;
+   DDCA_Status rc = DDCRC_OK;
 
    // break up the invalid argument tests for clarity
 
@@ -257,7 +260,7 @@ ddca_create_edid_display_identifier(
       reset_current_traced_function_stack();
    API_PRECOND(did_loc);
    *did_loc = NULL;
-   DDCA_Status rc = 0;
+   DDCA_Status rc = DDCRC_OK;
    if (edid == NULL) {
       rc = DDCRC_ARG;
       *did_loc = NULL;
@@ -316,7 +319,7 @@ ddca_free_display_identifier(
    free_thread_error_detail();
    API_PROLOGX(debug, NORESPECT_QUIESCE, "did=%p", did);
 
-   DDCA_Status rc = 0;
+   DDCA_Status rc = DDCRC_OK;
    Display_Identifier * pdid = (Display_Identifier *) did;
    if (pdid) {
       if ( memcmp(pdid->marker, DISPLAY_IDENTIFIER_MARKER, 4) != 0 )
@@ -354,7 +357,7 @@ ddci_get_display_ref(
    DBGTRC_STARTING(debug, TRACE_GROUP, "dref_loc=%p", dref_loc);
 
    *dref_loc = NULL;
-   DDCA_Status rc = 0;
+   DDCA_Status rc = DDCRC_OK;
    ddc_ensure_displays_detected();
 
    Display_Identifier * pdid = (Display_Identifier *) did;
@@ -504,7 +507,7 @@ ddca_report_display_by_dref(
 
    Display_Ref * dref = NULL;
    DDCA_Status rc = ddci_validate_ddca_display_ref2(ddca_dref,  DREF_VALIDATE_EDID,  &dref);
-   if (rc == 0)
+   if (rc == DDCRC_OK)
       ddc_report_display_by_dref(dref, depth);
 
    API_EPILOG_BEFORE_RETURN(debug, RESPECT_QUIESCE, rc, "");
@@ -568,7 +571,7 @@ ddci_open_display3(
 
    Display_Ref * dref = NULL;
    *dh_loc = NULL;        // in case of error
-   DDCA_Status rc = 0;
+   DDCA_Status rc = DDCRC_OK;
    Error_Info * err = NULL;
    Display_Ref * dref0 = dref_from_published_ddca_dref(ddca_dref);
    if (!dref0) {
@@ -649,7 +652,7 @@ DDCA_Status
 ddca_close_display(DDCA_Display_Handle ddca_dh) {
    bool debug = false;
    free_thread_error_detail();
-   DDCA_Status rc = 0;
+   DDCA_Status rc = DDCRC_OK;
    Error_Info * err = NULL;
    Display_Handle * dh = (Display_Handle *) ddca_dh;
    API_PROLOGX(debug, NORESPECT_QUIESCE, "dh = %s", dh_repr(dh));
@@ -716,7 +719,7 @@ ddca_get_mccs_version_by_dh(
    free_thread_error_detail();
    assert(library_initialized);
    API_PRECOND_W_EPILOG(p_spec);
-   DDCA_Status rc = 0;
+   DDCA_Status rc = DDCRC_OK;
    Display_Handle * dh = (Display_Handle *) ddca_dh;
    if (dh == NULL || memcmp(dh->marker, DISPLAY_HANDLE_MARKER, 4) != 0 )  {
       rc = DDCRC_ARG;
@@ -753,7 +756,7 @@ STATIC
    if (dref->dispno > 0 && (dref->flags&DREF_DDC_COMMUNICATION_WORKING)) {
       vspec = get_vcp_version_by_dref(dref);
    }
-   memcpy(   curinfo->edid_bytes, dref->pedid->bytes, 128);
+   memcpy(   curinfo->edid_bytes, dref->pedid->bytes, EDID_SIZE);
    G_STRLCPY(curinfo->mfg_id,     dref->pedid->mfg_id,       EDID_MFG_ID_FIELD_SIZE);
    G_STRLCPY(curinfo->model_name, dref->pedid->model_name,   EDID_MODEL_NAME_FIELD_SIZE);
    G_STRLCPY(curinfo->sn,         dref->pedid->serial_ascii, DDCA_EDID_SN_ASCII_FIELD_SIZE);
@@ -997,7 +1000,7 @@ ddca_get_display_refs(
       bus_open_errors_to_syslog(__func__);
    }
 
-   if (ddcrc == 0) {
+   if (ddcrc == DDCRC_OK) {
       *drefs_loc = result_list;
    }
 
@@ -1079,7 +1082,7 @@ ddca_get_display_info_list2(
 
 epilog:
    set_ddca_error_detail_from_open_errors(__func__);
-   if (ddcrc == 0) {
+   if (ddcrc == DDCRC_OK) {
       *dlist_loc = result_list;
    }
 
@@ -1138,83 +1141,85 @@ ddci_report_display_info(
    bool debug = false;
    API_PROLOGX(debug, NORESPECT_QUIESCE, "dinfo=%p, dinfo->dispno=%d, depth=%d",
                                          dinfo, dinfo->dispno, depth);
-   DDCA_Status rc = 0;
+   DDCA_Status rc = DDCRC_OK;
    API_PRECOND_W_EPILOG(dinfo);
    API_PRECOND_W_EPILOG(memcmp(dinfo->marker, DDCA_DISPLAY_INFO_MARKER, 4) == 0);
-   if (rc == 0) {
-      int d0 = depth;
-      int d1 = depth+1;
-      int d2 = depth+2;
-      if (dinfo->dispno == DISPNO_BUSY)
-         rpt_vstring(d0, "Busy display - Cannot communicate DDC");
-      else
-         rpt_label(  d0, "Invalid display - Does not support DDC");
-      int tw = 22;   // title width
-      switch(dinfo->path.io_mode) {
-      case (DDCA_IO_I2C):
-            rpt_vstring(d1, "%-*s /dev/i2c-%d", tw, "I2C bus:", dinfo->path.path.i2c_busno);
-            break;
-      case (DDCA_IO_USB):
-            rpt_vstring(d1, "%-*s %d.%d", tw, "USB bus device:",
-                            dinfo->usb_bus, dinfo->usb_device);
-            rpt_vstring(d1, "%-*s /dev/usb/hiddev%d", tw, "USB hiddev device:", dinfo->path.path.hiddev_devno);
-            break;
-      }
-
-      // workaround, including drm_connector in DDCA_Display_Info would break API
-      Display_Ref * dref = dref_from_published_ddca_dref(dinfo->dref);
-      if (dref) {   // should never fail, but just in case
-         if (dref->drm_connector_id > 0)
-            rpt_vstring(d1, "%-*s %s (id: %d)",  tw, "DRM connector:", dref->drm_connector, dref->drm_connector_id);
-         else
-            rpt_vstring(d1, "%-*s %s",  tw, "DRM connector:", dref->drm_connector);
-      }
-
-      rpt_vstring(d1, "%-*s %s", tw, "Mfg id:",dinfo->mfg_id);
-      rpt_vstring(d1, "%-*s %s", tw, "Model:", dinfo->model_name);
-      rpt_vstring(d1, "%-*s %u", tw, "Product code:", dinfo->product_code);
-      rpt_vstring(d1, "%-*s %s", tw, "Serial number:",  dinfo->sn);
-
-      // binary SN is not part of DDCA_Display_Info
-      Parsed_Edid * edid = create_parsed_edid(dinfo->edid_bytes);
-      if (edid) {     // should never fail, but being ultra-cautious
-         // Binary serial number is typically 0x00000000 or 0x01010101, but occasionally
-         // useful for differentiating displays that share a generic ASCII "serial number"
-         rpt_vstring(d1,"%-*s %"PRIu32" (0x%08x)", tw, "Binary serial number:",
-                        edid->serial_binary, edid->serial_binary);
-         free_parsed_edid(edid);
-      }
-
-      rpt_vstring(d1, "EDID:");
-      GPtrArray * edid_lines = g_ptr_array_new_with_free_func(g_free);
-      hex_dump_indented_collect(edid_lines, dinfo->edid_bytes, 128, 0);
-      for (int ndx = 0; ndx < edid_lines->len; ndx++) {
-         rpt_vstring(d2, "%s", (char *) g_ptr_array_index(edid_lines, ndx));
-      }
-      g_ptr_array_free(edid_lines, true);
-
-      rpt_vstring(d1, "%-*s %s", tw, "VCP Version:", format_vspec(dinfo->vcp_version));
-
-      if (dinfo->dispno == DISPNO_BUSY) {
-         Display_Ref * dref = (Display_Ref *) dinfo->dref;
-         int busno = dref->io_path.path.i2c_busno;
-         GPtrArray * conflicts = collect_conflicting_drivers(busno, -1);
-         if (conflicts && conflicts->len > 0) {
-            rpt_vstring(d1, "I2C bus is busy. Likely conflicting driver(s): %s",
-                            conflicting_driver_names_string_t(conflicts));
-            free_conflicting_drivers(conflicts);
-         }
-         else {
-            struct stat stat_buf;
-            char buf[20];
-            g_snprintf(buf, 20, "/dev/bus/ddcci/%d", busno);
-            int rc = stat(buf, &stat_buf);
-            if (rc == 0)
-               rpt_label(d1, "I2C bus is busy. Likely conflict with driver ddcci.");
-         }
-         rpt_vstring(d1, "Consider using option --force-slave-address.");
-      }
+   if (rc != DDCRC_OK) {
+      goto bye;
    }
+   
+   int d0 = depth;
+   int d1 = depth+1;
+   int d2 = depth+2;
+   if (dinfo->dispno == DISPNO_BUSY)
+      rpt_vstring(d0, "Busy display - Cannot communicate DDC");
+   else
+      rpt_label(  d0, "Invalid display - Does not support DDC");
+   switch(dinfo->path.io_mode) {
+   case (DDCA_IO_I2C):
+         rpt_vstring(d1, "%-*s /dev/i2c-%d", REPORT_TITLE_WIDTH, "I2C bus:", dinfo->path.path.i2c_busno);
+         break;
+   case (DDCA_IO_USB):
+         rpt_vstring(d1, "%-*s %d.%d", REPORT_TITLE_WIDTH, "USB bus device:",
+                           dinfo->usb_bus, dinfo->usb_device);
+         rpt_vstring(d1, "%-*s /dev/usb/hiddev%d", REPORT_TITLE_WIDTH, "USB hiddev device:", dinfo->path.path.hiddev_devno);
+         break;
+   }
+
+   // workaround, including drm_connector in DDCA_Display_Info would break API
+   Display_Ref * dref = dref_from_published_ddca_dref(dinfo->dref);
+   if (dref) {   // should never fail, but just in case
+      if (dref->drm_connector_id > 0)
+         rpt_vstring(d1, "%-*s %s (id: %d)",  REPORT_TITLE_WIDTH, "DRM connector:", dref->drm_connector, dref->drm_connector_id);
+      else
+         rpt_vstring(d1, "%-*s %s",  REPORT_TITLE_WIDTH, "DRM connector:", dref->drm_connector);
+   }
+
+   rpt_vstring(d1, "%-*s %s", REPORT_TITLE_WIDTH, "Mfg id:",dinfo->mfg_id);
+   rpt_vstring(d1, "%-*s %s", REPORT_TITLE_WIDTH, "Model:", dinfo->model_name);
+   rpt_vstring(d1, "%-*s %u", REPORT_TITLE_WIDTH, "Product code:", dinfo->product_code);
+   rpt_vstring(d1, "%-*s %s", REPORT_TITLE_WIDTH, "Serial number:",  dinfo->sn);
+
+   // binary SN is not part of DDCA_Display_Info
+   Parsed_Edid * edid = create_parsed_edid(dinfo->edid_bytes);
+   if (edid) {     // should never fail, but being ultra-cautious
+      // Binary serial number is typically 0x00000000 or 0x01010101, but occasionally
+      // useful for differentiating displays that share a generic ASCII "serial number"
+      rpt_vstring(d1,"%-*s %"PRIu32" (0x%08x)", REPORT_TITLE_WIDTH, "Binary serial number:",
+                     edid->serial_binary, edid->serial_binary);
+      free_parsed_edid(edid);
+   }
+
+   rpt_vstring(d1, "EDID:");
+   GPtrArray * edid_lines = g_ptr_array_new_with_free_func(g_free);
+   hex_dump_indented_collect(edid_lines, dinfo->edid_bytes, EDID_SIZE, 0);
+   for (int ndx = 0; ndx < edid_lines->len; ndx++) {
+      rpt_vstring(d2, "%s", (char *) g_ptr_array_index(edid_lines, ndx));
+   }
+   g_ptr_array_free(edid_lines, true);
+
+   rpt_vstring(d1, "%-*s %s", REPORT_TITLE_WIDTH, "VCP Version:", format_vspec(dinfo->vcp_version));
+
+   if (dinfo->dispno == DISPNO_BUSY) {
+      Display_Ref * dref_info = (Display_Ref *) dinfo->dref;
+      int busno = dref_info->io_path.path.i2c_busno;
+      GPtrArray * conflicts = collect_conflicting_drivers(busno, -1);
+      if (conflicts && conflicts->len > 0) {
+         rpt_vstring(d1, "I2C bus is busy. Likely conflicting driver(s): %s",
+                           conflicting_driver_names_string_t(conflicts));
+         free_conflicting_drivers(conflicts);
+      }
+      else {
+         struct stat stat_buf;
+         char buf[DDCCI_PATH_BUFSIZE];
+         g_snprintf(buf, DDCCI_PATH_BUFSIZE, "/dev/bus/ddcci/%d", busno);
+         int rc = stat(buf, &stat_buf);
+         if (rc == 0)
+            rpt_label(d1, "I2C bus is busy. Likely conflict with driver ddcci.");
+      }
+      rpt_vstring(d1, "Consider using option --force-slave-address.");
+   }
+bye:
    API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, rc, "");
 }
 
@@ -1376,7 +1381,7 @@ ddca_set_display_sleep_multiplier(
     assert(library_initialized);
     Display_Ref * dref = NULL;
     DDCA_Status rc = ddci_validate_ddca_display_ref2(ddca_dref,  DREF_VALIDATE_EDID,  &dref);
-    if (rc == 0)  {
+    if (rc == DDCRC_OK) {
        Per_Display_Data * pdd = dref->pdd;
        if (multiplier >= 0.0 && multiplier <= 10.0) {
           pdd_reset_multiplier(pdd, multiplier);
@@ -1403,7 +1408,7 @@ ddca_get_current_display_sleep_multiplier(
 
     Display_Ref * dref = NULL;
     DDCA_Status rc = ddci_validate_ddca_display_ref2(ddca_dref,  DREF_VALIDATE_EDID,  &dref);
-    if (rc == 0) {
+    if (rc == DDCRC_OK) {
        Per_Display_Data * pdd = dref->pdd;
        *multiplier_loc        = pdd->final_successful_adjusted_sleep_multiplier;
     }
