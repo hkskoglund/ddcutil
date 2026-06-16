@@ -93,6 +93,7 @@ static bool dsa_detail_stats;
 static int    active_calls = 0;
 static int    max_active_calls = 0;
 static GMutex active_calls_mutex;
+static GCond  active_calls_cond;
 static bool   api_quiesced = false;
 static GMutex api_quiesced_mutex;
 
@@ -214,11 +215,11 @@ ddca_libddcutil_filename(void) {
 
 bool increment_active_api_calls(const char * funcname) {
    bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "funcname=%s, active_calls=%d", funcname, active_calls);
 
    bool result = true;
    g_mutex_lock(&api_quiesced_mutex);  // blocks API calls from starting
    g_mutex_lock(&active_calls_mutex);
+   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "funcname=%s, active_calls=%d", funcname, active_calls);
    if (api_quiesced || library_disabled)
       result = false;
    else {
@@ -236,12 +237,14 @@ bool increment_active_api_calls(const char * funcname) {
 
 void decrement_active_api_calls(const char * funcname) {
    bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "funcname=%s, active_calls=%d", funcname, active_calls);
 
    bool oops = false;
    g_mutex_lock(&active_calls_mutex);
+   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "funcname=%s, active_calls=%d", funcname, active_calls);
    if (active_calls > 0) {
       active_calls--;
+      if (active_calls == 0)
+         g_cond_broadcast(&active_calls_cond);
    }
    else {
       oops = true;
@@ -270,34 +273,31 @@ void quiesce_api() {
    DBGTRC_STARTING(debug, DDCA_TRC_API, "");
 
    SYSLOG2(DDCA_SYSLOG_NOTICE, "Quiescing libddcutil API...");
-   bool oops = false;
-   int slept_microsec = 0;
+   bool timeout_occurred = false;
+   gint64 start_time = g_get_monotonic_time();
+   int final_active_calls = 0; // To capture active_calls safely
 
    g_mutex_lock(&api_quiesced_mutex);
 
    g_mutex_lock(&active_calls_mutex);
    if (active_calls > 0) {
-      int poll_max_millisec      = QUIESCE_POLL_MAX_MILLISEC;
-      int poll_interval_millisec = QUIESCE_POLL_INTERVAL_MILLISEC;
-      int poll_max_microsec = poll_max_millisec * 1000;
-      int poll_interval_microsec = poll_interval_millisec * 1000;
-      oops = true;
-      for (; slept_microsec < poll_max_microsec; slept_microsec += poll_interval_microsec) {
-         usleep(poll_interval_microsec);
-         if (active_calls == 0) {
-            oops = false;
+      gint64 end_time = start_time + (QUIESCE_POLL_MAX_MILLISEC * G_TIME_SPAN_MILLISECOND);
+      while (active_calls > 0) {
+         if (!g_cond_wait_until(&active_calls_cond, &active_calls_mutex, end_time)) {
+            timeout_occurred = true;
             break;
          }
       }
    }
+   final_active_calls = active_calls; // Capture value while mutex is held
    g_mutex_unlock(&active_calls_mutex);
 
    api_quiesced = true;
    g_mutex_unlock(&api_quiesced_mutex);
 
-   if (oops) {
+   if (timeout_occurred) {
       MSG_W_SYSLOG(DDCA_SYSLOG_ERROR,
-            "Error quiescing libddcutil API. %d active API calls outstanding.", active_calls);
+            "Error quiescing libddcutil API. %d active API calls outstanding.", final_active_calls);
    }
    else {
       SYSLOG2(DDCA_SYSLOG_NOTICE, "Quiesce libddcutil API complete");
@@ -305,7 +305,7 @@ void quiesce_api() {
 
    DBGTRC_DONE(debug, DDCA_TRC_API,
          "Terminating with %d active API calls outstanding. Waited %d millisec",
-         active_calls, slept_microsec/1000);
+         final_active_calls, (int)((g_get_monotonic_time() - start_time) / 1000));
 }
 
 
@@ -1591,6 +1591,9 @@ ddca_report_locks(
 
 void init_api_base() {
    // DBGMSG("Executing");
+   g_mutex_init(&active_calls_mutex);
+   g_mutex_init(&api_quiesced_mutex);
+   g_cond_init(&active_calls_cond);
    RTTI_ADD_FUNC(ddci_init);
    RTTI_ADD_FUNC(_ddca_terminate);
    RTTI_ADD_FUNC(ddca_start_watch_displays);
