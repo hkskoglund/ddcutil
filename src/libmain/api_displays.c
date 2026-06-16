@@ -410,8 +410,6 @@ ddca_create_display_ref(
    return rc;
 }
 
-static bool ddca_redetect_active = false;
-
 DDCA_Status
 ddca_redetect_displays() {
    bool debug = false;
@@ -425,25 +423,17 @@ ddca_redetect_displays() {
    DDCA_Status ddcrc = 0;
    Error_Info * erec = NULL;
 #ifdef WATCH_DISPLAYS
-   bool perform_detect = true;
-
-   g_mutex_lock(&redetect_mutex);
-   if (ddca_redetect_active) {
-	   SYSLOG2(DDCA_SYSLOG_ERROR, "Calling ddca_redetect_displays() when already active");
-	   perform_detect = false;
-	   ddcrc = DDCRC_INVALID_OPERATION;
-   }
-
-   if (perform_detect) {
-      ddca_redetect_active = true;
-
+   if (g_mutex_trylock(&redetect_mutex)) {
       quiesce_api();
       erec = dw_redetect_displays(&dw_ctx);
       ddcrc = ERRINFO_STATUS(erec);
       unquiesce_api();
-      ddca_redetect_active = false;
+      g_mutex_unlock(&redetect_mutex);
    }
-   g_mutex_unlock(&redetect_mutex);
+   else {
+      SYSLOG2(DDCA_SYSLOG_ERROR, "Calling ddca_redetect_displays() when already active");
+      ddcrc = DDCRC_INVALID_OPERATION;
+   }
 #else
    ddcrc = DDCRC_INVALID_OPERATION;
    SYSLOG2(DDCA_SYSLOG_ERROR, "ddca_redetect_displays() unsupported - libddcutil not built with support for watching display connection changes");
