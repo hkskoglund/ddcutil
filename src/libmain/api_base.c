@@ -93,6 +93,7 @@ _Atomic Library_State library_state = LIB_STATE_UNINITIALIZED;
 
 static _Atomic bool client_opened_syslog = false;
 static bool enable_init_msgs = false;
+static bool trace_output_pushed = false;
 static FILE * flog = NULL;
 static _Atomic DDCA_Stats_Type requested_stats = 0;
 static _Atomic bool per_display_stats = false;
@@ -565,6 +566,7 @@ init_library_trace_file(char * library_trace_file, bool debug) {
 
       rpt_set_default_output_dest(flog);    // for future threads
       rpt_push_output_dest(flog);           // for this thread
+      trace_output_pushed = true;
    }
    else {
       fprintf(stderr, "Error opening libddcutil trace file %s: %s\n",
@@ -595,7 +597,11 @@ ddci_terminate(bool wait) {
    
    // Handle state that may have been partially initialized in ddci_init()
    if (flog) {
-      rpt_pop_output_dest();
+      g_warn_if_fail(trace_output_pushed);
+      if (trace_output_pushed) {
+         rpt_pop_output_dest();
+         trace_output_pushed = false;
+      }
       rpt_set_default_output_dest(NULL);
       set_default_thread_output_settings(stdout, stderr);
       set_fout_to_default();
