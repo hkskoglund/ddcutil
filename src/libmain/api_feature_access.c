@@ -181,7 +181,7 @@ bye:
    ddcrc = ERRINFO_STATUS(ddc_excp);
    API_EPILOG_EREC_BEFORE_RETURN(debug, true, ddc_excp,
          "ddca_dh=%p->%s, feature_code=0x%02x, *table_value_loc=%p",
-         ddca_dh, dh_repr(ddca_dh), feature_code, *table_value_loc);
+         ddca_dh, dh_repr((Display_Handle*)ddca_dh), feature_code, *table_value_loc);
    return ddcrc;
 }
 
@@ -228,7 +228,7 @@ get_value_type(
    DBGTRC_STARTING(debug, TRACE_GROUP, "ddca_dh=%p, feature_code=0x%02x", ddca_dh, feature_code);
 
    Error_Info * erec = NULL;
-   DDCA_MCCS_Version_Spec vspec     = get_vcp_version_by_dh(ddca_dh);
+   DDCA_MCCS_Version_Spec vspec     = get_vcp_version_by_dh((Display_Handle *)ddca_dh);
    VCP_Feature_Table_Entry * pentry = vcp_find_feature_by_hexid(feature_code);
    if (pentry) {
       DDCA_Version_Feature_Flags flags = get_version_sensitive_feature_flags(pentry, vspec);
@@ -1217,7 +1217,7 @@ bye:
 DDCA_Status
 ddca_set_profile_related_values(
       DDCA_Display_Handle  ddca_dh,
-      char *               profile_values_string)
+      const char *         profile_values_string)
 {
    bool debug = false;
    free_thread_error_detail();
@@ -1226,7 +1226,7 @@ ddca_set_profile_related_values(
    DDCA_Status psc = 0;
    WITH_VALIDATED_DH3(ddca_dh, psc,
       {
-         Error_Info * ddc_excp = loadvcp_by_string(profile_values_string, dh);
+         Error_Info * ddc_excp = loadvcp_by_string((char *)profile_values_string, dh);
          psc = (ddc_excp) ? ddc_excp->status_code : 0;
          if (ddc_excp) {
             save_thread_error_detail(error_info_to_ddca_detail(ddc_excp));
@@ -1313,5 +1313,3 @@ void init_api_feature_access() {
    RTTI_ADD_FUNC(ddci_set_table_vcp_value_verify);
    RTTI_ADD_FUNC(ddci_set_any_vcp_value_verify);
 }
-
-

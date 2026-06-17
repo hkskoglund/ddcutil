@@ -197,7 +197,7 @@ show_simple_nc_feature_value_by_table(
       DDCA_Feature_Value_Entry * feature_table,
       uint8_t                    feature_value)
 {
-    char * feature_value_name = NULL;
+    const char * feature_value_name = NULL;
     bool ok = false;
 
     printf("Performing value lookup using ddca_get_simple_nc_feature_value_name_by_table\n");

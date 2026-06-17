@@ -57,7 +57,7 @@ ddca_get_capabilities_string(
 {
    bool debug = false;
    free_thread_error_detail();
-   API_PROLOGX(debug, RESPECT_QUIESCE, "ddca_dh=%s", dh_repr((Display_Handle *) ddca_dh ) );
+   API_PROLOGX(debug, RESPECT_QUIESCE, "ddca_dh=%s", dh_repr((Display_Handle *)ddca_dh) );
    API_PRECOND_W_EPILOG(pcaps_loc);
    *pcaps_loc = NULL;
    Error_Info * ddc_excp = NULL;
@@ -81,11 +81,11 @@ ddca_get_capabilities_string(
 
 #ifdef TMI
    API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, psc, "ddca_dh=%s, *pcaps_loc=%p -> |%s|",
-                     dh_repr((Display_Handle *) ddca_dh),
+                     dh_repr((Display_Handle *)ddca_dh),
                      *pcaps_loc, *pcaps_loc );
 #endif
    API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, psc, "ddca_dh=%s, *pcaps_loc=%p",
-                     dh_repr((Display_Handle *) ddca_dh),
+                     dh_repr((Display_Handle *)ddca_dh),
                      *pcaps_loc );
 }
 
@@ -138,7 +138,7 @@ dbgrpt_ddca_capabilities(DDCA_Capabilities * p_caps, int depth) {
 
 DDCA_Status
 ddca_parse_capabilities_string(
-      char *                   capabilities_string,
+      const char *             capabilities_string,
       DDCA_Capabilities **     parsed_capabilities_loc)
 {
    bool debug = false;
@@ -150,7 +150,7 @@ ddca_parse_capabilities_string(
    DDCA_Capabilities * result = NULL;
 
    // need to control messages?
-   Parsed_Capabilities * pcaps = parse_capabilities_string(capabilities_string);
+   Parsed_Capabilities * pcaps = parse_capabilities_string((char *)capabilities_string);
    if (pcaps) {
       if (debug) {
          DBGMSG("Parsing succeeded: ");
@@ -369,7 +369,7 @@ bye:
 
 DDCA_Status
 ddci_report_parsed_capabilities_by_dref(
-      DDCA_Capabilities *      p_caps,
+      const DDCA_Capabilities * p_caps,
       Display_Ref *            dref,
       int                      depth)
 {
@@ -461,7 +461,7 @@ ddci_report_parsed_capabilities_by_dref(
 
 DDCA_Status
 ddca_report_parsed_capabilities_by_dref(
-      DDCA_Capabilities *      p_caps,
+      const DDCA_Capabilities * p_caps,
       DDCA_Display_Ref         ddca_dref,
       int                      depth)
 {
@@ -489,7 +489,7 @@ ddca_report_parsed_capabilities_by_dref(
 
 void
 ddca_report_parsed_capabilities(
-      DDCA_Capabilities *      p_caps,
+      const DDCA_Capabilities * p_caps,
       int                      depth)
 {
    bool debug = false;
@@ -505,7 +505,7 @@ ddca_report_parsed_capabilities(
 
 DDCA_Status
 ddca_report_parsed_capabilities_by_dh(
-      DDCA_Capabilities *      p_caps,
+      const DDCA_Capabilities * p_caps,
       DDCA_Display_Handle      ddca_dh,
       int                      depth)
 {
@@ -577,7 +577,7 @@ ddca_parse_and_report_capabilities(
 
 DDCA_Feature_List
 ddca_feature_list_from_capabilities(
-      DDCA_Capabilities * parsed_caps)
+      const DDCA_Capabilities * parsed_caps)
 {
    DDCA_Feature_List result = {{0}};
    if (!parsed_caps)

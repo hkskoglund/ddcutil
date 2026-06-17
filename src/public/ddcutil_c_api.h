@@ -136,7 +136,7 @@ ddca_build_options(void);
   */
  void
  ddca_report_error_detail(
-       DDCA_Error_Detail * ddca_erec,
+       const DDCA_Error_Detail * ddca_erec,
        int                 depth);
 
 
@@ -210,10 +210,11 @@ ddca_init(const char *      libopts,
  *  @param[in]  opts             option flags
  *  @param[out] infomsg_loc      if non-null, return null terminated list of
  *                               informational msgs here
- *  @return status code
+ *  @return status code, 0 on success.
  *
  * Unless flag DDC_INIT_OPTIONS_DISABLE_CONFIG_FILE is set in **opts**,
- * libddcutil options are read from the ddcutil configuration file.
+ * libddcutil options are read from the ddcutil configuration file (usually 
+ * $XDG_CONFIG_HOME/ddcutil/ddcutilrc).
  * These are combined with any options passed in string **libopts**
  * and then processed.
  *
@@ -221,7 +222,8 @@ ddca_init(const char *      libopts,
  * error report can be obtained using #ddca_get_error_detail().
  *
  * The caller is responsible for freeing the null terminated list of
- * messages returned in infomsg_loc.
+ * messages returned in infomsg_loc. This requires freeing each string in
+ * the array, and then the array itself.
  *
  * @since 2.1.0
  */
@@ -286,7 +288,7 @@ ddca_set_sleep_multiplier(double multiplier);
  *  @return  sleep multiplier, -1.0f if no display open on current thread
  */
 __attribute__ ((deprecated)) double
-ddca_get_sleep_multiplier();
+ddca_get_sleep_multiplier(void);
 
 
 /** Sets an explicit sleep multiplier factor for the specified display.
@@ -336,7 +338,7 @@ ddca_enable_dynamic_sleep(bool onoff);
  *  @since 2.1.0
  */
 bool
-ddca_is_dynamic_sleep_enabled();
+ddca_is_dynamic_sleep_enabled(void);
 
 
 //
@@ -425,7 +427,7 @@ ddca_set_output_level(
  *  @remark
  *  This is a convenience function.
  */
-char *
+const char *
 ddca_output_level_name(
       DDCA_Output_Level val);   /**< output level id */
 
@@ -467,8 +469,6 @@ ddca_show_stats(
       bool            include_per_display_data,
       int             depth);
 
-// TODO: Add functions to get stats
-
 /** Report display locks.
  *
  *  @param[in] depth  logical indentation depth
@@ -493,11 +493,11 @@ ddca_report_locks(
  *  @since 1.2.0
  */
 DDCA_Status
-ddca_get_display_refs(
+ddca_get_display_refs( 
       bool                include_invalid_displays,
       DDCA_Display_Ref**  drefs_loc);
 
-/** @deprecated use #ddca_get_get_display_info2
+/** @deprecated Use #ddca_get_display_info2()
  *  Gets publicly visible information about a display reference
  *
  *  The returned struct can simply be free()'d by the client.
@@ -537,7 +537,7 @@ ddca_free_display_info(DDCA_Display_Info * info_rec);
  *  @param[in]  ddca_dref display reference
  *  @param[out] dinfo_loc where to return pointer to newly allocated #DDCA_Display_Info
  *  @retval DDCRC_OK  no error
- *  @retval DDCRC_ARG invalid display reference
+ *  @retval DDCRC_ARG invalid display reference or NULL pointer
  *
  *  @since 2.2.1
  */
@@ -599,7 +599,7 @@ ddca_free_display_info_list(
  */
 DDCA_Status
 ddca_report_display_info(
-      DDCA_Display_Info * dinfo,
+      const DDCA_Display_Info * dinfo,
       int                 depth);
 
 /** Presents a report on a single display.
@@ -618,7 +618,7 @@ ddca_report_display_info(
  */
 DDCA_Status
 ddca_report_display_info2(
-      DDCA_Display_Info2 * dinfo,
+      const DDCA_Display_Info2 * dinfo,
       int                 depth);
 
 
@@ -633,7 +633,7 @@ ddca_report_display_info2(
  */
 void
 ddca_report_display_info_list(
-      DDCA_Display_Info_List * dlist,
+      const DDCA_Display_Info_List * dlist,
       int                      depth);
 
 /** Reports on all active displays.
@@ -663,7 +663,7 @@ ddca_report_displays(
  *  @since 1.2.0
  */
 DDCA_Status
-ddca_redetect_displays();
+ddca_redetect_displays(void);
 
 
 //
@@ -855,7 +855,7 @@ ddca_validate_display_ref(
  */
 const char *
 ddca_dref_repr(
-      DDCA_Display_Ref dref);
+      const DDCA_Display_Ref dref);
 
 /** Writes a report on the specified display reference to the current FOUT device
  *
@@ -866,7 +866,7 @@ ddca_dref_repr(
  */
 void
 ddca_dbgrpt_display_ref(
-      DDCA_Display_Ref dref,
+      const DDCA_Display_Ref dref,
       int              depth);
 
 
@@ -915,8 +915,7 @@ ddca_close_display(
 const char *
 ddca_dh_repr(
       DDCA_Display_Handle   ddca_dh);
-
-// CHANGE NAME?
+      
 /** Returns the display reference for display handle.
  *
  *  @param[in] ddca_dh   display handle
@@ -962,7 +961,7 @@ ddca_get_capabilities_string(
  */
 DDCA_Status
 ddca_parse_capabilities_string(
-      char *                   capabilities_string,
+      const char *             capabilities_string,
       DDCA_Capabilities **     parsed_capabilities_loc);
 
 /** Frees a DDCA_Capabilities struct
@@ -992,7 +991,7 @@ ddca_free_parsed_capabilities(
  */
 DDCA_Status
 ddca_report_parsed_capabilities_by_dref(
-      DDCA_Capabilities *      parsed_capabilities,
+      const DDCA_Capabilities *      parsed_capabilities,
       DDCA_Display_Ref         ddca_dref,
       int                      depth);
 
@@ -1016,7 +1015,7 @@ ddca_report_parsed_capabilities_by_dref(
  */
 DDCA_Status
 ddca_report_parsed_capabilities_by_dh(
-      DDCA_Capabilities *      p_caps,
+      const DDCA_Capabilities *      p_caps,
       DDCA_Display_Handle      ddca_dh,
       int                      depth);
 
@@ -1036,7 +1035,7 @@ ddca_report_parsed_capabilities_by_dh(
  */
 void
 ddca_report_parsed_capabilities(
-      DDCA_Capabilities *      parsed_capabilities,
+      const DDCA_Capabilities *      parsed_capabilities,
       int                      depth);
 
 /** Returns the VCP feature codes defined in a
@@ -1048,7 +1047,7 @@ ddca_report_parsed_capabilities(
  */
 DDCA_Feature_List
 ddca_feature_list_from_capabilities(
-      DDCA_Capabilities * parsed_caps);
+      const DDCA_Capabilities * parsed_caps);
 
 
 //
@@ -1257,9 +1256,9 @@ ddca_get_feature_name(DDCA_Vcp_Feature_Code feature_code);
  */
 DDCA_Status
 ddca_get_simple_nc_feature_value_name_by_table(
-      DDCA_Feature_Value_Entry *  feature_value_table,
+      const DDCA_Feature_Value_Entry *  feature_value_table,
       uint8_t                     feature_value,
-      char**                      value_name_loc);
+      const char**                value_name_loc);
 
 /** Outputs a debugging report of the @DDCA_Feature_Metadata data structure.
  *
@@ -1268,7 +1267,7 @@ ddca_get_simple_nc_feature_value_name_by_table(
  */
 void
 ddca_dbgrpt_feature_metadata(
-      DDCA_Feature_Metadata * md,
+      const DDCA_Feature_Metadata * md,
       int                     depth);
 
 
@@ -1292,7 +1291,7 @@ ddca_dbgrpt_feature_metadata(
  *  @since 0.9.0
  */
 DDCA_Status
-ddca_report_display_by_dref(DDCA_Display_Ref dref, int depth);
+ddca_report_display_by_dref(const DDCA_Display_Ref dref, int depth);
 
 //
 // Feature Lists
@@ -1391,8 +1390,8 @@ ddca_feature_list_contains(
  *  @since 0.9.9
  */
 bool
-ddca_feature_list_eq(
-      DDCA_Feature_List vcplist1,
+ddca_feature_list_eq( 
+      DDCA_Feature_List vcplist1, 
       DDCA_Feature_List vcplist2);
 
 /** Creates a union of 2 feature lists.
@@ -1787,7 +1786,7 @@ ddca_get_profile_related_values(
 DDCA_Status
 ddca_set_profile_related_values(
       DDCA_Display_Handle  ddca_dh,
-      char *               profile_values_string);
+      const char *         profile_values_string);
 
 
 //

@@ -188,17 +188,15 @@ typedef enum {
  * A **DDCA_Display_Identifier** holds the criteria for selecting a monitor,
  * typically as specified by the user.
  *
- * It can take several forms:
+ * Valid identifier forms:
  * - the display number assigned by **dccutil**
  * - an I2C bus number
- * - an ADL (adapter index, display index) pair (deprecated)
- * - a  USB (bus number, device number) pair or USB device number
+ * - a USB (bus number, device number) pair or USB device number
  * - an EDID
  * - manufacturer, model, and serial number strings
  *
- * @ingroup api_display_spec
  * */
-typedef void * DDCA_Display_Identifier;
+typedef struct _display_identifier * DDCA_Display_Identifier;
 
 /** Opaque display reference.
  *
@@ -218,8 +216,7 @@ typedef void * DDCA_Display_Identifier;
  *
  * @ingroup api_display_spec
  */
-typedef void * DDCA_Display_Ref;
-
+typedef struct _display_ref * DDCA_Display_Ref;
 
 /** Opaque display handle
  *
@@ -227,13 +224,10 @@ typedef void * DDCA_Display_Ref;
  * performed. This is required for communicating with a display. It is obtained by
  * calling #ddca_open_display2().
  *
- * For I2C and USB connected displays, an operating system open is performed by
- * #ddca_open_display2().  #DDCA_Display_Handle then contains the file handle
- * returned by the operating system.
  *
  * @ingroup api_display_spec
  */
-typedef void * DDCA_Display_Handle;
+typedef struct _display_handle * DDCA_Display_Handle;
 
 ///@}
 

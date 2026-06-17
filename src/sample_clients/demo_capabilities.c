@@ -29,7 +29,7 @@
  * Returns:      display handle of first detected display,
  *               NULL if not found or can't be opened
  */
-DDCA_Display_Handle * open_first_display_by_dispno() {
+DDCA_Display_Handle open_first_display_by_dispno() {
    printf("Opening display 1...\n");
    DDCA_Display_Identifier did;
    DDCA_Display_Ref        dref;

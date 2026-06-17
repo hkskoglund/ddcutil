@@ -620,7 +620,7 @@ ddca_get_feature_metadata_by_dh(
    free_thread_error_detail();
    API_PROLOGX(debug, RESPECT_QUIESCE,
           "feature_code=0x%02x, ddca_dh=%p->%s, create_default_if_not_found=%s, metadata_loc=%p",
-          feature_code, ddca_dh, dh_repr(ddca_dh), sbool(create_default_if_not_found), metadata_loc);
+          feature_code, ddca_dh, dh_repr((Display_Handle *)ddca_dh), sbool(create_default_if_not_found), metadata_loc);
    API_PRECOND_W_EPILOG(metadata_loc);
    DDCA_Status psc = 0;
    WITH_VALIDATED_DH3(
@@ -877,9 +877,9 @@ ddca_get_simple_sl_value_table(
 
 DDCA_Status
 ddca_get_simple_nc_feature_value_name_by_table(
-      DDCA_Feature_Value_Entry *  feature_value_table,
+      const DDCA_Feature_Value_Entry * feature_value_table,
       uint8_t                     feature_value,
-      char**                      value_name_loc)
+      const char**                value_name_loc)
 {
    bool debug = false;
    free_thread_error_detail();
@@ -889,8 +889,8 @@ ddca_get_simple_nc_feature_value_name_by_table(
    DDCA_Status rc = 0;
 
    assert(value_name_loc);
-   DDCA_Feature_Value_Entry * feature_value_entries = feature_value_table;
-   *value_name_loc = sl_value_table_lookup(feature_value_entries, feature_value);
+   DDCA_Feature_Value_Entry * feature_value_entries = (DDCA_Feature_Value_Entry *)feature_value_table;
+   *value_name_loc = sl_value_table_lookup(feature_value_entries, (Byte)feature_value);
    if (!*value_name_loc)
       rc = DDCRC_NOT_FOUND;               // correct handling for value not found?
    assert ( (rc==0 && *value_name_loc) || (rc!=0 && !*value_name_loc) );
@@ -944,13 +944,13 @@ ddca_get_simple_nc_feature_value_name_by_display(
 
 void
 ddca_dbgrpt_feature_metadata(
-      DDCA_Feature_Metadata * md,
+      const DDCA_Feature_Metadata * md,
       int                     depth)
 {
    bool debug = false;
    API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "");
    // rpt_push_output_dest(stdout);
-   dbgrpt_ddca_feature_metadata(md, depth);
+   dbgrpt_ddca_feature_metadata((DDCA_Feature_Metadata *)md, depth);
    // rpt_pop_output_dest();
    API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
 }
@@ -1030,7 +1030,7 @@ ddca_dfr_check_by_dh(DDCA_Display_Handle ddca_dh)
    );
 
    API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, psc, "ddca_dh=%p->%s.",
-          ddca_dh, dh_repr(ddca_dh) );
+          ddca_dh, dh_repr((Display_Handle *)ddca_dh) );
 }
 
 

@@ -1213,8 +1213,8 @@ ddca_free_error_detail(DDCA_Error_Detail * ddca_erec) {
 
 
 void
-ddca_report_error_detail(DDCA_Error_Detail * ddca_erec, int depth) {
-   report_error_detail(ddca_erec, depth);
+ddca_report_error_detail(const DDCA_Error_Detail * ddca_erec, int depth) {
+   report_error_detail((DDCA_Error_Detail *)ddca_erec, depth);
 }
 
 //
@@ -1319,7 +1319,7 @@ ddca_set_output_level(DDCA_Output_Level newval) {
 }
 
 
-char *
+const char *
 ddca_output_level_name(DDCA_Output_Level val) {
    return output_level_name(val);
 }

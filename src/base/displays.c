@@ -877,10 +877,10 @@ Display_Ref * dref_from_published_ddca_dref(DDCA_Display_Ref ddca_dref) {
 
 DDCA_Display_Ref dref_to_ddca_dref(Display_Ref * dref) {
    bool debug = false;
-   DDCA_Display_Ref ddca_dref = (DDCA_Display_Ref*) GUINT_TO_POINTER(0);
+   DDCA_Display_Ref ddca_dref = (DDCA_Display_Ref) GUINT_TO_POINTER(0);
    if (dref) {
 #ifdef NUMERIC_DDCA_DISPLAY_REF
-      ddca_dref = (DDCA_Display_Ref*) GUINT_TO_POINTER(dref->dref_id);
+      ddca_dref = (DDCA_Display_Ref) GUINT_TO_POINTER(dref->dref_id);
 #else
       ddca_dref = (void*) dref;
 #endif

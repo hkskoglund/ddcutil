@@ -136,7 +136,7 @@ DDCA_Status ddci_validate_ddca_display_ref2(
 DDCA_Status validate_ddca_display_handle(DDCA_Display_Handle ddca_dh, Display_Handle** dh_loc) {
    if (dh_loc)
       *dh_loc = NULL;
-   Display_Handle * dh = (Display_Handle *) ddca_dh;
+   Display_Handle * dh = (Display_Handle *)ddca_dh;
    DDCA_Status result = DDCRC_ARG;
    if (dh && memcmp(dh->marker, DISPLAY_HANDLE_MARKER,4) == 0) {
       result = ddc_validate_display_handle2(dh);
@@ -166,8 +166,8 @@ Error_Info * validate_ddca_display_handle_erec(
 
 
 // forward declarations
-STATIC void dbgrpt_display_info(DDCA_Display_Info * dinfo, int depth);
-STATIC void dbgrpt_display_info_list(DDCA_Display_Info_List * dlist, int depth);
+STATIC void dbgrpt_display_info(const DDCA_Display_Info * dinfo, int depth);
+STATIC void dbgrpt_display_info_list(const DDCA_Display_Info_List * dlist, int depth);
 
 //
 // Display Identifiers
@@ -186,7 +186,7 @@ ddca_create_dispno_display_identifier(
    if (!did) {
       API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OTHER, "");
    }
-   *did_loc = did;
+   *did_loc = (DDCA_Display_Identifier)did;
    API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OK, "");
 }
 
@@ -204,7 +204,7 @@ ddca_create_busno_display_identifier(
    if (!did) {
       API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OTHER, "");
    }
-   *did_loc = did;
+   *did_loc = (DDCA_Display_Identifier)did;
    API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OK, "");
 }
 
@@ -240,8 +240,8 @@ ddca_create_mfg_model_sn_display_identifier(
       rc = DDCRC_ARG;
 
    else {
-      *did_loc = create_mfg_model_sn_display_identifier(
-                     mfg_id, model_name, serial_ascii);
+      *did_loc = (DDCA_Display_Identifier)create_mfg_model_sn_display_identifier(
+                                             mfg_id, model_name, serial_ascii);
       if (!*did_loc)
          rc = DDCRC_OTHER;
    }
@@ -264,7 +264,7 @@ ddca_create_edid_display_identifier(
       *did_loc = NULL;
    }
    else {
-      *did_loc = create_edid_display_identifier(edid);
+      *did_loc = (DDCA_Display_Identifier)create_edid_display_identifier(edid);
       if (!*did_loc)
          rc = DDCRC_OTHER;
    }
@@ -286,7 +286,7 @@ ddca_create_usb_display_identifier(
    if (!did) {
       API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OTHER, "");
    }
-   *did_loc = did;
+   *did_loc = (DDCA_Display_Identifier)did;
    API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OK, "");
 }
 
@@ -304,7 +304,7 @@ ddca_create_usb_hiddev_display_identifier(
    if (!did) {
       API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OTHER, "");
    }
-   *did_loc = did;
+   *did_loc = (DDCA_Display_Identifier)did;
    API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OK, "");
 }
 
@@ -462,7 +462,7 @@ ddca_redetect_displays() {
 
 
 const char *
-ddca_dref_repr(DDCA_Display_Ref ddca_dref) {
+ddca_dref_repr(const DDCA_Display_Ref ddca_dref) {
    bool debug = false;
    API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "ddca_dref=%p", ddca_dref);
 
@@ -476,12 +476,12 @@ ddca_dref_repr(DDCA_Display_Ref ddca_dref) {
 
 void
 ddca_dbgrpt_display_ref(
-      DDCA_Display_Ref ddca_dref,
+      const DDCA_Display_Ref ddca_dref,
       int              depth)
 {
    bool debug = false;
    API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "ddca_dref = %p, depth=%d", ddca_dref, depth);
-   Display_Ref * dref = ddca_dref;
+   Display_Ref * dref = (Display_Ref *)ddca_dref;
    if (dref && memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0) {
       rpt_vstring(depth, "DDCA_Display_Ref at %p:", dref);
       dbgrpt_display_ref(dref, true, depth+1);
@@ -495,7 +495,7 @@ ddca_dbgrpt_display_ref(
 
 DDCA_Status
 ddca_report_display_by_dref(
-      DDCA_Display_Ref ddca_dref,
+      const DDCA_Display_Ref ddca_dref,
       int              depth)
 {
    bool debug = false;
@@ -597,12 +597,12 @@ ddci_open_display3(
             free(old_detail);
          }
          else {
-            *dh_loc = dh;
+            *dh_loc = (DDCA_Display_Handle)dh;
          }
       }
    }
 
-   DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, err, "*dh_loc=%p -> %s", *dh_loc, dh_repr(*dh_loc));
+   DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, err, "*dh_loc=%p -> %s", *dh_loc, dh_repr((Display_Handle *)*dh_loc));
    TRACED_ASSERT_IFF(!err, *dh_loc);
    return err;
 }
@@ -639,7 +639,7 @@ ddca_open_display2(
    }
 
    API_EPILOG_BEFORE_RETURN(debug, RESPECT_QUIESCE, ddcrc,
-                        "*dh_loc=%p -> %s", *dh_loc, dh_repr(*dh_loc));
+                        "*dh_loc=%p -> %s", *dh_loc, dh_repr((Display_Handle *)*dh_loc));
    TRACED_ASSERT_IFF(ddcrc==0, *dh_loc);
    return ddcrc;
 
@@ -1142,8 +1142,7 @@ ddca_free_display_info_list(DDCA_Display_Info_List * dlist) {
 
 
 static DDCA_Status
-ddci_report_display_info(
-      DDCA_Display_Info * dinfo,
+ddci_report_display_info(const DDCA_Display_Info * dinfo,
       int                 depth)
 {
    bool debug = false;
@@ -1234,7 +1233,7 @@ bye:
 
 DDCA_Status
 ddca_report_display_info(
-      DDCA_Display_Info * dinfo,
+      const DDCA_Display_Info * dinfo,
       int                 depth)
 {
 	return ddci_report_display_info(dinfo, depth);
@@ -1243,7 +1242,7 @@ ddca_report_display_info(
 
 DDCA_Status
 ddca_report_display_info2(
-      DDCA_Display_Info2 * dinfo,
+      const DDCA_Display_Info2 * dinfo,
       int                  depth)
 {
    return ddci_report_display_info((DDCA_Display_Info*) dinfo, depth);
@@ -1252,7 +1251,7 @@ ddca_report_display_info2(
 
 STATIC void
 dbgrpt_display_info(
-      DDCA_Display_Info * dinfo,
+      const DDCA_Display_Info * dinfo,
       int                 depth)
 {
    bool debug = false;
@@ -1269,7 +1268,7 @@ dbgrpt_display_info(
 
 void
 ddca_report_display_info_list(
-      DDCA_Display_Info_List * dlist,
+      const DDCA_Display_Info_List * dlist,
       int                      depth)
 {
    bool debug = false;
@@ -1287,7 +1286,7 @@ ddca_report_display_info_list(
 
 STATIC void
 dbgrpt_display_info_list(
-      DDCA_Display_Info_List * dlist,
+      const DDCA_Display_Info_List * dlist,
       int                      depth)
 {
    bool debug = false;
