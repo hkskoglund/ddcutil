@@ -159,13 +159,15 @@ ddca_build_options(void) {
 
 const char *
 ddci_libddcutil_filename(void) {
-   Dl_info info = {NULL,NULL,NULL,NULL};
    static char fullname[PATH_MAX];
    static char * p = NULL;
-   if (!p) {
+   static gsize filename_init = 0;
+   if (g_once_init_enter(&filename_init)) {
+      Dl_info info = {NULL,NULL,NULL,NULL};
       dladdr(ddca_build_options, &info);
       p = realpath(info.dli_fname, fullname);
-      assert(p == fullname);
+      g_warn_if_fail(p == fullname);
+      g_once_init_leave(&filename_init, 1);
    }
    return p;
 }
