@@ -857,7 +857,7 @@ errinfo_causes_string(Error_Info * erec) {
  *  \param  depth  logical indentation depth
  */
 void
-errinfo_report_collect(Error_Info * erec, GPtrArray* collector, int depth) {
+errinfo_report_collect(const Error_Info * erec, GPtrArray* collector, int depth) {
    assert(erec);
    int d1 = depth+1;
 
@@ -899,7 +899,7 @@ errinfo_report_collect(Error_Info * erec, GPtrArray* collector, int depth) {
  *  \param  depth  logical indentation depth
  */
 void
-errinfo_report(Error_Info * erec, int depth) {
+errinfo_report(const Error_Info * erec, int depth) {
       errinfo_report_collect(erec, NULL, depth);
 }
 
@@ -912,7 +912,7 @@ errinfo_report(Error_Info * erec, int depth) {
  *  \param  depth            logical indentation depth
  */
 void
-errinfo_report_to_syslog(int syslog_priority, Error_Info * erec, int depth) {
+errinfo_report_to_syslog(int syslog_priority, const Error_Info * erec, int depth) {
    GPtrArray * collector = g_ptr_array_new_with_free_func(g_free);
    errinfo_report_collect(erec, collector, depth);
    for (int ndx = 0; ndx < collector->len; ndx++) {
@@ -930,7 +930,7 @@ errinfo_report_to_syslog(int syslog_priority, Error_Info * erec, int depth) {
  *  \param depth logical indentation depth
  */
 void
-errinfo_report_details(Error_Info * erec, int depth) {
+errinfo_report_details(const Error_Info * erec, int depth) {
    assert(erec);
    int d0 = depth;
    int d1 = depth+1;

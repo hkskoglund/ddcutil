@@ -429,7 +429,7 @@ ddca_set_output_level(
  */
 const char *
 ddca_output_level_name(
-      DDCA_Output_Level val);   /**< output level id */
+      DDCA_Output_Level val);
 
 /** Given an external syslog level name returns the syslog level id.
  *
@@ -651,7 +651,7 @@ ddca_report_displays(
 /** Reinitializes detected displays
  *
  *  - closes all open displays, releasing any display locks
- *  - n. all existing display handles become invalid
+ *  - all existing display handles become invalid
  *  - releases display refs (all existing display refs become invalid)
  *  - releases i2c bus info
  *  - rescans i2c buses

@@ -407,7 +407,7 @@ ddci_report_parsed_capabilities_by_dref(
 
    rpt_vstring(d0, "VCP Feature codes:");
    for (int code_ndx = 0; code_ndx < p_caps->vcp_code_ct; code_ndx++) {
-      DDCA_Cap_Vcp * cur_vcp = &p_caps->vcp_codes[code_ndx];
+      const DDCA_Cap_Vcp * cur_vcp = &p_caps->vcp_codes[code_ndx];
       assert( memcmp(cur_vcp->marker, DDCA_CAP_VCP_MARKER, 4) == 0);
 
       Display_Feature_Metadata * dfm =

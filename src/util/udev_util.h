@@ -33,8 +33,8 @@ typedef struct udev_device_summary {
 } Udev_Device_Summary;
 
 void free_udev_device_summaries(GPtrArray* summaries);
-GPtrArray * summarize_udev_subsystem_devices(char * subsystem);
-void dbgrpt_udev_device_summary(Udev_Device_Summary * summary, int depth);
+GPtrArray * summarize_udev_subsystem_devices(const char * subsystem);
+void dbgrpt_udev_device_summary(const Udev_Device_Summary * summary, int depth);
 void dbgrpt_udev_device_summaries(GPtrArray * device_summaries, int depth);
 GPtrArray * find_devices_by_sysattr_name(char * name);
 
@@ -73,8 +73,8 @@ typedef struct {
 
 Udev_Event_Detail* collect_udev_event_detail(struct udev_device * dev);
 void free_udev_event_detail(Udev_Event_Detail * detail);
-void dbgrpt_udev_event_detail(Udev_Event_Detail * detail, int depth);
-void dbgrpt_udev_event_basic_detail(Udev_Event_Detail * detail, int depth);
-GPtrArray* udev_event_detail_to_collector(Udev_Event_Detail * detail, GPtrArray* collector);
+void dbgrpt_udev_event_detail(const Udev_Event_Detail * detail, int depth);
+void dbgrpt_udev_event_basic_detail(const Udev_Event_Detail * detail, int depth);
+GPtrArray* udev_event_detail_to_collector(const Udev_Event_Detail * detail, GPtrArray* collector);
 
 #endif /* UDEV_UTIL_H_ */

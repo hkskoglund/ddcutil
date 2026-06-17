@@ -70,7 +70,7 @@ DDCA_Error_Detail * new_ddca_error_detail(DDCA_Status ddcrc, const char * format
  *  @return new #DDCA_Error_Detail instance
  */
 DDCA_Error_Detail *
-error_info_to_ddca_detail(Error_Info * erec)
+error_info_to_ddca_detail(const Error_Info * erec)
 {
    bool debug = false;
    DBGMSF(debug, "Starting. erec=%p", erec);
@@ -106,7 +106,7 @@ error_info_to_ddca_detail(Error_Info * erec)
  *  @return new copy
  */
 DDCA_Error_Detail *
-dup_error_detail(DDCA_Error_Detail * old) {
+dup_error_detail(const DDCA_Error_Detail * old) {
    bool debug = false;
    DBGMSF(debug, "Starting. old=%p", old);
    if (debug)
@@ -141,14 +141,14 @@ dup_error_detail(DDCA_Error_Detail * old) {
  *  @param ddca_erec  instance to report
  *  @param depth      logical indentation depth
  */
-void report_error_detail(DDCA_Error_Detail * ddca_erec, int depth)
+void report_error_detail(const DDCA_Error_Detail * ddca_erec, int depth)
 {
    if (ddca_erec) {
       rpt_vstring(depth, "status_code=%s, detail=%s", ddcrc_desc_t(ddca_erec->status_code), ddca_erec->detail);
       if (ddca_erec->cause_ct > 0) {
          rpt_label(depth,"Caused by: ");
          for (int ndx = 0; ndx < ddca_erec->cause_ct; ndx++) {
-            struct ddca_error_detail * cause = ddca_erec->causes[ndx];
+            const struct ddca_error_detail * cause = ddca_erec->causes[ndx];
             report_error_detail(cause, depth+1);
          }
       }
@@ -196,5 +196,3 @@ void save_thread_error_detail(DDCA_Error_Detail * error_detail) {
 
    DBGMSF(debug, "Done");
 }
-
-

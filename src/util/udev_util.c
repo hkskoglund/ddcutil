@@ -114,7 +114,7 @@ Udev_Device_Summary * get_udev_device_summary(struct udev_device * dev) {
  * @remark
  * Use #free_udev_device_summaries() to free the returned data structure.
  */
-GPtrArray * summarize_udev_subsystem_devices(char * subsystem) {
+GPtrArray * summarize_udev_subsystem_devices(const char * subsystem) {
    struct udev *udev;
    struct udev_enumerate *enumerate;
    struct udev_list_entry *devices, *dev_list_entry;
@@ -421,7 +421,7 @@ void dbgrpt_udev_device(struct udev_device * dev, bool verbose, int depth) {
 // Udev_Device_Summary
 //
 
-void dbgrpt_udev_device_summary(Udev_Device_Summary * summary, int depth) {
+void dbgrpt_udev_device_summary(const Udev_Device_Summary * summary, int depth) {
    assert(summary);
    rpt_structure_loc("Udev_Device_Summary", summary, depth);
    int d1 = depth + 1;
@@ -445,7 +445,8 @@ void dbgrpt_udev_device_summaries(GPtrArray * device_summaries, int depth) {
    else {
       rpt_vstring(depth, "Udev_Device_Summary array, %d entries:", device_summaries->len);
       for (int ndx = 0; ndx < device_summaries->len; ndx++) {
-         dbgrpt_udev_device_summary(g_ptr_array_index(device_summaries, ndx), depth+1);
+         const Udev_Device_Summary * summary = g_ptr_array_index(device_summaries, ndx);
+         dbgrpt_udev_device_summary(summary, depth+1);
       }
    }
 }
@@ -490,7 +491,7 @@ void free_udev_event_detail(Udev_Event_Detail * detail) {
 }
 
 
-GPtrArray* udev_event_detail_to_collector(Udev_Event_Detail * detail, GPtrArray* collector) {
+GPtrArray* udev_event_detail_to_collector(const Udev_Event_Detail * detail, GPtrArray* collector) {
    if (!collector)
       collector = g_ptr_array_new_with_free_func(g_free);
    g_ptr_array_add(collector, g_strdup("Udev_Event_Detail"));
@@ -509,7 +510,7 @@ GPtrArray* udev_event_detail_to_collector(Udev_Event_Detail * detail, GPtrArray*
 }
 
 
-void dbgrpt_udev_event_detail(Udev_Event_Detail * detail, int depth) {
+void dbgrpt_udev_event_detail(const Udev_Event_Detail * detail, int depth) {
    assert(detail);
    rpt_structure_loc("Udev_Event_Detail", detail, depth);
    int d1 = depth + 1;
@@ -527,7 +528,7 @@ void dbgrpt_udev_event_detail(Udev_Event_Detail * detail, int depth) {
 }
 
 
-void dbgrpt_udev_event_basic_detail(Udev_Event_Detail * detail, int depth) {
+void dbgrpt_udev_event_basic_detail(const Udev_Event_Detail * detail, int depth) {
    assert(detail);
    rpt_structure_loc("Udev_Event_Detail", detail, depth);
    int d1 = depth + 1;

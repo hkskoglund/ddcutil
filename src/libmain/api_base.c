@@ -320,7 +320,7 @@ void unquiesce_api() {
 Error_Info* perform_parse(
       int     new_argc,
       char ** new_argv,
-      char *  combined,
+      const char *  combined,
       Parsed_Cmd ** parsed_cmd_loc)
 {
    GPtrArray * errmsgs = g_ptr_array_new_with_free_func(g_free);
@@ -509,11 +509,11 @@ void profiling_reset() {
    ptd_profile_reset_all_stats();
 }
 
-void profile_start_call(void * func) {
+void profile_start_call(const void * func) {
    ptd_profile_function_start(func);
 }
 
-void profile_end_call(void * func) {
+void profile_end_call(const void * func) {
    ptd_profile_function_end(func);
 }
 
@@ -545,7 +545,7 @@ void profile_report(FILE * dest, bool by_thread) {
  *  $HOME/.local/state/libddcutil.
  */
 void
-init_library_trace_file(char * library_trace_file, bool debug) {
+init_library_trace_file(const char * library_trace_file, bool debug) {
    DBGF(debug, "library_trace_file = \"%s\"", library_trace_file);
    char * fq_trace_file = (library_trace_file[0] != '/')
           ? xdg_state_home_file("libddcutil", library_trace_file)
@@ -742,7 +742,7 @@ DDCA_Syslog_Level ddca_syslog_level_from_name(const char * name) {
 }
 
 
-void report_parse_errors0(Error_Info * erec, int depth, int max_depth) {
+void report_parse_errors0(const Error_Info * erec, int depth, int max_depth) {
    char * edesc = psc_text(erec->status_code);
 
    if (depth == 0)  {
@@ -754,7 +754,7 @@ void report_parse_errors0(Error_Info * erec, int depth, int max_depth) {
    if (depth < max_depth) {
       if (erec->cause_ct > 0) {
          for (int ndx = 0; ndx < erec->cause_ct; ndx++) {
-            Error_Info * cur = erec->causes[ndx];
+            const Error_Info * cur = erec->causes[ndx];
             report_parse_errors0(cur, depth+1, max_depth);
          }
       }
@@ -762,7 +762,7 @@ void report_parse_errors0(Error_Info * erec, int depth, int max_depth) {
 }
 
 
-void report_parse_errors(Error_Info * erec) {
+void report_parse_errors(const Error_Info * erec) {
    if (erec) {
       rpt_push_output_dest(ferr());
       report_parse_errors0(erec, 0, 3);
@@ -1214,7 +1214,7 @@ ddca_free_error_detail(DDCA_Error_Detail * ddca_erec) {
 
 void
 ddca_report_error_detail(const DDCA_Error_Detail * ddca_erec, int depth) {
-   report_error_detail((DDCA_Error_Detail *)ddca_erec, depth);
+   report_error_detail(ddca_erec, depth);
 }
 
 //
@@ -1223,7 +1223,7 @@ ddca_report_error_detail(const DDCA_Error_Detail * ddca_erec, int depth) {
 
 const char *
 ddca_rc_name(DDCA_Status status_code) {
-   char * result = NULL;
+   const char * result = NULL;
    Status_Code_Info * code_info = find_status_code_info(status_code);
    if (code_info)
       result = code_info->name;
@@ -1233,7 +1233,7 @@ ddca_rc_name(DDCA_Status status_code) {
 
 const char *
 ddca_rc_desc(DDCA_Status status_code) {
-   char * result = "unknown status code";
+   const char * result = "unknown status code";
    Status_Code_Info * code_info = find_status_code_info(status_code);
    if (code_info)
       result = code_info->description;

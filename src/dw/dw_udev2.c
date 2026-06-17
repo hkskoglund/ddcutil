@@ -118,7 +118,7 @@ static void free_udev_event_result(Udev_Event_Result * res) {
    }
 }
 
-static void log_excluded_udev_event_details(Udev_Event_Detail * detail, bool debug, const char * reason_msg) {
+static void log_excluded_udev_event_details(const Udev_Event_Detail * detail, bool debug, const char * reason_msg) {
     if (debug || report_udev_events) {
         DBGTRC(debug, TRACE_GROUP, "Excluded udev event details (%s):", reason_msg);
         dbgrpt_udev_event_basic_detail(detail, 1);
@@ -135,7 +135,7 @@ static void log_excluded_udev_event_details(Udev_Event_Detail * detail, bool deb
  *  @retval true    The event should be excluded (ignored)
  *  @retval false   The event should be processed
  */
-static bool exclude_event(DW_Context *ctx, Udev_Event_Detail * detail, bool debug) {
+static bool exclude_event(DW_Context *ctx, const Udev_Event_Detail * detail, bool debug) {
    const char* exclusion_reason = NULL;
 
    // Ignore udev events if the system is preparing for sleep.
