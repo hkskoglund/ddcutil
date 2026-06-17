@@ -671,7 +671,7 @@ ddca_free_feature_metadata_contents(DDCA_Feature_Metadata info) {
 void
 ddca_free_feature_metadata(DDCA_Feature_Metadata* metadata) {
    bool debug = false;
-   API_PROLOG(debug, "metadata=%p", metadata);
+   API_PROLOG(debug, NORESPECT_QUIESCE, "metadata=%p", metadata);
    if (metadata) {
       // Internal DDCA_Feature_Metadata instances (DDCA_PERSISTENT_METADATA) should never make it out into the wild
       if ( (memcmp(metadata->marker, DDCA_FEATURE_METADATA_MARKER, 4) == 0) &&
@@ -680,15 +680,18 @@ ddca_free_feature_metadata(DDCA_Feature_Metadata* metadata) {
          free_ddca_feature_metadata(metadata);
       }
    }
-   API_EPILOG_BEFORE_RETURN(debug, false, 0, "");
+   API_EPILOG_BEFORE_RETURN(debug, NORESPECT_QUIESCE, 0, "");
 }
 
 
 // returns pointer into permanent internal data structure, caller should not free
 const char *
 ddca_get_feature_name(DDCA_Vcp_Feature_Code feature_code) {
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "feature_code=0x%02x", feature_code);
    // do we want get_feature_name()'s handling of mfg specific and unrecognized codes?
    char * result = get_feature_name_by_id_only(feature_code);
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning %s", result);
    return result;
 }
 
@@ -945,13 +948,11 @@ ddca_dbgrpt_feature_metadata(
       int                     depth)
 {
    bool debug = false;
-   if (traced_function_stack_enabled)
-      reset_current_traced_function_stack();
-   DBGTRC_STARTING(debug, TRACE_GROUP, "");
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "");
    // rpt_push_output_dest(stdout);
    dbgrpt_ddca_feature_metadata(md, depth);
    // rpt_pop_output_dest();
-   DBGTRC_DONE(debug, TRACE_GROUP, "");
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
 }
 
 
@@ -963,7 +964,7 @@ bool
 ddca_enable_udf(bool onoff)
 {
    bool debug = false;
-   API_PROLOG(debug, "onoff=%s", SBOOL(onoff));
+   API_PROLOG(debug, NORESPECT_QUIESCE, "onoff=%s", SBOOL(onoff));
 
    bool oldval = enable_dynamic_features;
    enable_dynamic_features = onoff;
@@ -976,7 +977,7 @@ bool
 ddca_is_udf_enabled(void)
 {
    bool debug = false;
-   API_PROLOG(debug, "");
+   API_PROLOG(debug, NORESPECT_QUIESCE, "");
    API_EPILOG_RET_BOOL(debug, NORESPECT_QUIESCE, enable_dynamic_features, "");
 }
 

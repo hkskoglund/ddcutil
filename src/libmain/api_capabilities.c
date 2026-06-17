@@ -241,9 +241,7 @@ ddca_free_parsed_capabilities(
       DDCA_Capabilities * pcaps)
 {
    bool debug = false;
-   if (traced_function_stack_enabled)
-      reset_current_traced_function_stack();
-   DBGTRC_STARTING(debug, DDCA_TRC_API, "pcaps=%p", pcaps);
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "pcaps=%p", pcaps);
    if (pcaps) {
       assert(memcmp(pcaps->marker, DDCA_CAPABILITIES_MARKER, 4) == 0);
       free(pcaps->unparsed_string);
@@ -260,7 +258,7 @@ ddca_free_parsed_capabilities(
       pcaps->marker[3] = 'x';
       free(pcaps);
    }
-   DBGTRC_DONE(debug, DDCA_TRC_API, "");
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
 }
 
 #ifdef OLD
@@ -496,12 +494,12 @@ ddca_report_parsed_capabilities(
 {
    bool debug = false;
    free_thread_error_detail();
-   API_PROLOG(debug, "Starting. p_caps=%p", //  ddca_dref=%s",
+   API_PROLOG(debug, NORESPECT_QUIESCE, "Starting. p_caps=%p", //  ddca_dref=%s",
                       p_caps);      // , dref_repr_t((Display_Ref*) ddca_dref));
 
    ddci_report_parsed_capabilities_by_dref(p_caps, NULL, depth);
 
-   API_EPILOG_NO_RETURN(debug, false, "");
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
 }
 
 

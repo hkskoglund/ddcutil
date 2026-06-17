@@ -155,11 +155,16 @@ void unquiesce_api();
  *  Similar to API_PROLOGX(), except that there is no test if explicit
  *  library initialization failed.
  */
-#define API_PROLOG(debug_flag, format, ...) \
+#define API_PROLOG(debug_flag, respect_quiesced, format, ...) \
    do { \
       if (!library_initialized)  { \
          syslog(LOG_WARNING, "%s called before ddca_init2() or ddca_init()", __func__); \
          ddci_init(NULL, DEFAULT_LIBDDCUTIL_SYSLOG_LEVEL, DDCA_INIT_OPTIONS_DISABLE_CONFIG_FILE, NULL); \
+      } \
+      if (respect_quiesced) { \
+         if (!increment_active_api_calls(__func__)) { \
+            syslog(LOG_ERR, "library quiesced, %s temporarily unavailable", __func__); \
+         } \
       } \
       if (traced_function_stack_enabled) { \
          reset_current_traced_function_stack(); \
@@ -228,8 +233,13 @@ void unquiesce_api();
   } while(0)
 
 
-#define API_PROLOG_NO_DISPLAY_IO(debug_flag, format, ...) \
+#define API_PROLOG_NO_DISPLAY_IO(debug_flag, respect_quiesced, format, ...) \
    do { \
+      if (respect_quiesced) { \
+         if (!increment_active_api_calls(__func__)) { \
+            syslog(LOG_ERR, "library quiesced, %s temporarily unavailable", __func__); \
+         } \
+      } \
       if (traced_function_stack_enabled) { \
          reset_current_traced_function_stack(); \
          push_traced_function(__func__); \

@@ -130,14 +130,22 @@ ddca_ddcutil_version(void) {
  */
 const char *
 ddca_ddcutil_version_string(void) {
-   return get_base_ddcutil_version();
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "");
+   const char * result = get_base_ddcutil_version();
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning %s", result);
+   return result;
 }
 
 
 // Returns the full ddcutil version as a string that may be suffixed with an extension
 const char *
 ddca_ddcutil_extended_version_string(void) {
-   return get_full_ddcutil_version();
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "");
+   const char * result = get_full_ddcutil_version();
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning %s", result);
+   return result;
 }
 
 // Alternative to individual ddca_built_with...() functions.
@@ -146,6 +154,8 @@ ddca_ddcutil_extended_version_string(void) {
 
 DDCA_Build_Option_Flags
 ddca_build_options(void) {
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "");
    uint8_t result = 0x00;
 #ifdef ENABLE_USB
          result |= DDCA_BUILT_WITH_USB;
@@ -153,6 +163,7 @@ ddca_build_options(void) {
 #ifdef FAILSIM_ENABLED
          result |= DDCA_BUILT_WITH_FAILSIM;
 #endif
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning 0x%02x", result);
    return result;
 }
 
@@ -176,7 +187,11 @@ ddci_libddcutil_filename(void) {
 
 const char *
 ddca_libddcutil_filename(void) {
-	return ddci_libddcutil_filename();
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "");
+   const char * result = ddci_libddcutil_filename();
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning %s", result);
+   return result;
 }
 
 
@@ -1114,22 +1129,21 @@ ddca_set_display_watch_settings(DDCA_DW_Settings * settings_buffer) {
 DDCA_Error_Detail *
 ddca_get_error_detail() {
    bool debug = false;
-   DBGMSF(debug, "Starting");
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "");
 
    DDCA_Error_Detail * result = dup_error_detail(get_thread_error_detail());
 
-   if (debug) {
-      DBGMSG("Done.     Returning: %p", result);
-      if (result)
-         report_error_detail(result, 2);
-   }
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning: %p", result);
    return result;
 }
 
 
 void
 ddca_free_error_detail(DDCA_Error_Detail * ddca_erec) {
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "erec=%p", ddca_erec);
    free_error_detail(ddca_erec);
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
 }
 
 
@@ -1222,13 +1236,21 @@ ddca_end_capture(void) {
 
 DDCA_Output_Level
 ddca_get_output_level(void) {
-   return get_output_level();
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "");
+   DDCA_Output_Level result = get_output_level();
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning %d", result);
+   return result;
 }
 
 
 DDCA_Output_Level
 ddca_set_output_level(DDCA_Output_Level newval) {
-     return set_output_level(newval);
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "newval=%d", newval);
+   DDCA_Output_Level old = set_output_level(newval);
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning %d", old);
+   return old;
 }
 
 
@@ -1258,9 +1280,7 @@ double
 ddca_set_sleep_multiplier(double multiplier)
 {
    bool debug = false;
-   if (traced_function_stack_enabled)
-      reset_current_traced_function_stack();
-   DBGTRC_STARTING(debug, DDCA_TRC_API, "Setting multiplier = %6.3f", multiplier);
+   API_PROLOG(debug, NORESPECT_QUIESCE, "Setting multiplier = %6.3f", multiplier);
 
    double old_value = -1.0;
    if (multiplier >= 0.0 && multiplier <= 10.0) {
@@ -1272,7 +1292,7 @@ ddca_set_sleep_multiplier(double multiplier)
       }
    }
 
-   DBGTRC_DONE(debug, DDCA_TRC_API, "Returning: %6.3f", old_value);
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning: %6.3f", old_value);
    return old_value;
 }
 
@@ -1280,9 +1300,7 @@ double
 ddca_get_sleep_multiplier()
 {
    bool debug = false;
-   if (traced_function_stack_enabled)
-      reset_current_traced_function_stack();
-   DBGTRC(debug, DDCA_TRC_API, "");
+   API_PROLOG(debug, NORESPECT_QUIESCE, "");
 
    Per_Thread_Data * ptd = ptd_get_per_thread_data();
    double result =  -1.0f;
@@ -1291,7 +1309,7 @@ ddca_get_sleep_multiplier()
       result = pdd->user_sleep_multiplier;
    }
 
-   DBGTRC(debug, DDCA_TRC_API, "Returning %6.3f", result);
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning %6.3f", result);
    return result;
 }
 
@@ -1323,7 +1341,7 @@ ddca_show_stats(
       int             depth)
 {
    bool debug = false;
-   API_PROLOG_NO_DISPLAY_IO(debug, "stats_types=0x%02x, per_display_stats=%s",
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "stats_types=0x%02x, per_display_stats=%s",
          stats_types, SBOOL(per_display_stats) );
    if (stats_types) {
       ddc_report_stats_main( stats_types, per_display_stats, per_display_stats, false, depth);
@@ -1339,7 +1357,10 @@ void
 ddca_report_locks(
       int             depth)
 {
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "depth=%d", depth);
    dbgrpt_display_locks(depth);
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
 }
 
 

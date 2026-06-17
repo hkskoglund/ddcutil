@@ -178,16 +178,16 @@ ddca_create_dispno_display_identifier(
       int                      dispno,
       DDCA_Display_Identifier* did_loc)
 {
-   free_thread_error_detail();
-   if (traced_function_stack_enabled)
-     reset_current_traced_function_stack();
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "dispno=%d", dispno);
    API_PRECOND(did_loc);
    *did_loc = NULL;
    Display_Identifier* did = create_dispno_display_identifier(dispno);
-   if (!did)
-      return DDCRC_OTHER;
+   if (!did) {
+      API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OTHER, "");
+   }
    *did_loc = did;
-   return 0;
+   API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OK, "");
 }
 
 
@@ -196,16 +196,16 @@ ddca_create_busno_display_identifier(
       int busno,
       DDCA_Display_Identifier* did_loc)
 {
-   free_thread_error_detail();
-   if (traced_function_stack_enabled)
-      reset_current_traced_function_stack();
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "busno=%d", busno);
    API_PRECOND(did_loc);
    *did_loc = NULL;
    Display_Identifier* did = create_busno_display_identifier(busno);
-   if (!did)
-      return DDCRC_OTHER;
+   if (!did) {
+      API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OTHER, "");
+   }
    *did_loc = did;
-   return 0;
+   API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OK, "");
 }
 
 
@@ -216,9 +216,8 @@ ddca_create_mfg_model_sn_display_identifier(
       const char*              serial_ascii,
       DDCA_Display_Identifier* did_loc)
 {
-   free_thread_error_detail();
-   if (traced_function_stack_enabled)
-      reset_current_traced_function_stack();
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "");
    API_PRECOND(did_loc);
    *did_loc = NULL;
    DDCA_Status rc = DDCRC_OK;
@@ -246,7 +245,7 @@ ddca_create_mfg_model_sn_display_identifier(
       if (!*did_loc)
          rc = DDCRC_OTHER;
    }
-   return rc;
+   API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, rc, "");
 }
 
 
@@ -255,9 +254,8 @@ ddca_create_edid_display_identifier(
       const Byte *              edid,
       DDCA_Display_Identifier * did_loc)    // 128 byte EDID
 {
-   free_thread_error_detail();
-   if (traced_function_stack_enabled)
-      reset_current_traced_function_stack();
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "");
    API_PRECOND(did_loc);
    *did_loc = NULL;
    DDCA_Status rc = DDCRC_OK;
@@ -270,7 +268,7 @@ ddca_create_edid_display_identifier(
       if (!*did_loc)
          rc = DDCRC_OTHER;
    }
-   return rc;
+   API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, rc, "");
 }
 
 
@@ -280,16 +278,16 @@ ddca_create_usb_display_identifier(
       int                      device,
       DDCA_Display_Identifier* did_loc)
 {
-   free_thread_error_detail();
-   if (traced_function_stack_enabled)
-      reset_current_traced_function_stack();
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "");
    API_PRECOND(did_loc);
    *did_loc = NULL;
    Display_Identifier* did = create_usb_display_identifier(bus, device);
-   if (!did)
-      return DDCRC_OTHER;
+   if (!did) {
+      API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OTHER, "");
+   }
    *did_loc = did;
-   return 0;
+   API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OK, "");
 }
 
 
@@ -298,16 +296,16 @@ ddca_create_usb_hiddev_display_identifier(
       int                      hiddev_devno,
       DDCA_Display_Identifier* did_loc)
 {
-   free_thread_error_detail();
-   if (traced_function_stack_enabled)
-      reset_current_traced_function_stack();
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "");
    API_PRECOND(did_loc);
    *did_loc = NULL;
    Display_Identifier* did = create_usb_hiddev_display_identifier(hiddev_devno);
-   if (!did)
-      return DDCRC_OTHER;
+   if (!did) {
+      API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OTHER, "");
+   }
    *did_loc = did;
-   return 0;
+   API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, DDCRC_OK, "");
 }
 
 
@@ -335,11 +333,14 @@ ddca_free_display_identifier(
 
 const char *
 ddca_did_repr(DDCA_Display_Identifier ddca_did) {
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "did=%p", ddca_did);
    char * result = NULL;
    Display_Identifier * pdid = (Display_Identifier *) ddca_did;
    if (pdid != NULL && memcmp(pdid->marker, DISPLAY_IDENTIFIER_MARKER, 4) == 0 )  {
       result = did_repr(pdid);
    }
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning %s", result);
    return result;
 }
 
@@ -463,14 +464,12 @@ ddca_redetect_displays() {
 const char *
 ddca_dref_repr(DDCA_Display_Ref ddca_dref) {
    bool debug = false;
-   if (traced_function_stack_enabled)
-      reset_current_traced_function_stack();
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "ddca_dref=%p", ddca_dref);
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "ddca_dref=%p", ddca_dref);
 
    Display_Ref * dref = dref_from_published_ddca_dref(ddca_dref);
    char * result = (dref) ? dref_reprx_t(dref) : "Invalid DDCA_Display_Ref";
 
-   DBGTRC_DONE(debug, DDCA_TRC_NONE, "ddca_dref=%p, returning: %s", ddca_dref, result);
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "ddca_dref=%p, returning: %s", ddca_dref, result);
    return result;
 }
 
@@ -481,9 +480,7 @@ ddca_dbgrpt_display_ref(
       int              depth)
 {
    bool debug = false;
-   if (traced_function_stack_enabled)
-      reset_current_traced_function_stack();
-   DBGMSF(debug, "Starting.  ddca_dref = %p, depth=%d", ddca_dref, depth);
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "ddca_dref = %p, depth=%d", ddca_dref, depth);
    Display_Ref * dref = ddca_dref;
    if (dref && memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0) {
       rpt_vstring(depth, "DDCA_Display_Ref at %p:", dref);
@@ -492,6 +489,7 @@ ddca_dbgrpt_display_ref(
    else {
       rpt_vstring(depth, "Not a display ref: %p", dref);
    }
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
 }
 
 
@@ -683,17 +681,24 @@ ddca_close_display(DDCA_Display_Handle ddca_dh) {
 
 const char *
 ddci_dh_repr(DDCA_Display_Handle ddca_dh) {
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "dh=%p", ddca_dh);
    char * repr = NULL;
    Display_Handle * dh = (Display_Handle *) ddca_dh;
    if (valid_display_handle(dh))
       repr = dh_repr(dh);
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning %s", repr);
    return repr;
 }
 
 
 const char *
 ddca_dh_repr(DDCA_Display_Handle ddca_dh) {
-	return ddci_dh_repr(ddca_dh);
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "dh=%p", ddca_dh);
+   const char * result = ddci_dh_repr(ddca_dh);
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning %s", result);
+   return result;
 }
 
 
@@ -701,10 +706,13 @@ DDCA_Display_Ref
 ddca_display_ref_from_handle(
       DDCA_Display_Handle   ddca_dh)
 {
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "dh=%p", ddca_dh);
    DDCA_Display_Ref result = NULL;
    Display_Handle * dh = (Display_Handle *) ddca_dh;
    if (valid_display_handle(dh))
       result = dref_to_ddca_dref(dh->dref);
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning %p", result);
    return result;
 }
 
@@ -1093,12 +1101,12 @@ epilog:
 void
 ddca_free_display_info(DDCA_Display_Info * info_rec) {
    bool debug = false;
-   API_PROLOG_NO_DISPLAY_IO(debug, "info_rec=%p", info_rec);
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "info_rec=%p", info_rec);
    if (info_rec && memcmp(info_rec->marker, DDCA_DISPLAY_INFO_MARKER, 4) == 0) {
       info_rec->marker[3] = 'x';
       free(info_rec);
    }
-   API_EPILOG_NO_RETURN(debug, false, "");
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
    DISABLE_API_CALL_TRACING();
 }
 
@@ -1106,12 +1114,12 @@ ddca_free_display_info(DDCA_Display_Info * info_rec) {
 void
 ddca_free_display_info2(DDCA_Display_Info2 * info_rec) {
    bool debug = false;
-   API_PROLOG_NO_DISPLAY_IO(debug, "info_rec=%p", info_rec);
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "info_rec=%p", info_rec);
    if (info_rec && memcmp(info_rec->marker, DDCA_DISPLAY_INFO_MARKER, 4) == 0) {
       info_rec->marker[3] = 'x';
       free(info_rec);
    }
-   API_EPILOG_NO_RETURN(debug, false, "");
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
    DISABLE_API_CALL_TRACING();
 }
 
@@ -1119,7 +1127,7 @@ ddca_free_display_info2(DDCA_Display_Info2 * info_rec) {
 void
 ddca_free_display_info_list(DDCA_Display_Info_List * dlist) {
    bool debug = false;
-   API_PROLOG_NO_DISPLAY_IO(debug, "dlist=%p", dlist);
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "dlist=%p", dlist);
    if (dlist) {
       for (int ndx = 0; ndx < dlist->ct; ndx++) {
           DDCA_Display_Info * info_rec = &dlist->info[ndx];
@@ -1128,7 +1136,7 @@ ddca_free_display_info_list(DDCA_Display_Info_List * dlist) {
       }
       free(dlist);
    }
-   API_EPILOG_NO_RETURN(debug, false, "");
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
    DISABLE_API_CALL_TRACING();
 }
 
@@ -1265,7 +1273,7 @@ ddca_report_display_info_list(
       int                      depth)
 {
    bool debug = false;
-   API_PROLOG_NO_DISPLAY_IO(debug, "");
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "");
    DBGMSF(debug, "Starting.  dlist=%p, depth=%d", dlist, depth);
 
    int d1 = depth+1;
@@ -1273,7 +1281,7 @@ ddca_report_display_info_list(
    for (int ndx=0; ndx<dlist->ct; ndx++) {
       ddci_report_display_info(&dlist->info[ndx], d1);
    }
-   API_EPILOG_NO_RETURN(debug, false, "");
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
 }
 
 
@@ -1302,14 +1310,14 @@ dbgrpt_display_info_list(
 int
 ddca_report_displays(bool include_invalid_displays, int depth) {
    bool debug = false;
-   API_PROLOG(debug, "");
+   API_PROLOG(debug, NORESPECT_QUIESCE, "");
    int display_ct = 0;
    if (!library_initialization_failed) {
       display_ct = ddc_report_displays(include_invalid_displays, depth);
    }
    DBGTRC_NOPREFIX(debug, DDCA_TRC_API, "Returning: %d", display_ct);
    DISABLE_API_CALL_TRACING();
-   API_EPILOG_NO_RETURN(debug, false, ""); // hack
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, ""); // hack
    return display_ct;
 }
 
@@ -1421,13 +1429,13 @@ bool
 ddca_enable_dynamic_sleep(bool onoff)
 {
    bool debug = false;
-   API_PROLOG(debug, "");
+   API_PROLOG(debug, NORESPECT_QUIESCE, "");
    free_thread_error_detail();
 
    bool old = pdd_is_dynamic_sleep_enabled();
    pdd_enable_dynamic_sleep_all(onoff);
 
-   API_EPILOG_NO_RETURN(debug, false, "Returning %s", sbool(old));
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning %s", sbool(old));
    return old;
 }
 
@@ -1435,12 +1443,12 @@ ddca_enable_dynamic_sleep(bool onoff)
 bool ddca_is_dynamic_sleep_enabled()
 {
    bool debug = false;
-   API_PROLOG(debug, "");
+   API_PROLOG(debug, NORESPECT_QUIESCE, "");
    free_thread_error_detail();
 
    bool result = pdd_is_dynamic_sleep_enabled();
 
-   API_EPILOG_NO_RETURN(debug, false, "Returning %s", sbool(result));
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning %s", sbool(result));
    return result;
 }
 
