@@ -1297,12 +1297,20 @@ ddca_output_level_name(DDCA_Output_Level val) {
 
 bool
 ddca_enable_verify(bool onoff) {
-   return ddc_set_verify_setvcp(onoff);
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "onoff=%s", sbool(onoff));
+   bool result = ddc_set_verify_setvcp(onoff);
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning %s", sbool(result));
+   return result;
 }
 
 bool
 ddca_is_verify_enabled(void) {
-   return ddc_get_verify_setvcp();
+   bool debug = false;
+   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "");
+   bool result = ddc_get_verify_setvcp();
+   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "Returning %s", sbool(result));
+   return result;
 }
 
 
