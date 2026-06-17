@@ -103,10 +103,10 @@ static _Atomic int    max_active_calls = 0;
 static GMutex active_calls_mutex;
 static GCond  active_calls_cond;
 
-static _Atomic bool services_initialized = false;
-static _Atomic bool tracing_initialized = false;
+static _Atomic bool api_init_services_completed = false;
+static _Atomic bool api_init_tracing_completed = false;
 #ifdef WATCH_DISPLAYS
-static _Atomic bool watch_thread_started = false;
+static _Atomic bool api_init_watch_thread_started = false;
 #endif
 
 
@@ -617,10 +617,10 @@ ddci_terminate(bool wait) {
    }
 
 #ifdef WATCH_DISPLAYS
-   if (atomic_load(&watch_thread_started)) {
+   if (atomic_load(&api_init_watch_thread_started)) {
       // Started in ddci_init regardless of full initialization success
       ldbus_stop_sleep_watch_thread(wait);
-      atomic_store(&watch_thread_started, false);
+      atomic_store(&api_init_watch_thread_started, false);
    }
 #endif
 
@@ -644,14 +644,14 @@ ddci_terminate(bool wait) {
 #endif
    }
 
-   if (atomic_load(&services_initialized)) {
+   if (atomic_load(&api_init_services_completed)) {
 #ifdef WATCH_DISPLAYS
       terminate_dw_services(wait);
 #endif
       terminate_ddc_services(wait);
       terminate_base_services(wait);
       free_regex_hash_table();
-      atomic_store(&services_initialized, false);
+      atomic_store(&api_init_services_completed, false);
    }
 
    if (is_initialized) {
@@ -789,7 +789,7 @@ ddci_init(const char *      libopts,
       init_ddc_services();     // i2c, usb, ddc, vcp
       init_api_services();     // API internal modules
 
-      atomic_store(&services_initialized, true);
+      atomic_store(&api_init_services_completed, true);
       DBGF(libinit_debug, "Service initialization complete.");
       g_once_init_leave(&services_init_once, 1);
    }
@@ -904,7 +904,7 @@ ddci_init(const char *      libopts,
       }
       master_error = init_tracing(parsed_cmd);
       if (!master_error) {
-         atomic_store(&tracing_initialized, true);
+         atomic_store(&api_init_tracing_completed, true);
          DBGF(debug, "init_tracing succeeded");
       }
       else {
@@ -916,7 +916,7 @@ ddci_init(const char *      libopts,
       DBGF(true, "Calling ldbus_start_sleep_watch_thread...");
       if (ldbus_start_sleep_watch_thread()) {
 #ifdef WATCH_DISPLAYS
-         atomic_store(&watch_thread_started, true);
+         atomic_store(&api_init_watch_thread_started, true);
 #endif
       } else {
          DBGF(true, "ldbus_start_sleep_watch_thread() failed");
