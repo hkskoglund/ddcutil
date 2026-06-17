@@ -99,7 +99,7 @@ static _Atomic DDCA_Stats_Type requested_stats = 0;
 static _Atomic bool per_display_stats = false;
 static _Atomic bool dsa_detail_stats;
 static int    active_calls = 0;
-static _Atomic int    max_active_calls = 0;
+static int    max_active_calls = 0;
 static GMutex active_calls_mutex;
 static GCond  active_calls_cond;
 
@@ -216,8 +216,7 @@ bool increment_active_api_calls(const char * funcname) {
       result = false;
    else {
       active_calls++;
-      if (active_calls > atomic_load(&max_active_calls))
-         atomic_store(&max_active_calls, active_calls);
+      max_active_calls = MAX(max_active_calls, active_calls);
    }
    g_mutex_unlock(&active_calls_mutex);
 
@@ -1387,7 +1386,7 @@ ddca_reset_stats(void) {
    g_mutex_lock(&active_calls_mutex);
 
    ddc_reset_stats_main();
-   atomic_store(&max_active_calls, 0);
+   max_active_calls = 0;
 
    g_mutex_unlock(&active_calls_mutex);
 }
@@ -1407,7 +1406,10 @@ ddca_show_stats(
       rpt_nl();
    }
 
-   rpt_vstring(0, "Max concurrent API calls: %d", atomic_load(&max_active_calls));
+   g_mutex_lock(&active_calls_mutex);
+   int current_max = max_active_calls;
+   g_mutex_unlock(&active_calls_mutex);
+   rpt_vstring(0, "Max concurrent API calls: %d", current_max);
 
    API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
 }
