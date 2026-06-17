@@ -33,10 +33,10 @@ typedef enum {
     LIB_STATE_DISABLED
 } Library_State;
 
-extern _Atomic Library_State library_state;
+extern Library_State library_state;
 
-#define library_initialized (atomic_load(&library_state) == LIB_STATE_RUNNING || atomic_load(&library_state) == LIB_STATE_QUIESCING)
-#define library_initialization_failed (atomic_load(&library_state) == LIB_STATE_FAILED)
+#define library_initialized (library_state == LIB_STATE_RUNNING || library_state == LIB_STATE_QUIESCING)
+#define library_initialization_failed (library_state == LIB_STATE_FAILED)
 
 #define DDCI_PRECOND_STDERR 0x01
 #define DDCI_PRECOND_RETURN 0x02
