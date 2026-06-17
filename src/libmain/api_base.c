@@ -91,10 +91,10 @@ void init_api_base();
  */
 Library_State library_state = LIB_STATE_UNINITIALIZED;
 
-static bool client_opened_syslog = false;
-static bool enable_init_msgs = false;
-static bool trace_output_pushed = false;
-static FILE * flog = NULL;
+static _Atomic bool client_opened_syslog = false;
+static _Atomic bool enable_init_msgs = false;
+static _Atomic bool trace_output_pushed = false;
+static _Atomic(FILE *) flog = NULL;
 static _Atomic DDCA_Stats_Type requested_stats = 0;
 static _Atomic bool per_display_stats = false;
 static _Atomic bool dsa_detail_stats;
@@ -551,9 +551,11 @@ init_library_trace_file(char * library_trace_file, bool debug) {
           ? xdg_state_home_file("libddcutil", library_trace_file)
           : g_strdup(library_trace_file);
 
-   fopen_mkdir(fq_trace_file, "a", stderr, &flog);
-   if (flog) {
-      DBGF(debug, "Writing %s trace output to %s", "libddcutil",fq_trace_file);
+   FILE * temp_flog = NULL;
+   fopen_mkdir(fq_trace_file, "a", stderr, &temp_flog);
+   atomic_store(&flog, temp_flog);
+   if (temp_flog) {
+      DBGF(debug, "Writing %s trace output to %s", "libddcutil", fq_trace_file);
       syslog(LOG_NOTICE, "Trace destination: %s", fq_trace_file);
       time_t trace_start_time = time(NULL);
       struct tm tm_buffer;
@@ -563,15 +565,15 @@ init_library_trace_file(char * library_trace_file, bool debug) {
       size_t len = strlen(time_s_buffer);
       if (len > 0 && time_s_buffer[len - 1] == '\n')
          time_s_buffer[len - 1] = '\0';
-      fprintf(flog, "%s tracing started %s\n", "libddcutil", time_s_buffer);
+      fprintf(temp_flog, "%s tracing started %s\n", "libddcutil", time_s_buffer);
 
-      set_default_thread_output_settings(flog, flog);
-      set_fout(flog);
-      set_ferr(flog);
+      set_default_thread_output_settings(temp_flog, temp_flog);
+      set_fout(temp_flog);
+      set_ferr(temp_flog);
 
-      rpt_set_default_output_dest(flog);    // for future threads
-      rpt_push_output_dest(flog);           // for this thread
-      trace_output_pushed = true;
+      rpt_set_default_output_dest(temp_flog);    // for future threads
+      rpt_push_output_dest(temp_flog);           // for this thread
+      atomic_store(&trace_output_pushed, true);
    }
    else {
       fprintf(stderr, "Error opening libddcutil trace file %s: %s\n",
@@ -598,7 +600,7 @@ ddci_terminate(bool wait) {
    if (is_initialized) {
       library_state = LIB_STATE_TERMINATED;
    }
-   do_closelog = (syslog_level > DDCA_SYSLOG_NEVER && !client_opened_syslog);
+   do_closelog = (syslog_level > DDCA_SYSLOG_NEVER && !atomic_load(&client_opened_syslog));
 #ifdef WATCH_DISPLAYS
    watch_thread_started = api_init_watch_thread_started;
    api_init_watch_thread_started = false;
@@ -610,18 +612,16 @@ ddci_terminate(bool wait) {
    DBGTRC_STARTING(debug, DDCA_TRC_API, "library_initialized = %s", SBOOL(is_initialized));
    
    // Handle state that may have been partially initialized in ddci_init()
-   if (flog) {
-      g_warn_if_fail(trace_output_pushed);
-      if (trace_output_pushed) {
+   FILE * local_flog = atomic_exchange(&flog, NULL);
+   if (local_flog) {
+      if (atomic_exchange(&trace_output_pushed, false)) {
          rpt_pop_output_dest();
-         trace_output_pushed = false;
       }
       rpt_set_default_output_dest(NULL);
       set_default_thread_output_settings(stdout, stderr);
       set_fout_to_default();
       set_ferr_to_default();
-      fclose(flog);
-      flog = NULL;
+      fclose(local_flog);
    }
 
 #ifdef WATCH_DISPLAYS
@@ -814,8 +814,8 @@ ddci_init(const char *      libopts,
    Parsed_Cmd * parsed_cmd = NULL;
    Error_Info * master_error = NULL;
    DDCA_Status ddcrc = 0;
-   enable_init_msgs = opts & DDCA_INIT_OPTIONS_ENABLE_INIT_MSGS;
-   DBGF(debug, "enable_init_msgs=%s", SBOOL(enable_init_msgs));
+   atomic_store(&enable_init_msgs, opts & DDCA_INIT_OPTIONS_ENABLE_INIT_MSGS);
+   DBGF(debug, "enable_init_msgs=%s", SBOOL(atomic_load(&enable_init_msgs)));
 
    g_mutex_lock(&active_calls_mutex);
    Library_State cur_state = library_state;
@@ -836,7 +836,7 @@ ddci_init(const char *      libopts,
       syslog(LOG_ERR, "libddcutil already initialized");
       goto bye;
    }
-   client_opened_syslog = opts & DDCA_INIT_OPTIONS_CLIENT_OPENED_SYSLOG;
+   atomic_store(&client_opened_syslog, opts & DDCA_INIT_OPTIONS_CLIENT_OPENED_SYSLOG);
    library_state = LIB_STATE_INITIALIZING;
    g_mutex_unlock(&active_calls_mutex);
    
@@ -890,9 +890,9 @@ ddci_init(const char *      libopts,
 
       if (infomsgs->len > 0) {
          DBGF(debug, "emit infomsgs starting. enable_init_msgs=%s, stdout_stderr_redirected=%s, infomsgs->len=%d",
-               sbool(enable_init_msgs), sbool(stdout_stderr_redirected), infomsgs->len);
+               sbool(atomic_load(&enable_init_msgs)), sbool(stdout_stderr_redirected), infomsgs->len);
          for (int ndx = 0; ndx < infomsgs->len; ndx++) {
-            if (enable_init_msgs && !stdout_stderr_redirected)
+            if (atomic_load(&enable_init_msgs) && !stdout_stderr_redirected)
                fprintf(fout(), "%s\n", (char*) g_ptr_array_index(infomsgs, ndx));
          }
          DBGF(debug, "emit infomsgs done");
@@ -955,7 +955,7 @@ ddci_init(const char *      libopts,
          syslog(LOG_CRIT, "%s", master_error->causes[ndx]->detail);
       }
 
-      if (enable_init_msgs) {
+      if (atomic_load(&enable_init_msgs)) {
          DBGF(debug, "Calling report_parse_errors()");
          report_parse_errors(master_error);
       }
