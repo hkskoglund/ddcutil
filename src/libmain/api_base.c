@@ -562,6 +562,24 @@ ddci_terminate(bool wait) {
    bool debug = false;
    bool is_initialized = atomic_load(&library_initialized);
    DBGTRC_STARTING(debug, DDCA_TRC_API, "library_initialized = %s", SBOOL(is_initialized));
+   
+   // Handle state that may have been partially initialized in ddci_init()
+   if (flog) {
+      rpt_pop_output_dest();
+      rpt_set_default_output_dest(NULL);
+      set_default_thread_output_settings(stdout, stderr);
+      set_fout_to_default();
+      set_ferr_to_default();
+      fclose(flog);
+      flog = NULL;
+   }
+
+#ifdef WATCH_DISPLAYS
+   // Started in ddci_init regardless of full initialization success
+   ldbus_stop_sleep_watch_thread(wait);
+#endif
+
+
    if (is_initialized) {
       // Block new API calls immediately
       atomic_store(&library_initialized, false);
@@ -582,15 +600,12 @@ ddci_terminate(bool wait) {
       if (dw_is_watch_displays_executing())
          dw_stop_watch_displays(&dw_ctx, wait, &active_classes);
       DBGTRC_NOPREFIX(debug, DDCA_TRC_API, "After ddc_stop_watch_displays");
-      ldbus_stop_sleep_watch_thread(wait);
       terminate_dw_services(wait);
 #endif
       terminate_ddc_services(wait);
       terminate_base_services(wait);
       free_regex_hash_table();
 
-      if (flog)
-         fclose(flog);
       DBGTRC_DONE(debug, DDCA_TRC_API, "Library termination complete (wait=%s)", sbool(wait));
    }
 
@@ -916,6 +931,11 @@ bye:
       DDCA_Error_Detail * public_error_detail = error_info_to_ddca_detail(master_error);
       save_thread_error_detail(public_error_detail);
       errinfo_free(master_error);
+
+      // If we failed after partial initialization, clean up.
+      if (ddcrc != DDCRC_INVALID_OPERATION) {
+         ddci_terminate(false);
+      }
    }
    else {
       SIMPLE_SYSLOG(LOG_NOTICE, "Done.  Returning 0");
