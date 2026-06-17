@@ -362,19 +362,22 @@ dw_stop_watch_displays(DW_Context *ctx, bool wait, DDCA_Display_Event_Class* ena
       dw_clear_bus_state_machine(ctx);
       g_mutex_unlock(&ctx->mutex);
 
-      // DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Waiting %d millisec for watch thread to terminate...", 4000);
-      // usleep(4000*1000);  // greater than the sleep in watch_displays_using_poll()
       if (wait) {
          g_thread_join(watch_thread);
-
          // Ensure all asynchronous callbacks triggered by the watch thread have finished
          dw_status_events_wait_idle();
+
+         // Only unref when we are sure the thread is gone
+         if (ctx->watch_cancellable) {
+            g_object_unref(ctx->watch_cancellable);
+            ctx->watch_cancellable = NULL;
+         }
       }
       else {
+         // Shutdown/destructor: signal and detach but don't block.
+         // We don't NULL the cancellable as the thread may still be checking it.
          g_thread_unref(watch_thread);
       }
-      g_object_unref(ctx->watch_cancellable);
-      ctx->watch_cancellable = NULL;
       watch_thread = NULL;
       global_wdd = NULL;
       if (enabled_classes_loc)

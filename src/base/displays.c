@@ -2005,6 +2005,9 @@ void init_displays() {
 }
 
 
-void terminate_displays() {
-   g_hash_table_destroy(published_dref_hash);
+void terminate_displays(bool wait) {
+   if (wait && published_dref_hash) {
+      g_hash_table_destroy(published_dref_hash);
+      published_dref_hash = NULL;
+   }
 }

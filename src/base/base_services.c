@@ -69,16 +69,16 @@ void init_base_services() {
 
 
 /** Cleanup at termination helps to reveal where the real leaks are */
-void terminate_base_services() {
+void terminate_base_services(bool wait) {
    bool debug = false;
    DBGF(debug, "Starting");
 
-   terminate_per_thread_data();
-   terminate_per_display_data();
-   terminate_execution_stats();
-   terminate_dsa2();
-   terminate_displays();
-   terminate_rtti();
+   terminate_per_thread_data(wait);
+   terminate_per_display_data(wait);
+   terminate_execution_stats(wait);
+   terminate_dsa2(wait);
+   terminate_displays(wait);
+   terminate_rtti(wait);
 
    DBGF(debug, "Done");
 }

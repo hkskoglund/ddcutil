@@ -115,6 +115,6 @@ void   pdd_note_retryable_failure_by_dh(Display_Handle * dh, DDCA_Status ddcrc, 
 void   pdd_record_final_by_dh(Display_Handle * dh, DDCA_Status ddcrc, int retries);
 
 void   init_per_display_data();
-void   terminate_per_display_data();
+void   terminate_per_display_data(bool wait);
 
 #endif /* PER_DISPLAY_DATA_H_ */

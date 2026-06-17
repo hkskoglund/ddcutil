@@ -15,7 +15,6 @@
     init_usb_edid();
  }
 
- void terminate_usb_services() {
-    // terminate_usb_displays();  // already called from termindate_ddc_services
-    terminate_usb_base();
+ void terminate_usb_services(bool wait) {
+     terminate_usb_base(wait);
  }

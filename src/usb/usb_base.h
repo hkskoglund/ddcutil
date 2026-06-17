@@ -72,6 +72,6 @@ bool usb_is_ignored_vid_pid(uint16_t vid, uint16_t pid);
 bool usb_is_ignored_vid_pid_value(Vid_Pid_Value vidpid);
 
 void init_usb_base();
-void terminate_usb_base();
+void terminate_usb_base(bool wait);
 
 #endif /* USB_BASE_H_ */

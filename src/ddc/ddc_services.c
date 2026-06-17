@@ -258,20 +258,20 @@ void init_ddc_services() {
 
 
 // also handles VCP
-void terminate_ddc_services() {
+void terminate_ddc_services(bool wait) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_DDCIO, "");
    // ddc_stop_watch_displays(true,NULL);
-   terminate_ddc_serialize();
-   terminate_ddc_displays();  // must be called before terminate_ddc_packet_io()
-   terminate_ddc_packet_io();
-   terminate_i2c_display_lock();
 
-   terminate_persistent_capabilities();
+   terminate_ddc_serialize(wait);
+   terminate_ddc_displays(wait);  // must be called before terminate_ddc_packet_io()
+   terminate_ddc_packet_io(wait);
+   terminate_i2c_display_lock(wait);
+
+   terminate_persistent_capabilities(wait);
 #ifdef ENABLE_USB
-   terminate_usb_services();
+   terminate_usb_services(wait);
 #endif
-   terminate_i2c_services();
+   terminate_i2c_services(wait);
    DBGTRC_DONE(debug, DDCA_TRC_DDCIO, "");
 }
-

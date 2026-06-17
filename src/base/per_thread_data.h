@@ -23,7 +23,7 @@
 extern GHashTable *  per_thread_data_hash;   // key is thread id, value is Per_Thread_Data*
 
 void init_per_thread_data();     // module initialization
-void terminate_per_thread_data();  // release all resources
+void terminate_per_thread_data(bool wait);  // release all resources
 
 extern int  ptd_lock_count;
 extern int  ptd_unlock_count;
@@ -81,4 +81,3 @@ void ptd_profile_report_stats_summary(int depth);
 void ptd_profile_reset_all_stats();
 
 #endif /* PER_THREAD_DATA_H_ */
-

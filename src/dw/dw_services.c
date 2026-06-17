@@ -43,11 +43,12 @@ void init_dw_services() {
 
 
 /** Termination for files in dw directory */
-void terminate_dw_services() {
+void terminate_dw_services(bool wait) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_CONN, "");
 
-   deinit_dw_status_events();
+   deinit_dw_status_events(wait);
+   dw_udev_stop_monitor(wait);
 
    DBGTRC_DONE(debug, DDCA_TRC_CONN, "");
 }

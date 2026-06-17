@@ -34,7 +34,7 @@ typedef struct {
 
 
 Display_Lock_Record * create_display_lock_record(DDCA_IO_Path io_path);
-void                  terminate_i2c_display_lock();
+void                  terminate_i2c_display_lock(bool wait);
 Error_Info *          lock_display(Display_Lock_Record * id, Display_Lock_Flags flags);
 Error_Info *          lock_display_by_dpath(DDCA_IO_Path dpath, Display_Lock_Flags flags);
 Error_Info *          unlock_display(Display_Lock_Record * id);

@@ -23,7 +23,7 @@ typedef struct {
    int                 busno; // -1 if not applicable or not found
 } Udev_Event_Result;
 
-void dw_udev_stop_monitor();
+void dw_udev_stop_monitor(bool wait);
 void dw_udev_setup_monitor();
 
 GPtrArray * dw_udev_watch(DW_Context *ctx, int watch_loop_millisec); // Returns array of Udev_Event_Result *

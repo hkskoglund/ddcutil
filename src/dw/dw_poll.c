@@ -207,7 +207,7 @@ void invoke_process_screen_change_event(DW_Context *ctx, int target_bus, bool fo
 static void dw_prepare_for_sleep_callback(bool preparing) {
    if (preparing) {
       dw_ctx.is_sleeping = true;
-      dw_udev_stop_monitor();
+      dw_udev_stop_monitor(false);
       
       g_mutex_lock(&dw_ctx.mutex);
       dw_clear_bus_state_machine(&dw_ctx);

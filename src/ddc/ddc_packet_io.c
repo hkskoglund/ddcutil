@@ -1695,7 +1695,10 @@ init_ddc_packet_io() {
 }
 
 void
-terminate_ddc_packet_io() {
+terminate_ddc_packet_io(bool wait) {
    // ddc_close_all_displays();
-   g_hash_table_destroy(open_displays);
+   if (wait && open_displays) {
+      g_hash_table_destroy(open_displays);
+      open_displays = NULL;
+   }
 }

@@ -199,9 +199,9 @@ bye:
 }
 
 
-void ldbus_stop_sleep_watch_thread() {
+void ldbus_stop_sleep_watch_thread(bool wait) {
    bool debug = false;
-   DBGF(debug, "Starting...");
+   DBGF(debug, "Starting (wait=%s)...", sbool(wait));
 
    g_mutex_lock(&dbus_state_mutex);
    if (dbus_conn) {
@@ -209,7 +209,7 @@ void ldbus_stop_sleep_watch_thread() {
          g_dbus_connection_signal_unsubscribe(dbus_conn, sleep_signal_id);
          sleep_signal_id = 0;
       }
-      // Unref the connection. GDBus handles worker thread teardown automatically.
+      // Unref the connection. GDBus handles its own worker thread teardown automatically.
       g_object_unref(dbus_conn);
       dbus_conn = NULL;
    }

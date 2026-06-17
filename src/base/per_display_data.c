@@ -735,10 +735,13 @@ void init_per_display_data() {
    per_display_data_hash = g_hash_table_new_full(g_direct_hash, NULL, NULL, per_display_data_destroy);
 }
 
-void terminate_per_display_data() {
-   if (per_display_data_hash) {
+void terminate_per_display_data(bool wait) {
+   if (wait && per_display_data_hash) {
       g_hash_table_destroy(per_display_data_hash);
+      per_display_data_hash = NULL;
    }
-   g_mutex_clear(&pdd_state_mutex);
-   g_cond_clear(&pdd_state_cond);
+   if (wait) {
+      g_mutex_clear(&pdd_state_mutex);
+      g_cond_clear(&pdd_state_cond);
+   }
 }

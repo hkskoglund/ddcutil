@@ -40,5 +40,5 @@ void dw_watch_loop_udev(Watch_Displays_Data *wdd) {
          queue_tracked_buses(wdd->ctx, wdd->watch_mode, NULL);
       }
    }
-   dw_udev_stop_monitor();
+   dw_udev_stop_monitor(true);
 }

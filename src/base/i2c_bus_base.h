@@ -163,6 +163,6 @@ bool             i2c_bus_is_not_excluded(int busno);
 
 // Initialization and termination
 void init_i2c_bus_base();
-void terminate_i2c_bus_base();
+void terminate_i2c_bus_base(bool wait);
 
 #endif /* I2C_BUS_BASE_H_ */

@@ -83,22 +83,32 @@ void dw_udev_setup_monitor() {
 }
 
 /** Function to stop the udev monitor and release the library context. */
-void dw_udev_stop_monitor() {
+void dw_udev_stop_monitor(bool wait) {
    bool debug = false;
-   {
-      g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&udev_monitor_mutex);
-      if (mon) {
-         udev_monitor_unref(mon);
-         mon = NULL;
-         monitor_fd = -1;
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Monitor stopped");
+   DBGTRC_STARTING(debug, TRACE_GROUP, "wait=%s", sbool(wait));
+
+   // During non-blocking shutdown (wait=false), we avoid destroying the monitor
+   // or context to prevent use-after-free crashes in the watch thread, 
+   // which may still be polling or receiving devices.
+   if (wait) {
+      {
+         g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&udev_monitor_mutex);
+         if (mon) {
+            udev_monitor_unref(mon);
+            mon = NULL;
+            monitor_fd = -1;
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "udev: Monitor stopped");
+         }
+      }
+      if (udev) {
+         udev_unref(udev);
+         udev = NULL;
       }
    }
-   if (udev) {
-      udev_unref(udev);
-      udev = NULL;
+   else {
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Shutdown mode: skipping resource destruction");
    }
-   DBGTRC_EXECUTED(debug, TRACE_GROUP, "");
+   DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
 static void free_udev_event_result(Udev_Event_Result * res) {

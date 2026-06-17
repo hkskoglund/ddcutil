@@ -1422,8 +1422,8 @@ bye:
    }
 
    // ddc_stop_watch_displays(true,NULL);
-   terminate_ddc_services();
-   terminate_base_services();
+   terminate_ddc_services(false);
+   terminate_base_services(false);
    // free_all_traced_function_stacks();
    free_current_traced_function_stack();
 

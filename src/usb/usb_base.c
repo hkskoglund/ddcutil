@@ -368,6 +368,9 @@ init_usb_base() {
 
 
 void
-terminate_usb_base() {
-   free(ignored_vid_pids);
+terminate_usb_base(bool wait) {
+   if (wait && ignored_vid_pids) {
+      free(ignored_vid_pids);
+      ignored_vid_pids = NULL;
+   }
 }

@@ -18,6 +18,6 @@ void init_i2c_services() {
    init_i2c_strategy_dispatcher();
 }
 
-void terminate_i2c_services() {
-   terminate_i2c_bus_base();
+void terminate_i2c_services(bool wait) {
+   terminate_i2c_bus_base(wait);
 }

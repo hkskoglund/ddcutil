@@ -704,10 +704,15 @@ init_i2c_display_lock(void) {
 
 
 void
-terminate_i2c_display_lock() {
+terminate_i2c_display_lock(bool wait) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_DDCIO, "");
-   g_ptr_array_free(lock_records, true);
-   lock_records = NULL;
+   
+   // During non-blocking shutdown (wait=false), we leave the lock table alive 
+   // to avoid use-after-free crashes if other threads are still exiting.
+   if (wait && lock_records) {
+      g_ptr_array_free(lock_records, true);
+      lock_records = NULL;
+   }
    DBGTRC_DONE(debug, DDCA_TRC_DDCIO, "");
 }

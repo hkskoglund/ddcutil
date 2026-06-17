@@ -35,7 +35,7 @@ extern bool        debug_locks;
 // *** Initialization ***
 
 void init_displays();
-void terminate_displays();
+void terminate_displays(bool wait);
 
 
 // *** DDCA_IO_Path ***

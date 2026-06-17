@@ -948,6 +948,8 @@ void init_ddc_displays() {
 }
 
 
-void terminate_ddc_displays() {
-   ddc_discard_detected_displays();
+void terminate_ddc_displays(bool wait) {
+   if (wait) {
+      ddc_discard_detected_displays();
+   }
 }

@@ -382,7 +382,7 @@ void init_dw_status_events() {
  *  Signals the worker thread to terminate, waits for it to finish, 
  *  and drains any remaining events from the queue.
  */
-void deinit_dw_status_events() {
+void deinit_dw_status_events(bool wait) {
    g_mutex_lock(&display_detection_callbacks_mutex);
    // Clear callbacks to prevent further queuing attempts while we drain
    if (display_detection_callbacks) {
@@ -395,13 +395,18 @@ void deinit_dw_status_events() {
    }
    g_mutex_unlock(&display_detection_callbacks_mutex);
 
-   if (callback_worker_thread) {
+   if (callback_worker_thread && wait) {
       g_thread_join(callback_worker_thread);
       callback_worker_thread = NULL;
    }
+   else if (callback_worker_thread) {
+      g_thread_unref(callback_worker_thread);
+      callback_worker_thread = NULL;
+   }
 
-   if (callback_queue) {
-      // Safely drain any remaining items to prevent memory leaks
+   // During shutdown (wait=false), we avoid unreffing shared resources 
+   // like the callback_queue as the worker thread may still be draining it.
+   if (callback_queue && wait) {
       Callback_Queue_Entry *cqe;
       while ((cqe = g_async_queue_try_pop(callback_queue)) != NULL) {
          if (cqe == SENTINEL_TERMINATE) {

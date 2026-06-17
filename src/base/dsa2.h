@@ -52,6 +52,6 @@ void             dsa2_report_internal(struct Results_Table * rtable, int depth);
 void             dsa2_report_internal_all(int depth);
 
 void             init_dsa2();
-void             terminate_dsa2();  // release all resources
+void             terminate_dsa2(bool wait);  // release all resources
 
 #endif /* DSA2_H_ */

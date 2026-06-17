@@ -456,9 +456,6 @@ get_parsed_libmain_config(const char * libopts_string,
 /** Initializes the ddcutil library module.
  *
  *  Called automatically when the shared library is loaded.
- *
- *  Registers functions in RTTI table, performs additional initialization
- *  that cannot fail.
  */
 void  __attribute__ ((constructor))
 _libddcutil_constructor(void) {
@@ -467,19 +464,8 @@ _libddcutil_constructor(void) {
    if (s && strlen(s) > 0)
       debug = true;
 
-   DBGF(debug, "Starting. library built %s at %s", BUILD_DATE, BUILD_TIME);
-   detect_stdout_stderr_redirection();
-   DBGF(debug, "stdout_stderr_redirected = %s", SBOOL(stdout_stderr_redirected));
-   syslog(LOG_NOTICE, "Starting libddcutil. library built %s at %s. stdout_stderr_redirected=%s",
-                      BUILD_DATE, BUILD_TIME, sbool(stdout_stderr_redirected));
-
-   init_api_base();         // registers functions in RTTI table
-   init_base_services();    // initializes tracing related modules
-   init_ddc_services();     // initializes i2c, usb, ddc, vcp, dynvcp
-   init_api_services();     // other files in directory libmain
-
-
-   DBGF(debug, "Done.");
+   init_api_base();         // registers functions in RTTI table and inits basic mutexes
+   DBGF(debug, "libddcutil constructor complete (basic RTTI only).");
 }
 
 
@@ -563,57 +549,74 @@ init_library_trace_file(char * library_trace_file, bool debug) {
    free(fq_trace_file);
    DBGF(debug, "Done");
 }
-
-
-/** Cleanup at library termination
- *
- *  - Terminates thread that watches for display addition or removal.
- *  - Releases heap memory to avoid error reports from memory analyzers.
- */
-void __attribute__ ((destructor))
-_ddca_terminate(void) {
+ 
+/** Internal implementation of library termination. */
+static void
+ddci_terminate(bool wait) {
    bool debug = false;
-   reset_current_traced_function_stack();  // ?? needed?
    bool is_initialized = atomic_load(&library_initialized);
    DBGTRC_STARTING(debug, DDCA_TRC_API, "library_initialized = %s", SBOOL(is_initialized));
    if (is_initialized) {
+      // Block new API calls immediately
+      atomic_store(&library_initialized, false);
+
       if (debug)
          dbgrpt_display_locks(2);
+
+      // Persist state caches
       if (dsa2_is_enabled())
          dsa2_save_persistent_stats();
       if (display_caching_enabled)
          ddc_store_displays_cache();
       if (atomic_load(&requested_stats))
          ddc_report_stats_main(atomic_load(&requested_stats), atomic_load(&per_display_stats), atomic_load(&dsa_detail_stats), false, 0);
+
 #ifdef WATCH_DISPLAYS
       DDCA_Display_Event_Class active_classes;
       if (dw_is_watch_displays_executing())
-         dw_stop_watch_displays(&dw_ctx, /*wait=*/ true, &active_classes);   // in case it was started
+         dw_stop_watch_displays(&dw_ctx, wait, &active_classes);
       DBGTRC_NOPREFIX(debug, DDCA_TRC_API, "After ddc_stop_watch_displays");
-      ldbus_stop_sleep_watch_thread();
-      terminate_dw_services();
+      ldbus_stop_sleep_watch_thread(wait);
+      terminate_dw_services(wait);
 #endif
-      terminate_ddc_services();
-      terminate_base_services();
+      terminate_ddc_services(wait);
+      terminate_base_services(wait);
       free_regex_hash_table();
 
-      atomic_store(&library_initialized, false);
       if (flog)
          fclose(flog);
-      DBGTRC_DONE(debug, DDCA_TRC_API, "library termination complete");
+      DBGTRC_DONE(debug, DDCA_TRC_API, "Library termination complete (wait=%s)", sbool(wait));
    }
-   else {
-      DBGTRC_DONE(debug, DDCA_TRC_API, "library was already terminated");   // should be impossible
-   }
-   // Frees the traced function stack for the main thread.
-   // For created threads, is called at time of thread termination
-   free_current_traced_function_stack();  // must come after last DBG... call
 
-   // special handling for termination msg
+   // Final syslog cleanup
    if (syslog_level > DDCA_SYSLOG_NEVER)
       syslog(LOG_NOTICE, "libddcutil terminating.");
    if (syslog_level > DDCA_SYSLOG_NEVER && !client_opened_syslog)
       closelog();
+}
+
+
+/** Explicitly trigger library termination and cleanup. 
+ * 
+ *  @param wait if true, wait for background threads to join.
+ */
+void
+ddca_terminate(bool wait) {
+   ddci_terminate(wait);
+}
+
+
+/** Cleanup automatically called when the library is unloaded. */
+void __attribute__ ((destructor))
+_ddca_terminate(void) {
+   reset_current_traced_function_stack();
+
+   // Destructor at exit/unload: do not wait for thread join to avoid deadlocks.
+   ddci_terminate(false);
+
+   // Frees the traced function stack for the main thread.
+   // For created threads, is called at time of thread termination
+   free_current_traced_function_stack();  // must come after last DBG... call
 }
 
 
@@ -698,9 +701,31 @@ ddci_init(const char *      libopts,
           DDCA_Init_Options opts,
           char***           infomsg_loc)
 {
+   // Ensure services are initialized exactly once upon first actual use.
+   static gsize services_init_once = 0;
+   if (g_once_init_enter(&services_init_once)) {
+      detect_stdout_stderr_redirection();
+
+      char * s_env = getenv("DDCUTIL_DEBUG_LIBINIT");
+      bool libinit_debug = (s_env && strlen(s_env) > 0);
+
+      DBGF(libinit_debug, "Initializing services. library built %s at %s", BUILD_DATE, BUILD_TIME);
+      
+      // Use raw syslog here because library context not yet fully set up
+      syslog(LOG_NOTICE, "Initializing libddcutil services. library built %s at %s. stdout_stderr_redirected=%s",
+                         BUILD_DATE, BUILD_TIME, sbool(stdout_stderr_redirected));
+
+      init_base_services();    // tracing modules
+      init_ddc_services();     // i2c, usb, ddc, vcp
+      init_api_services();     // API internal modules
+
+      DBGF(libinit_debug, "Service initialization complete.");
+      g_once_init_leave(&services_init_once, 1);
+   }
+
    bool debug = false;
-   char * s = getenv("DDCUTIL_DEBUG_LIBINIT");
-   if (s && strlen(s) > 0)
+   char * s_env = getenv("DDCUTIL_DEBUG_LIBINIT");
+   if (s_env && strlen(s_env) > 0)
       debug = true;
 
    char * s1 = g_strdup_printf("Starting. library built %s at %s, library_initialized=%s, libopts=|%s|",
@@ -1286,6 +1311,7 @@ void init_api_base() {
    g_cond_init(&active_calls_cond);
    RTTI_ADD_FUNC(ddci_init);
    RTTI_ADD_FUNC(_ddca_terminate);
+   RTTI_ADD_FUNC(ddca_terminate);
    RTTI_ADD_FUNC(ddca_start_watch_displays);
    RTTI_ADD_FUNC(ddca_stop_watch_displays);
    RTTI_ADD_FUNC(ddca_get_active_watch_classes);

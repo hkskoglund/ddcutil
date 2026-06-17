@@ -673,12 +673,13 @@ void report_elapsed_summary(int depth) {
 
 
 /** Cleanup at program termination */
-void terminate_execution_stats() {
+void terminate_execution_stats(bool wait) {
    bool debug = false;
    DBGMSF(debug, "Starting");
-   free_status_code_counts(primary_error_code_counts);
-   free_status_code_counts(retryable_error_code_counts);
+   
+   if (wait) {
+      free_status_code_counts(primary_error_code_counts);
+      free_status_code_counts(retryable_error_code_counts);
+   }
    DBGMSF(debug, "Done");
 }
-
-

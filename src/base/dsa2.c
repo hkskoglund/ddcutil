@@ -1511,12 +1511,13 @@ init_dsa2() {
 
 /** Release all resources
  */
-void terminate_dsa2() { // release all resources
-   if (results_tables) {
+void terminate_dsa2(bool wait) { // release all resources
+   if (wait && results_tables) {
       for (int ndx = 0; ndx < I2C_BUS_MAX+1; ndx++) {
          if (results_tables[ndx])
             free_results_table(results_tables[ndx]);
       }
+      free(results_tables);
+      results_tables = NULL;
    }
-   free(results_tables);
 }

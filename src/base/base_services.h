@@ -8,7 +8,10 @@
 #ifndef BASE_SERVICES_H_
 #define BASE_SERVICES_H_
 
+#include <stdbool.h>
+
 void init_base_services();
-void terminate_base_services();
+
+void terminate_base_services(bool wait);
 
 #endif /* BASE_SERVICES_H_ */

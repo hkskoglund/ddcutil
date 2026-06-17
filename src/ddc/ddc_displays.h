@@ -63,6 +63,6 @@ DDCA_Status  ddc_validate_display_ref2(Display_Ref * dref, Dref_Validation_Optio
 
 // Initialization and termination
 void         init_ddc_displays();
-void         terminate_ddc_displays();
+void         terminate_ddc_displays(bool wait);
 
 #endif /* DDC_DISPLAYS_H_ */

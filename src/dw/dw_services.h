@@ -15,6 +15,6 @@
 #include "public/ddcutil_types.h"
 
 void init_dw_services();
-void terminate_dw_services();
+void terminate_dw_services(bool wait);
 
 #endif /* DW_SERVICES_H_ */

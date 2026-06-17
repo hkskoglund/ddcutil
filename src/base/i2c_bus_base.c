@@ -732,17 +732,17 @@ void init_i2c_bus_base() {
  * I2C bus array. This function invokes the registered GDestroyNotify 
  * callback (i2c_free_bus_info) for all elements inside the array.
  */
-void terminate_i2c_bus_base() {
+void terminate_i2c_bus_base(bool wait) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "Executing module termination");
 
-   if (x37_detection_table) {
+   if (wait && x37_detection_table) {
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Destroying x37_detection_table=%p", x37_detection_table);
       g_hash_table_destroy(x37_detection_table);
       x37_detection_table = NULL;
    }
 
-   if (all_i2c_buses) {
+   if (wait && all_i2c_buses) {
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Freeing all_i2c_buses array=%p", all_i2c_buses);
       // GLib documentation confirms g_ptr_array_free(..., true) deallocates both the 
       // internal elements and the GPtrArray structure itself.

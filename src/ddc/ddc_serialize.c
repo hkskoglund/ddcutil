@@ -678,18 +678,20 @@ void init_ddc_serialize() {
 }
 
 
-void terminate_ddc_serialize() {
+void terminate_ddc_serialize(bool wait) {
    bool debug = false;
    DBGMSF(debug, "Starting");
-   if (deserialized_buses) {
-      g_ptr_array_set_free_func(deserialized_buses, (GDestroyNotify) i2c_free_bus_info);
-      g_ptr_array_free(deserialized_buses,   true);
-      deserialized_buses    = NULL;
-   }
-   if (deserialized_displays) {
-      g_ptr_array_set_free_func(deserialized_displays, (GDestroyNotify) free_display_ref);
-      g_ptr_array_free(deserialized_displays, true);
-      deserialized_displays = NULL;
+   if (wait) {
+      if (deserialized_buses) {
+         g_ptr_array_set_free_func(deserialized_buses, (GDestroyNotify) i2c_free_bus_info);
+         g_ptr_array_free(deserialized_buses,   true);
+         deserialized_buses    = NULL;
+      }
+      if (deserialized_displays) {
+         g_ptr_array_set_free_func(deserialized_displays, (GDestroyNotify) free_display_ref);
+         g_ptr_array_free(deserialized_displays, true);
+         deserialized_displays = NULL;
+      }
    }
    DBGMSF(debug, "Done");
 }

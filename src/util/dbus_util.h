@@ -14,7 +14,7 @@
 
 uint64_t ldbus_elapsed_since_resume_from_sleep_ns();
 bool     ldbus_start_sleep_watch_thread();
-void     ldbus_stop_sleep_watch_thread();
+void     ldbus_stop_sleep_watch_thread(bool wait);
 
 typedef  void (*PREPARE_FOR_SLEEP_CALLBACK)(bool);
 void     ldbus_register_prepare_for_sleep_callback(PREPARE_FOR_SLEEP_CALLBACK callback);

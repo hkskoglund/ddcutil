@@ -158,9 +158,10 @@ void per_thread_data_destroy(void * data) {
 }
 
 
-void terminate_per_thread_data() {
-   if (per_thread_data_hash) {
+void terminate_per_thread_data(bool wait) {
+   if (wait && per_thread_data_hash) {
       g_hash_table_destroy(per_thread_data_hash);
+      per_thread_data_hash = NULL;
    }
 }
 
