@@ -1043,10 +1043,13 @@ ddca_get_active_watch_classes(DDCA_Display_Event_Class * classes_loc) {
    API_PROLOGX(debug, NORESPECT_QUIESCE, "Starting classes_loc=%p", classes_loc);
    DDCA_Status ddcrc = 0;
 #ifdef WATCH_DISPLAYS
-   if (classes_loc)
-      ddcrc = dw_get_active_watch_classes(&dw_ctx, classes_loc);
-   else
+   if (!classes_loc) {
       ddcrc = DDCRC_ARG;
+      save_thread_error_detail(new_ddca_error_detail(DDCRC_ARG, "NULL pointer for classes_loc"));
+   }
+   else {
+      ddcrc = dw_get_active_watch_classes(&dw_ctx, classes_loc);
+   }
 #else
    ddcrc = DDCRC_UNIMPLEMENTED;
 #endif
@@ -1067,10 +1070,13 @@ ddca_get_display_watch_settings(DDCA_DW_Settings * settings_buffer) {
 
 #ifdef WATCH_DISPLAYS
    DDCA_Status ddcrc = DDCRC_OK;
-   if (!settings_buffer)
+   if (!settings_buffer) {
       ddcrc = DDCRC_ARG;
-   else
+      save_thread_error_detail(new_ddca_error_detail(DDCRC_ARG, "NULL pointer for settings_buffer"));
+   }
+   else {
       dw_get_display_watch_settings(&dw_ctx, settings_buffer);
+   }
 #else
    DDCA_Status ddcrc = DDCRC_UNIMPLEMENTED;
 #endif
@@ -1085,9 +1091,14 @@ ddca_set_display_watch_settings(DDCA_DW_Settings * settings_buffer) {
    API_PROLOGX(debug, NORESPECT_QUIESCE, "Starting");
 
 #ifdef WATCH_DISPLAYS
-   DDCA_Status ddcrc = DDCRC_ARG;
-   if (settings_buffer)
+   DDCA_Status ddcrc = DDCRC_OK;
+   if (!settings_buffer) {
+      ddcrc = DDCRC_ARG;
+      save_thread_error_detail(new_ddca_error_detail(DDCRC_ARG, "NULL pointer for settings_buffer"));
+   }
+   else {
       ddcrc = dw_set_display_watch_settings(&dw_ctx, settings_buffer);
+   }
 #else
    DDCA_Status ddcrc = DDCRC_UNIMPLEMENTED;
 #endif
