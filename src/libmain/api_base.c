@@ -83,25 +83,15 @@ void init_api_base();
 // Globals
 //
 
-typedef enum {
-    LIB_STATE_UNINITIALIZED,
-    LIB_STATE_INITIALIZING,
-    LIB_STATE_RUNNING,
-    LIB_STATE_QUIESCING,
-    LIB_STATE_TERMINATED,
-    LIB_STATE_FAILED,
-    LIB_STATE_DISABLED
-} Library_State;
-
 /** 
  * Current state of the library. 
  * 
  * Invariant: active_calls_mutex must be held when modifying this value
  * to ensure atomic state transitions.
  */
-static _Atomic Library_State library_state = LIB_STATE_UNINITIALIZED;
+_Atomic Library_State library_state = LIB_STATE_UNINITIALIZED;
 
-static bool client_opened_syslog = false;
+static _Atomic bool client_opened_syslog = false;
 static bool enable_init_msgs = false;
 static FILE * flog = NULL;
 static _Atomic DDCA_Stats_Type requested_stats = 0;
@@ -591,12 +581,14 @@ static void
 ddci_terminate(bool wait) {
    bool debug = false;
 
+   bool do_closelog = false;
    g_mutex_lock(&active_calls_mutex);
    Library_State cur_state = atomic_load(&library_state);
    bool is_initialized = (cur_state == LIB_STATE_RUNNING || cur_state == LIB_STATE_QUIESCING);
    if (is_initialized) {
       atomic_store(&library_state, LIB_STATE_TERMINATED);
    }
+   do_closelog = (syslog_level > DDCA_SYSLOG_NEVER && !atomic_load(&client_opened_syslog));
    g_mutex_unlock(&active_calls_mutex);
 
    DBGTRC_STARTING(debug, DDCA_TRC_API, "library_initialized = %s", SBOOL(is_initialized));
@@ -647,7 +639,7 @@ ddci_terminate(bool wait) {
    // Final syslog cleanup
    if (syslog_level > DDCA_SYSLOG_NEVER)
       syslog(LOG_NOTICE, "libddcutil terminating.");
-   if (syslog_level > DDCA_SYSLOG_NEVER && !client_opened_syslog)
+   if (do_closelog)
       closelog();
 }
 
@@ -813,10 +805,10 @@ ddci_init(const char *      libopts,
       syslog(LOG_ERR, "libddcutil already initialized");
       goto bye;
    }
+   atomic_store(&client_opened_syslog, opts & DDCA_INIT_OPTIONS_CLIENT_OPENED_SYSLOG);
    atomic_store(&library_state, LIB_STATE_INITIALIZING);
    g_mutex_unlock(&active_calls_mutex);
-
-   client_opened_syslog = opts & DDCA_INIT_OPTIONS_CLIENT_OPENED_SYSLOG;
+   
    DBGF(debug, "client_opened_syslog=%s, enable_syslog=%s",
          sbool(client_opened_syslog), sbool(enable_syslog));
    if (syslog_level_arg == DDCA_SYSLOG_NOT_SET)
@@ -825,7 +817,7 @@ ddci_init(const char *      libopts,
    DBGF(debug, "enable_syslog=%s", sbool(enable_syslog));
 
    if (enable_syslog) {
-      if (!client_opened_syslog) {
+      if (!atomic_load(&client_opened_syslog)) {
          openlog("libddcutil",       // prepended to every log message
                  LOG_CONS | LOG_PID, // write to system console if error sending to system logger
                                      // include caller's process id
@@ -975,8 +967,9 @@ bye:
       if (atomic_load(&library_state) == LIB_STATE_INITIALIZING) {
          if (library_disabled)
             atomic_store(&library_state, LIB_STATE_DISABLED);
-         else
+         else {
             atomic_store(&library_state, LIB_STATE_FAILED);
+         }
       }
       g_mutex_unlock(&active_calls_mutex);
 

@@ -13,6 +13,7 @@
 
 #include <assert.h>
 #include <stdbool.h>
+#include <stdatomic.h>
 #include <syslog.h>
 // #include <threads.h>  // requires glibc 2.28, header file apparently not used
 
@@ -22,10 +23,20 @@
 #include "base/per_thread_data.h"
 #include "libmain/api_error_info_internal.h"
 
+typedef enum {
+    LIB_STATE_UNINITIALIZED,
+    LIB_STATE_INITIALIZING,
+    LIB_STATE_RUNNING,
+    LIB_STATE_QUIESCING,
+    LIB_STATE_TERMINATED,
+    LIB_STATE_FAILED,
+    LIB_STATE_DISABLED
+} Library_State;
 
-extern _Atomic bool library_initialized;
-extern _Atomic bool library_initialization_failed;
+extern _Atomic Library_State library_state;
 
+#define library_initialized (atomic_load(&library_state) == LIB_STATE_RUNNING || atomic_load(&library_state) == LIB_STATE_QUIESCING)
+#define library_initialization_failed (atomic_load(&library_state) == LIB_STATE_FAILED)
 
 #define DDCI_PRECOND_STDERR 0x01
 #define DDCI_PRECOND_RETURN 0x02
