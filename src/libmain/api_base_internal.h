@@ -23,8 +23,8 @@
 #include "libmain/api_error_info_internal.h"
 
 
-extern bool library_initialized;
-extern bool library_initialization_failed;
+extern _Atomic bool library_initialized;
+extern _Atomic bool library_initialization_failed;
 
 
 #define DDCI_PRECOND_STDERR 0x01

@@ -13,6 +13,7 @@
 #include <glib-2.0/glib.h>
 #include <signal.h>
 #include <string.h>
+#include <stdatomic.h>
 #include <syslog.h>
 #include <unistd.h>
 
@@ -82,16 +83,16 @@ void init_api_base();
 // Globals
 //
 
-bool library_initialized = false;
-bool library_initialization_failed = false;
+_Atomic bool library_initialized = false;
+_Atomic bool library_initialization_failed = false;
 static bool client_opened_syslog = false;
 static bool enable_init_msgs = false;
 static FILE * flog = NULL;
-static DDCA_Stats_Type requested_stats = 0;
-static bool per_display_stats = false;
-static bool dsa_detail_stats;
+static _Atomic DDCA_Stats_Type requested_stats = 0;
+static _Atomic bool per_display_stats = false;
+static _Atomic bool dsa_detail_stats;
 static int    active_calls = 0;
-static int    max_active_calls = 0;
+static _Atomic int    max_active_calls = 0;
 static GMutex active_calls_mutex;
 static GCond  active_calls_cond;
 static bool   api_quiesced = false;
@@ -187,8 +188,8 @@ bool increment_active_api_calls(const char * funcname) {
       result = false;
    else {
       active_calls++;
-      if (active_calls > max_active_calls)
-         max_active_calls = active_calls;
+      if (active_calls > atomic_load(&max_active_calls))
+         atomic_store(&max_active_calls, active_calls);
    }
    g_mutex_unlock(&active_calls_mutex);
    g_mutex_unlock(&api_quiesced_mutex);
@@ -573,16 +574,17 @@ void __attribute__ ((destructor))
 _ddca_terminate(void) {
    bool debug = false;
    reset_current_traced_function_stack();  // ?? needed?
-   DBGTRC_STARTING(debug, DDCA_TRC_API, "library_initialized = %s", SBOOL(library_initialized));
-   if (library_initialized) {
+   bool is_initialized = atomic_load(&library_initialized);
+   DBGTRC_STARTING(debug, DDCA_TRC_API, "library_initialized = %s", SBOOL(is_initialized));
+   if (is_initialized) {
       if (debug)
          dbgrpt_display_locks(2);
       if (dsa2_is_enabled())
          dsa2_save_persistent_stats();
       if (display_caching_enabled)
          ddc_store_displays_cache();
-      if (requested_stats)
-         ddc_report_stats_main(requested_stats, per_display_stats, dsa_detail_stats, false, 0);
+      if (atomic_load(&requested_stats))
+         ddc_report_stats_main(atomic_load(&requested_stats), atomic_load(&per_display_stats), atomic_load(&dsa_detail_stats), false, 0);
 #ifdef WATCH_DISPLAYS
       DDCA_Display_Event_Class active_classes;
       if (dw_is_watch_displays_executing())
@@ -595,7 +597,7 @@ _ddca_terminate(void) {
       terminate_base_services();
       free_regex_hash_table();
 
-      library_initialized = false;
+      atomic_store(&library_initialized, false);
       if (flog)
          fclose(flog);
       DBGTRC_DONE(debug, DDCA_TRC_API, "library termination complete");
@@ -719,11 +721,14 @@ ddci_init(const char *      libopts,
    enable_init_msgs = opts & DDCA_INIT_OPTIONS_ENABLE_INIT_MSGS;
    DBGF(debug, "enable_init_msgs=%s", SBOOL(enable_init_msgs));
 
-   if (library_initialized) {
+   g_mutex_lock(&active_calls_mutex);
+   if (atomic_load(&library_initialized)) {
       master_error = ERRINFO_NEW(DDCRC_INVALID_OPERATION, "libddcutil already initialized");
+      g_mutex_unlock(&active_calls_mutex);
       syslog(LOG_ERR, "libddcutil already initialized");
       goto bye;
    }
+   g_mutex_unlock(&active_calls_mutex);
 
    client_opened_syslog = opts & DDCA_INIT_OPTIONS_CLIENT_OPENED_SYSLOG;
    DBGF(debug, "client_opened_syslog=%s, enable_syslog=%s",
@@ -866,8 +871,8 @@ ddci_init(const char *      libopts,
    dw_sync_bus_state_machine_with_current_displays(&dw_ctx);
 #endif
 
-   library_initialized = true;
-   library_initialization_failed = false;
+   atomic_store(&library_initialized, true);
+   atomic_store(&library_initialization_failed, false);
    syslog(LOG_NOTICE, "Library initialization complete.");
 
 bye:
@@ -1241,7 +1246,7 @@ ddca_reset_stats(void) {
    g_mutex_lock(&active_calls_mutex);
 
    ddc_reset_stats_main();
-   max_active_calls = 0;
+   atomic_store(&max_active_calls, 0);
 
    g_mutex_unlock(&active_calls_mutex);
    g_mutex_unlock(&api_quiesced_mutex);
@@ -1262,7 +1267,7 @@ ddca_show_stats(
       rpt_nl();
    }
 
-   rpt_vstring(0, "Max concurrent API calls: %d", max_active_calls);
+   rpt_vstring(0, "Max concurrent API calls: %d", atomic_load(&max_active_calls));
 
    API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
 }
