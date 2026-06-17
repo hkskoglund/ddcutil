@@ -83,8 +83,24 @@ void init_api_base();
 // Globals
 //
 
-_Atomic bool library_initialized = false;
-_Atomic bool library_initialization_failed = false;
+typedef enum {
+    LIB_STATE_UNINITIALIZED,
+    LIB_STATE_INITIALIZING,
+    LIB_STATE_RUNNING,
+    LIB_STATE_QUIESCING,
+    LIB_STATE_TERMINATED,
+    LIB_STATE_FAILED,
+    LIB_STATE_DISABLED
+} Library_State;
+
+/** 
+ * Current state of the library. 
+ * 
+ * Invariant: active_calls_mutex must be held when modifying this value
+ * to ensure atomic state transitions.
+ */
+static _Atomic Library_State library_state = LIB_STATE_UNINITIALIZED;
+
 static bool client_opened_syslog = false;
 static bool enable_init_msgs = false;
 static FILE * flog = NULL;
@@ -95,8 +111,6 @@ static int    active_calls = 0;
 static _Atomic int    max_active_calls = 0;
 static GMutex active_calls_mutex;
 static GCond  active_calls_cond;
-static bool   api_quiesced = false;
-static GMutex api_quiesced_mutex;
 
 
 //
@@ -199,10 +213,9 @@ bool increment_active_api_calls(const char * funcname) {
    bool debug = false;
 
    bool result = true;
-   g_mutex_lock(&api_quiesced_mutex);  // blocks API calls from starting
    g_mutex_lock(&active_calls_mutex);
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "funcname=%s, active_calls=%d", funcname, active_calls);
-   if (api_quiesced || library_disabled)
+   if (atomic_load(&library_state) != LIB_STATE_RUNNING)
       result = false;
    else {
       active_calls++;
@@ -210,7 +223,6 @@ bool increment_active_api_calls(const char * funcname) {
          atomic_store(&max_active_calls, active_calls);
    }
    g_mutex_unlock(&active_calls_mutex);
-   g_mutex_unlock(&api_quiesced_mutex);
 
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "funcname=%s, returning %s", funcname, SBOOL(result));
    return result;
@@ -259,9 +271,13 @@ void quiesce_api() {
    gint64 start_time = g_get_monotonic_time();
    int final_active_calls = 0; // To capture active_calls safely
 
-   g_mutex_lock(&api_quiesced_mutex);
-
    g_mutex_lock(&active_calls_mutex);
+   if (atomic_load(&library_state) != LIB_STATE_RUNNING) {
+      g_mutex_unlock(&active_calls_mutex);
+      return;
+   }
+   atomic_store(&library_state, LIB_STATE_QUIESCING);
+
    if (active_calls > 0) {
       gint64 end_time = start_time + (QUIESCE_POLL_MAX_MILLISEC * G_TIME_SPAN_MILLISECOND);
       while (active_calls > 0) {
@@ -273,9 +289,6 @@ void quiesce_api() {
    }
    final_active_calls = active_calls; // Capture value while mutex is held
    g_mutex_unlock(&active_calls_mutex);
-
-   api_quiesced = true;
-   g_mutex_unlock(&api_quiesced_mutex);
 
    if (timeout_occurred) {
       MSG_W_SYSLOG(DDCA_SYSLOG_ERROR,
@@ -298,9 +311,10 @@ void unquiesce_api() {
    DBGTRC_STARTING(debug, DDCA_TRC_API, "");
 
    SYSLOG2(DDCA_SYSLOG_NOTICE, "Unquiescing libddcutil API...");
-   g_mutex_lock(&api_quiesced_mutex);
-   api_quiesced = false;
-   g_mutex_unlock(&api_quiesced_mutex);
+   g_mutex_lock(&active_calls_mutex);
+   if (atomic_load(&library_state) == LIB_STATE_QUIESCING)
+      atomic_store(&library_state, LIB_STATE_RUNNING);
+   g_mutex_unlock(&active_calls_mutex);
 
    DBGTRC_DONE(debug, DDCA_TRC_API, "");
 }
@@ -576,7 +590,15 @@ init_library_trace_file(char * library_trace_file, bool debug) {
 static void
 ddci_terminate(bool wait) {
    bool debug = false;
-   bool is_initialized = atomic_load(&library_initialized);
+
+   g_mutex_lock(&active_calls_mutex);
+   Library_State cur_state = atomic_load(&library_state);
+   bool is_initialized = (cur_state == LIB_STATE_RUNNING || cur_state == LIB_STATE_QUIESCING);
+   if (is_initialized) {
+      atomic_store(&library_state, LIB_STATE_TERMINATED);
+   }
+   g_mutex_unlock(&active_calls_mutex);
+
    DBGTRC_STARTING(debug, DDCA_TRC_API, "library_initialized = %s", SBOOL(is_initialized));
    
    // Handle state that may have been partially initialized in ddci_init()
@@ -597,9 +619,6 @@ ddci_terminate(bool wait) {
 
 
    if (is_initialized) {
-      // Block new API calls immediately
-      atomic_store(&library_initialized, false);
-
       if (debug)
          dbgrpt_display_locks(2);
 
@@ -765,8 +784,11 @@ ddci_init(const char *      libopts,
    if (s_env && strlen(s_env) > 0)
       debug = true;
 
+   Library_State initial_state = atomic_load(&library_state);
    char * s1 = g_strdup_printf("Starting. library built %s at %s, library_initialized=%s, libopts=|%s|",
-         BUILD_DATE, BUILD_TIME, sbool(library_initialized), libopts);
+         BUILD_DATE, BUILD_TIME, 
+         sbool(initial_state == LIB_STATE_RUNNING || initial_state == LIB_STATE_QUIESCING), 
+         libopts);
    if (debug)
       DBG("%s", s1);
    else
@@ -784,12 +806,14 @@ ddci_init(const char *      libopts,
    DBGF(debug, "enable_init_msgs=%s", SBOOL(enable_init_msgs));
 
    g_mutex_lock(&active_calls_mutex);
-   if (atomic_load(&library_initialized)) {
+   Library_State cur_state = atomic_load(&library_state);
+   if (cur_state == LIB_STATE_INITIALIZING || cur_state == LIB_STATE_RUNNING || cur_state == LIB_STATE_QUIESCING) {
       master_error = ERRINFO_NEW(DDCRC_INVALID_OPERATION, "libddcutil already initialized");
       g_mutex_unlock(&active_calls_mutex);
       syslog(LOG_ERR, "libddcutil already initialized");
       goto bye;
    }
+   atomic_store(&library_state, LIB_STATE_INITIALIZING);
    g_mutex_unlock(&active_calls_mutex);
 
    client_opened_syslog = opts & DDCA_INIT_OPTIONS_CLIENT_OPENED_SYSLOG;
@@ -903,7 +927,6 @@ ddci_init(const char *      libopts,
          DBGF(debug, "Calling report_parse_errors()");
          report_parse_errors(master_error);
       }
-      library_initialization_failed = true;
       goto bye;
    }
 
@@ -911,7 +934,6 @@ ddci_init(const char *      libopts,
       DBGF(debug, "libddcutil disabled");
       master_error = ERRINFO_NEW(DDCRC_INVALID_OPERATION, "libddcutil disabled");
       syslog(LOG_ERR, "libddcutil disabled");
-      library_initialization_failed = true;
       goto bye;
    }
 
@@ -921,7 +943,6 @@ ddci_init(const char *      libopts,
    else {
       master_error = i2c_all_relevant_i2c_buses_rw();
       if (master_error) {
-         library_initialization_failed = true;
          goto bye;
       }
    }
@@ -933,8 +954,10 @@ ddci_init(const char *      libopts,
    dw_sync_bus_state_machine_with_current_displays(&dw_ctx);
 #endif
 
-   atomic_store(&library_initialized, true);
-   atomic_store(&library_initialization_failed, false);
+   g_mutex_lock(&active_calls_mutex);
+   atomic_store(&library_state, LIB_STATE_RUNNING);
+   g_mutex_unlock(&active_calls_mutex);
+
    syslog(LOG_NOTICE, "Library initialization complete.");
 
 bye:
@@ -947,6 +970,15 @@ bye:
       DDCA_Error_Detail * public_error_detail = error_info_to_ddca_detail(master_error);
       save_thread_error_detail(public_error_detail);
       errinfo_free(master_error);
+
+      g_mutex_lock(&active_calls_mutex);
+      if (atomic_load(&library_state) == LIB_STATE_INITIALIZING) {
+         if (library_disabled)
+            atomic_store(&library_state, LIB_STATE_DISABLED);
+         else
+            atomic_store(&library_state, LIB_STATE_FAILED);
+      }
+      g_mutex_unlock(&active_calls_mutex);
 
       // If we failed after partial initialization, clean up.
       if (ddcrc != DDCRC_INVALID_OPERATION) {
@@ -1323,14 +1355,12 @@ ddca_get_sleep_multiplier()
 void
 ddca_reset_stats(void) {
    // DBGMSG("Executing");
-   g_mutex_lock(&api_quiesced_mutex);
    g_mutex_lock(&active_calls_mutex);
 
    ddc_reset_stats_main();
    atomic_store(&max_active_calls, 0);
 
    g_mutex_unlock(&active_calls_mutex);
-   g_mutex_unlock(&api_quiesced_mutex);
 }
 
 // TODO: Functions that return stats in data structures
@@ -1366,7 +1396,6 @@ ddca_report_locks(
 
 void init_api_base() {
    g_mutex_init(&active_calls_mutex);
-   g_mutex_init(&api_quiesced_mutex);
    g_cond_init(&active_calls_cond);
    RTTI_ADD_FUNC(ddci_init);
    RTTI_ADD_FUNC(_ddca_terminate);
