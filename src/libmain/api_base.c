@@ -528,10 +528,14 @@ init_library_trace_file(char * library_trace_file, bool debug) {
       DBGF(debug, "Writing %s trace output to %s", "libddcutil",fq_trace_file);
       syslog(LOG_NOTICE, "Trace destination: %s", fq_trace_file);
       time_t trace_start_time = time(NULL);
-      char * trace_start_time_s = asctime(localtime(&trace_start_time));
-      if (trace_start_time_s[strlen(trace_start_time_s)-1] == 0x0a)
-           trace_start_time_s[strlen(trace_start_time_s)-1] = 0;
-      fprintf(flog, "%s tracing started %s\n", "libddcutil", trace_start_time_s);
+      struct tm tm_buffer;
+      char time_s_buffer[26];
+      localtime_r(&trace_start_time, &tm_buffer);
+      asctime_r(&tm_buffer, time_s_buffer);
+      size_t len = strlen(time_s_buffer);
+      if (len > 0 && time_s_buffer[len - 1] == '\n')
+         time_s_buffer[len - 1] = '\0';
+      fprintf(flog, "%s tracing started %s\n", "libddcutil", time_s_buffer);
 
       set_default_thread_output_settings(flog, flog);
       set_fout(flog);
