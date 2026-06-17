@@ -301,7 +301,7 @@ ddca_get_sleep_multiplier(void);
  */
 DDCA_Status
 ddca_set_display_sleep_multiplier(
-      DDCA_Display_Ref       dref,
+      const DDCA_Display_Ref dref,
       DDCA_Sleep_Multiplier  multiplier);
 
 /** Gets the current effective sleep multiplier for the specified display.
@@ -315,7 +315,7 @@ ddca_set_display_sleep_multiplier(
  */
 DDCA_Status
 ddca_get_current_display_sleep_multiplier(
-      DDCA_Display_Ref        dref,
+      const DDCA_Display_Ref  dref,
       DDCA_Sleep_Multiplier*  multiplier_loc);
 
 
@@ -511,7 +511,7 @@ ddca_get_display_refs(
  */
 DDCA_Status
 ddca_get_display_info(
-      DDCA_Display_Ref  ddca_dref,
+      const DDCA_Display_Ref ddca_dref,
       DDCA_Display_Info ** dinfo_loc);
 
 /** @deprecated use #ddca_free_display_info2()
@@ -543,7 +543,7 @@ ddca_free_display_info(DDCA_Display_Info * info_rec);
  */
 DDCA_Status
 ddca_get_display_info2(
-      DDCA_Display_Ref   ddca_dref,
+      const DDCA_Display_Ref ddca_dref,
       DDCA_Display_Info2 ** dinfo_loc);
 
 /** Frees a #DDCA_Display_Info2 struct.
@@ -781,7 +781,7 @@ ddca_free_display_identifier(
  */
 const char *
 ddca_did_repr(
-      DDCA_Display_Identifier did);
+      const DDCA_Display_Identifier did);
 
 
 //
@@ -805,7 +805,7 @@ ddca_did_repr(
 // __attribute__ ((deprecated ("use ddca_get_display_ref()")))
 DDCA_Status
 ddca_create_display_ref(
-      DDCA_Display_Identifier did,
+      const DDCA_Display_Identifier did,
       DDCA_Display_Ref*       dref_loc);
 
 
@@ -824,7 +824,7 @@ ddca_create_display_ref(
  */
 DDCA_Status
 ddca_get_display_ref(
-      DDCA_Display_Identifier did,
+      const DDCA_Display_Identifier did,
       DDCA_Display_Ref*       dref_loc);
 
 /** Checks whether a #DDCA_Display_Ref is valid
@@ -842,7 +842,7 @@ ddca_get_display_ref(
  */
 DDCA_Status
 ddca_validate_display_ref(
-      DDCA_Display_Ref  dref,
+      const DDCA_Display_Ref dref,
       bool              require_not_asleep);
 
 /** Returns a string representation of a display reference
@@ -886,7 +886,7 @@ ddca_dbgrpt_display_ref(
  */
 DDCA_Status
 ddca_open_display2(
-      DDCA_Display_Ref      ddca_dref,
+      const DDCA_Display_Ref ddca_dref,
       bool                  wait,
       DDCA_Display_Handle * ddca_dh_loc);
 
@@ -914,7 +914,7 @@ ddca_close_display(
  */
 const char *
 ddca_dh_repr(
-      DDCA_Display_Handle   ddca_dh);
+      const DDCA_Display_Handle ddca_dh);
       
 /** Returns the display reference for display handle.
  *
@@ -926,7 +926,7 @@ ddca_dh_repr(
  */
 DDCA_Display_Ref
 ddca_display_ref_from_handle(
-      DDCA_Display_Handle   ddca_dh);
+      const DDCA_Display_Handle ddca_dh);
 
 
 //
@@ -943,7 +943,7 @@ ddca_display_ref_from_handle(
  */
 DDCA_Status
 ddca_get_capabilities_string(
-      DDCA_Display_Handle     ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       char**                  caps_loc);
 
 /** Parse the capabilities string.
@@ -992,7 +992,7 @@ ddca_free_parsed_capabilities(
 DDCA_Status
 ddca_report_parsed_capabilities_by_dref(
       const DDCA_Capabilities *      parsed_capabilities,
-      DDCA_Display_Ref         ddca_dref,
+      const DDCA_Display_Ref         ddca_dref,
       int                      depth);
 
 /** Reports the contents of a DDCA_Capabilities struct.
@@ -1016,7 +1016,7 @@ ddca_report_parsed_capabilities_by_dref(
 DDCA_Status
 ddca_report_parsed_capabilities_by_dh(
       const DDCA_Capabilities *      p_caps,
-      DDCA_Display_Handle      ddca_dh,
+      const DDCA_Display_Handle      ddca_dh,
       int                      depth);
 
 /** Reports the contents of a DDCA_Capabilities struct.
@@ -1064,7 +1064,7 @@ ddca_feature_list_from_capabilities(
  */
 DDCA_Status
 ddca_get_mccs_version_by_dh(
-      DDCA_Display_Handle     ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       DDCA_MCCS_Version_Spec* p_vspec);
 
 
@@ -1120,7 +1120,7 @@ ddca_dfr_check_by_dref(DDCA_Display_Ref ddca_dref);
  *  @since 0.9.3
  */
 DDCA_Status
-ddca_dfr_check_by_dh(DDCA_Display_Handle ddca_dh);
+ddca_dfr_check_by_dh(const DDCA_Display_Handle ddca_dh);
 
 /** Gets metadata for a VCP feature.
  *
@@ -1178,7 +1178,7 @@ ddca_get_feature_metadata_by_vspec(
 DDCA_Status
 ddca_get_feature_metadata_by_dref(
       DDCA_Vcp_Feature_Code       feature_code,
-      DDCA_Display_Ref            ddca_dref,
+      const DDCA_Display_Ref      ddca_dref,
       bool                        create_default_if_not_found,
       DDCA_Feature_Metadata **    meta_loc);
 
@@ -1206,7 +1206,7 @@ ddca_get_feature_metadata_by_dref(
 DDCA_Status
 ddca_get_feature_metadata_by_dh(
       DDCA_Vcp_Feature_Code       feature_code,
-      DDCA_Display_Handle         ddca_dh,
+      const DDCA_Display_Handle   ddca_dh,
       bool                        create_default_if_not_found,
       DDCA_Feature_Metadata **    meta_loc);
 
@@ -1331,7 +1331,7 @@ ddca_feature_list_id_name(
 DDCA_Status
 ddca_get_feature_list_by_dref(
       DDCA_Feature_Subset_Id  feature_set_id,
-      DDCA_Display_Ref        dref,
+      const DDCA_Display_Ref  dref,
       bool                    include_table_features,
       DDCA_Feature_List*      feature_list_loc);
 
@@ -1629,8 +1629,8 @@ ddca_get_any_vcp_value_using_implicit_type(
 DDCA_Status
 ddca_format_table_vcp_value_by_dref(
       DDCA_Vcp_Feature_Code   feature_code,
-      DDCA_Display_Ref        ddca_dref,
-      DDCA_Table_Vcp_Value *  table_value,
+      const DDCA_Display_Ref  ddca_dref,
+      const DDCA_Table_Vcp_Value * table_value,
       char **                 formatted_value_loc);
 
 /** Returns a formatted representation of a non-table VCP value.
@@ -1646,8 +1646,8 @@ ddca_format_table_vcp_value_by_dref(
 DDCA_Status
 ddca_format_non_table_vcp_value_by_dref(
       DDCA_Vcp_Feature_Code       feature_code,
-      DDCA_Display_Ref            dref,
-      DDCA_Non_Table_Vcp_Value *  valrec,
+      const DDCA_Display_Ref      dref,
+      const DDCA_Non_Table_Vcp_Value * valrec,
       char **                     formatted_value_loc);
 
 /** Returns a formatted representation of a VCP value of any type
@@ -1663,8 +1663,8 @@ ddca_format_non_table_vcp_value_by_dref(
 DDCA_Status
 ddca_format_any_vcp_value_by_dref(
       DDCA_Vcp_Feature_Code   feature_code,
-      DDCA_Display_Ref        dref,
-      DDCA_Any_Vcp_Value *    valrec,
+      const DDCA_Display_Ref  dref,
+      const DDCA_Any_Vcp_Value * valrec,
       char **                 formatted_value_loc);
 
 
@@ -1724,7 +1724,7 @@ DDCA_Status
 ddca_set_table_vcp_value(
       DDCA_Display_Handle      ddca_dh,
       DDCA_Vcp_Feature_Code    feature_code,
-      DDCA_Table_Vcp_Value *   new_value);
+      const DDCA_Table_Vcp_Value * new_value);
 
 /** Sets a VCP value of any type.
  *
@@ -1738,7 +1738,7 @@ DDCA_Status
 ddca_set_any_vcp_value(
       DDCA_Display_Handle     ddca_dh,
       DDCA_Vcp_Feature_Code   feature_code,
-      DDCA_Any_Vcp_Value *    new_value);
+      const DDCA_Any_Vcp_Value * new_value);
 
 
 //
@@ -1759,7 +1759,7 @@ ddca_set_any_vcp_value(
  */
 DDCA_Status
 ddca_get_profile_related_values(
-      DDCA_Display_Handle  ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       char**               profile_values_string_loc);
 
 /** Sets multiple feature values for a specified monitor.
@@ -1785,7 +1785,7 @@ ddca_get_profile_related_values(
  */
 DDCA_Status
 ddca_set_profile_related_values(
-      DDCA_Display_Handle  ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       const char *         profile_values_string);
 
 
@@ -1917,7 +1917,7 @@ ddca_get_display_watch_settings(DDCA_DW_Settings * settings_buffer);
  *  @since 2.2.0
  */
 DDCA_Status
-ddca_set_display_watch_settings(DDCA_DW_Settings * settings_buffer);
+ddca_set_display_watch_settings(const DDCA_DW_Settings * settings_buffer);
 
 
 #ifdef __cplusplus

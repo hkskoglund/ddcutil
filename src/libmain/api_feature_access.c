@@ -82,7 +82,7 @@ typedef struct {
 
 DDCA_Status
 ddca_get_non_table_vcp_value(
-      DDCA_Display_Handle        ddca_dh,
+      const DDCA_Display_Handle  ddca_dh,
       DDCA_Vcp_Feature_Code      feature_code,
       DDCA_Non_Table_Vcp_Value*  valrec)
 {
@@ -138,7 +138,7 @@ bye:
 // untested
 DDCA_Status
 ddca_get_table_vcp_value(
-      DDCA_Display_Handle     ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       DDCA_Vcp_Feature_Code   feature_code,
       DDCA_Table_Vcp_Value ** table_value_loc)
 {
@@ -189,7 +189,7 @@ bye:
 static
 Error_Info *
 ddci_get_vcp_value(
-      DDCA_Display_Handle    ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       DDCA_Vcp_Feature_Code  feature_code,
       DDCA_Vcp_Value_Type    call_type,   // why is this needed?   look it up from dh and feature_code
       DDCA_Any_Vcp_Value **  pvalrec_loc)
@@ -220,7 +220,7 @@ ddci_get_vcp_value(
 
 static Error_Info *
 get_value_type(
-      DDCA_Display_Handle         ddca_dh,
+      const DDCA_Display_Handle   ddca_dh,
       DDCA_Vcp_Feature_Code       feature_code,
       DDCA_Vcp_Value_Type *       p_value_type)
 {
@@ -247,7 +247,7 @@ get_value_type(
 
 STATIC Error_Info *
 ddci_get_any_vcp_value_using_explicit_type(
-       DDCA_Display_Handle         ddca_dh,
+       const DDCA_Display_Handle   ddca_dh,
        DDCA_Vcp_Feature_Code       feature_code,
        DDCA_Vcp_Value_Type         call_type,
        DDCA_Any_Vcp_Value **       valrec_loc)
@@ -273,7 +273,7 @@ ddci_get_any_vcp_value_using_explicit_type(
 
 DDCA_Status
 ddca_get_any_vcp_value_using_explicit_type(
-       DDCA_Display_Handle         ddca_dh,
+       const DDCA_Display_Handle   ddca_dh,
        DDCA_Vcp_Feature_Code       feature_code,
        DDCA_Vcp_Value_Type         call_type,
        DDCA_Any_Vcp_Value **       valrec_loc)
@@ -332,7 +332,7 @@ ddca_get_any_vcp_value_using_explicit_type_new(
 
 DDCA_Status
 ddca_get_any_vcp_value_using_implicit_type(
-       DDCA_Display_Handle         ddca_dh,
+       const DDCA_Display_Handle   ddca_dh,
        DDCA_Vcp_Feature_Code       feature_code,
        DDCA_Any_Vcp_Value **       valrec_loc)
 {
@@ -391,7 +391,7 @@ ddca_free_any_vcp_value(
  */
 void
 dbgrpt_any_vcp_value(
-      DDCA_Any_Vcp_Value * valrec,
+      const DDCA_Any_Vcp_Value * valrec,
       int                  depth)
 {
    int d1 = depth+1;
@@ -529,8 +529,8 @@ static DDCA_Status
 ddci_format_any_vcp_value(
       DDCA_Vcp_Feature_Code    feature_code,
       DDCA_MCCS_Version_Spec   vspec,
-      Monitor_Model_Key * mmid,
-      DDCA_Any_Vcp_Value *     anyval,
+      const Monitor_Model_Key * mmid,
+      const DDCA_Any_Vcp_Value * anyval,
       char **                  formatted_value_loc)
 {
    bool debug = false;
@@ -584,7 +584,7 @@ ddci_format_any_vcp_value(
        ddcrc = DDCRC_ARG;
        goto bye;
    }
-   bool ok = dyn_format_feature_detail(dfm, vspec, anyval,formatted_value_loc);
+   bool ok = dyn_format_feature_detail(dfm, vspec, (DDCA_Any_Vcp_Value *)anyval, formatted_value_loc);
    if (!ok) {
        ddcrc = DDCRC_ARG;    // ??
        assert(!*formatted_value_loc);
@@ -605,8 +605,8 @@ bye:
 DDCA_Status
 ddca_format_any_vcp_value_by_dref(
       DDCA_Vcp_Feature_Code   feature_code,
-      DDCA_Display_Ref        ddca_dref,
-      DDCA_Any_Vcp_Value *    valrec,
+      const DDCA_Display_Ref  ddca_dref,
+      const DDCA_Any_Vcp_Value * valrec,
       char **                 formatted_value_loc)
 {
    bool debug = false;
@@ -614,7 +614,7 @@ ddca_format_any_vcp_value_by_dref(
    API_PROLOGX(debug, NORESPECT_QUIESCE, "feature_code=0x%02x, ddca_dref=%p, valrec=%s",
              feature_code,
              ddca_dref,
-             summarize_single_vcp_value(valrec) );
+             summarize_single_vcp_value((DDCA_Any_Vcp_Value *)valrec) );
    assert(formatted_value_loc);
    DDCA_Status ddcrc = 0;
    WITH_VALIDATED_DR4(ddca_dref, ddcrc, DREF_VALIDATE_BASIC_ONLY,
@@ -653,8 +653,8 @@ static DDCA_Status
 ddci_format_non_table_vcp_value(
       DDCA_Vcp_Feature_Code       feature_code,
       DDCA_MCCS_Version_Spec      vspec,
-      Monitor_Model_Key *         mmid,
-      DDCA_Non_Table_Vcp_Value *  valrec,
+      const Monitor_Model_Key *   mmid,
+      const DDCA_Non_Table_Vcp_Value * valrec,
       char **                     formatted_value_loc)
 {
    bool debug = false;
@@ -709,8 +709,8 @@ bye:
 DDCA_Status
 ddca_format_non_table_vcp_value_by_dref(
       DDCA_Vcp_Feature_Code       feature_code,
-      DDCA_Display_Ref            ddca_dref,
-      DDCA_Non_Table_Vcp_Value *  valrec,
+      const DDCA_Display_Ref      ddca_dref,
+      const DDCA_Non_Table_Vcp_Value * valrec,
       char **                     formatted_value_loc)
 {
    bool debug = false;
@@ -756,8 +756,8 @@ static DDCA_Status
 ddci_format_table_vcp_value(
       DDCA_Vcp_Feature_Code   feature_code,
       DDCA_MCCS_Version_Spec  vspec,
-      Monitor_Model_Key * mmid,
-      DDCA_Table_Vcp_Value *  table_value,
+      const Monitor_Model_Key * mmid,
+      const DDCA_Table_Vcp_Value * table_value,
       char **                 formatted_value_loc)
 {
    // free_thread_error_detail();   // unnecessary, done by ddca_format_any_vcp_value();
@@ -781,8 +781,8 @@ ddci_format_table_vcp_value(
 DDCA_Status
 ddca_format_table_vcp_value_by_dref(
       DDCA_Vcp_Feature_Code   feature_code,
-      DDCA_Display_Ref        ddca_dref,
-      DDCA_Table_Vcp_Value *  table_value,
+      const DDCA_Display_Ref  ddca_dref,
+      const DDCA_Table_Vcp_Value * table_value,
       char **                 formatted_value_loc)
 {
    bool debug = false;
@@ -816,8 +816,8 @@ ddca_format_table_vcp_value_by_dref(
 static
 Error_Info *
 ddci_set_single_vcp_value(
-      DDCA_Display_Handle    ddca_dh,
-      DDCA_Any_Vcp_Value *   valrec,
+      const DDCA_Display_Handle ddca_dh,
+      const DDCA_Any_Vcp_Value * valrec,
       DDCA_Any_Vcp_Value **  verified_value_loc)  // NULL => do not return value
 {
    bool debug = false;
@@ -827,7 +827,7 @@ ddci_set_single_vcp_value(
    int psc;
    // free_thread_error_detail();
    WITH_VALIDATED_DH3(ddca_dh, psc, {
-         ddc_excp = ddc_set_verified_vcp_value_with_retry(dh, valrec, verified_value_loc);
+         ddc_excp = ddc_set_verified_vcp_value_with_retry(dh, (DDCA_Any_Vcp_Value *)valrec, verified_value_loc);
          // save_thread_error_detail(error_info_to_ddca_detail(ddc_excp));
       } );
    DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, ddc_excp, "");
@@ -857,7 +857,7 @@ ddci_set_single_vcp_value(
 static
 Error_Info *
 ddci_set_continuous_vcp_value_verify(
-      DDCA_Display_Handle   ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       DDCA_Vcp_Feature_Code feature_code,
       uint16_t              new_value,
       uint16_t *            verified_value_loc)
@@ -952,7 +952,7 @@ ddca_set_simple_nc_vcp_value(
 static
 Error_Info *
 ddci_set_non_table_vcp_value_verify(
-      DDCA_Display_Handle    ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       DDCA_Vcp_Feature_Code  feature_code,
       Byte                   hi_byte,
       Byte                   lo_byte,
@@ -1009,7 +1009,7 @@ ddci_set_non_table_vcp_value_verify(
 
 DDCA_Status
 ddca_set_non_table_vcp_value(
-      DDCA_Display_Handle    ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       DDCA_Vcp_Feature_Code  feature_code,
       Byte                   hi_byte,
       Byte                   lo_byte)
@@ -1025,7 +1025,7 @@ ddca_set_non_table_vcp_value(
 
 DDCA_Status
 ddca_set_non_table_vcp_value2(
-      DDCA_Display_Handle    ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       DDCA_Vcp_Feature_Code  feature_code,
       Byte                   hi_byte,
       Byte                   lo_byte)
@@ -1062,9 +1062,9 @@ ddca_set_non_table_vcp_value2(
 static
 Error_Info *
 ddci_set_table_vcp_value_verify(
-      DDCA_Display_Handle     ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       DDCA_Vcp_Feature_Code   feature_code,
-      DDCA_Table_Vcp_Value *      table_value,
+      const DDCA_Table_Vcp_Value * table_value,
       DDCA_Table_Vcp_Value **     verified_value_loc)
 {
    bool debug = false;
@@ -1105,9 +1105,9 @@ ddci_set_table_vcp_value_verify(
 
 DDCA_Status
 ddca_set_table_vcp_value(
-      DDCA_Display_Handle     ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       DDCA_Vcp_Feature_Code   feature_code,
-      DDCA_Table_Vcp_Value *  table_value)
+      const DDCA_Table_Vcp_Value * table_value)
 {
    bool debug = false;
    free_thread_error_detail();
@@ -1139,9 +1139,9 @@ ddca_set_table_vcp_value(
 static
 Error_Info *
 ddci_set_any_vcp_value_verify(
-      DDCA_Display_Handle     ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       DDCA_Vcp_Feature_Code   feature_code,
-      DDCA_Any_Vcp_Value *    new_value,
+      const DDCA_Any_Vcp_Value * new_value,
       DDCA_Any_Vcp_Value **   verified_value_loc)
 {
    Error_Info * erec = NULL;
@@ -1170,9 +1170,9 @@ ddci_set_any_vcp_value_verify(
 
 DDCA_Status
 ddca_set_any_vcp_value(
-      DDCA_Display_Handle     ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       DDCA_Vcp_Feature_Code   feature_code,
-      DDCA_Any_Vcp_Value *    new_value)
+      const DDCA_Any_Vcp_Value * new_value)
 {
    bool debug = false;
    free_thread_error_detail();
@@ -1186,7 +1186,7 @@ ddca_set_any_vcp_value(
 
 DDCA_Status
 ddca_get_profile_related_values(
-      DDCA_Display_Handle ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       char**              profile_values_string_loc)
 {
    bool debug = false;
@@ -1216,7 +1216,7 @@ bye:
 
 DDCA_Status
 ddca_set_profile_related_values(
-      DDCA_Display_Handle  ddca_dh,
+      const DDCA_Display_Handle ddca_dh,
       const char *         profile_values_string)
 {
    bool debug = false;

@@ -1167,7 +1167,7 @@ ddca_get_display_watch_settings(DDCA_DW_Settings * settings_buffer) {
 
 
 DDCA_Status
-ddca_set_display_watch_settings(DDCA_DW_Settings * settings_buffer) {
+ddca_set_display_watch_settings(const DDCA_DW_Settings * settings_buffer) {
    bool debug = false;
    API_PROLOGX(debug, NORESPECT_QUIESCE, "Starting");
 
@@ -1178,7 +1178,7 @@ ddca_set_display_watch_settings(DDCA_DW_Settings * settings_buffer) {
       save_thread_error_detail(new_ddca_error_detail(DDCRC_ARG, "NULL pointer for settings_buffer"));
    }
    else {
-      ddcrc = dw_set_display_watch_settings(&dw_ctx, settings_buffer);
+      ddcrc = dw_set_display_watch_settings(&dw_ctx,settings_buffer);
    }
 #else
    DDCA_Status ddcrc = DDCRC_UNIMPLEMENTED;

@@ -30,7 +30,7 @@ Error_Info * dw_redetect_displays(DW_Context *ctx);
 bool         dw_is_running_under_powerdevil();
 bool         dw_is_watch_displays_executing();
 void         dw_get_display_watch_settings(DW_Context *ctx, DDCA_DW_Settings * settings_buffer);
-DDCA_Status  dw_set_display_watch_settings(DW_Context *ctx, DDCA_DW_Settings * settings_buffer);
+DDCA_Status  dw_set_display_watch_settings(DW_Context *ctx, const DDCA_DW_Settings * settings_buffer);
 void         init_dw_main();
 
 #endif /* DW_MAIN_H_ */

@@ -542,7 +542,7 @@ void dw_get_display_watch_settings(DW_Context *ctx, DDCA_DW_Settings * settings)
  *
  *  @param settings  #DDCA_DW_Settings struct containing the parameters
  */
-DDCA_Status dw_set_display_watch_settings(DW_Context *ctx, DDCA_DW_Settings * settings) {
+DDCA_Status dw_set_display_watch_settings(DW_Context *ctx, const DDCA_DW_Settings * settings) {
    assert(settings);
    // dw_ctx.udev_loop_ms   =     settings->udev_watch_udev_interval_millisec;
    ctx->poll_loop_ms   =     settings->poll_watch_interval_millisec;
