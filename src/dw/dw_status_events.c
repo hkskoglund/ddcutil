@@ -54,6 +54,33 @@ static_assert(sizeof(DDCA_Display_Status_Event) ==
 //
 
 static GThreadPool * callback_pool = NULL;
+static GCond         callback_idle_cond;
+
+/**
+ * @brief Number of callback tasks currently in the thread pool queue or executing.
+ * Access is synchronized via display_detection_callbacks_mutex.
+ */
+static gint          in_flight_callbacks = 0;
+
+/** List of registered callback functions. */
+static GPtrArray*    display_detection_callbacks = NULL;
+
+/** Mutex protecting the callback list and thread pool state. */
+static GMutex        display_detection_callbacks_mutex;
+
+/**
+ * @brief Flag indicating if the status events subsystem is initialized and ready for use.
+ * Set to true in init_dw_status_events() and false in deinit_dw_status_events().
+ * Guards access to the thread pool and callback list.
+ */
+static bool          status_events_initialized = false;
+
+/**
+ * @brief Flag indicating if the underlying GMutex/GCond have been initialized.
+ * Once set to true, they remain valid until deinit_dw_status_events(wait=true) is called.
+ * This allows for re-initialization of the subsystem if deinit was called without waiting.
+ */
+static bool          mutex_init_done = false;
 
 /** Frees a callback queue entry and marks it as invalid.
  *  @param entry Pointer to the entry to free.
@@ -65,7 +92,7 @@ void dw_free_callback_queue_entry(Callback_Queue_Entry * entry) {
       if (entry->dref) {
          dref_unref(entry->dref);
       }
-      free(entry);
+      g_free(entry);
    }
 }
 
@@ -109,6 +136,15 @@ static void dw_execute_callback_pool_func(gpointer data, gpointer user_data) {
       unlock_all_displays_for_current_thread();
    }
 
+   g_mutex_lock(&display_detection_callbacks_mutex);
+   in_flight_callbacks--;
+   if (in_flight_callbacks == 0) {
+      // Signal waiting threads that the subsystem is now idle.
+      // This is used by dw_status_events_wait_idle.
+      g_cond_signal(&callback_idle_cond);
+   }
+   g_mutex_unlock(&display_detection_callbacks_mutex);
+
    if (traced_function_stack_enabled) {
       pop_traced_function(__func__);
    }
@@ -120,36 +156,31 @@ void dw_status_events_wait_idle() {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
-   int wait_ms = 0;
-   const int timeout_ms = 10000; // 10 seconds timeout safety
+   // Subsystem must be initialized and active to wait for idle state.
+   if (!status_events_initialized) {
+      DBGTRC_DONE(debug, TRACE_GROUP, "Subsystem not initialized");
+      return;
+   }
 
-   while (wait_ms < timeout_ms) {
-      bool queue_empty = !callback_pool || g_thread_pool_unprocessed(callback_pool) == 0;
-      bool threads_idle = active_callback_thread_ct(&dw_ctx) == 0;
+   g_mutex_lock(&display_detection_callbacks_mutex);
+   gint64 end_time = g_get_monotonic_time() + 10 * G_TIME_SPAN_SECOND;
 
-      if (queue_empty && threads_idle)
+   while (in_flight_callbacks > 0) {
+      if (!g_cond_wait_until(&callback_idle_cond, &display_detection_callbacks_mutex, end_time)) {
+         SYSLOG2(DDCA_SYSLOG_ERROR, "Timed out waiting for callback worker to become idle (%d in-flight)",
+                 in_flight_callbacks);
          break;
-
-      g_usleep(100 * 1000); // 100ms
-      wait_ms += 100;
+      }
    }
+   g_mutex_unlock(&display_detection_callbacks_mutex);
 
-   if (wait_ms >= timeout_ms) {
-      SYSLOG2(DDCA_SYSLOG_ERROR, "Timed out waiting for callback worker to become idle (%d pending, %d active)",
-              callback_pool ? g_thread_pool_unprocessed(callback_pool) : 0,
-              active_callback_thread_ct(&dw_ctx));
-   }
-
-   DBGTRC_DONE(debug, TRACE_GROUP, "Waited %d ms", wait_ms);
+   DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
 
 //
 // Display Status Events
 //
-
-GPtrArray* display_detection_callbacks = NULL;
-GMutex     display_detection_callbacks_mutex;
 
 /** Registers a display status change event callback.
  *  This is the internal implementation of ddca_register_display_status_callback().
@@ -163,6 +194,12 @@ GMutex     display_detection_callbacks_mutex;
 DDCA_Status dw_register_display_status_callback(DDCA_Display_Status_Callback_Func func) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "func=%p", func);
+
+   // Ensure the subsystem is initialized before proceeding.
+   if (!status_events_initialized) {
+      DBGTRC_RET_DDCRC(debug, TRACE_GROUP, DDCRC_INVALID_OPERATION, "Subsystem not initialized");
+      return DDCRC_INVALID_OPERATION;
+   }
 
    g_mutex_lock(&display_detection_callbacks_mutex);
    generic_register_callback(&display_detection_callbacks, func);
@@ -183,6 +220,12 @@ DDCA_Status dw_register_display_status_callback(DDCA_Display_Status_Callback_Fun
 DDCA_Status dw_unregister_display_status_callback(DDCA_Display_Status_Callback_Func func) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "func=%p", func);
+
+   // Ensure the subsystem is initialized before proceeding.
+   if (!status_events_initialized) {
+      DBGTRC_RET_DDCRC(debug, TRACE_GROUP, DDCRC_INVALID_OPERATION, "Subsystem not initialized");
+      return DDCRC_INVALID_OPERATION;
+   }
 
    g_mutex_lock(&display_detection_callbacks_mutex);
    DDCA_Status result = DDCRC_INVALID_OPERATION;
@@ -254,7 +297,8 @@ void dw_emit_display_status_record(
       Display_Ref * dref)
 {
    bool debug = false;
-   if (ctx->watch_cancellable && g_cancellable_is_cancelled(ctx->watch_cancellable)) {
+   if (!status_events_initialized || 
+       (ctx->watch_cancellable && g_cancellable_is_cancelled(ctx->watch_cancellable))) {
       // Note: we do NOT unref dref here as the caller retains ownership.
       return;
    }
@@ -263,18 +307,33 @@ void dw_emit_display_status_record(
    SYSLOG2(DDCA_SYSLOG_NOTICE, "Emitting %s",  display_status_event_repr_t(evt));
 
    g_mutex_lock(&display_detection_callbacks_mutex);
-   if (callback_pool && display_detection_callbacks) {
+   if (status_events_initialized && callback_pool && display_detection_callbacks) {
       guint callback_ct = display_detection_callbacks->len;
       if (callback_ct > 0) {
          SYSLOG2(DDCA_SYSLOG_NOTICE, "Queuing %d callback invocations", callback_ct);
          for (guint ndx = 0; ndx < callback_ct; ndx++)  {
-            Callback_Queue_Entry * cqe = calloc(1, sizeof (Callback_Queue_Entry));
+            Callback_Queue_Entry * cqe = g_new0(Callback_Queue_Entry, 1);
+
             memcpy(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4);
             cqe->event = evt;
             cqe->func = (DDCA_Display_Status_Callback_Func) g_ptr_array_index(display_detection_callbacks, ndx);
             cqe->dref = dref;
-            dref_ref(dref); // Each entry holds its own reference
-            g_thread_pool_push(callback_pool, cqe, NULL);
+
+            if (dref) {
+               dref_ref(dref); // Each entry holds its own reference
+            }
+
+            GError * error = NULL;
+            if (!g_thread_pool_push(callback_pool, cqe, &error)) {
+               SYSLOG2(DDCA_SYSLOG_ERROR, "Failed to push task to callback pool: %s", 
+                       error ? error->message : "Unknown error");
+               if (error) {
+                  g_error_free(error);
+               }
+               dw_free_callback_queue_entry(cqe);
+            } else {
+               in_flight_callbacks++;
+            }
          }
       }
       DBGTRC_DONE(debug, TRACE_GROUP, "Queued %u event callback(s)", callback_ct);
@@ -328,13 +387,26 @@ void dw_emit_display_status_event(
  *  Allocates the callback queue and starts the worker thread.
  */
 void init_dw_status_events() {
+   if (!mutex_init_done) {
+      g_mutex_init(&display_detection_callbacks_mutex);
+      g_cond_init(&callback_idle_cond);
+      mutex_init_done = true;
+   }
+
+   g_mutex_lock(&display_detection_callbacks_mutex);
+   if (status_events_initialized) {
+      g_mutex_unlock(&display_detection_callbacks_mutex);
+      return;
+   }
+
    RTTI_ADD_FUNC(dw_create_display_status_event);
    RTTI_ADD_FUNC(dw_emit_display_status_event);
    RTTI_ADD_FUNC(dw_emit_display_status_record);
    RTTI_ADD_FUNC(dw_register_display_status_callback);
    RTTI_ADD_FUNC(dw_unregister_display_status_callback);
    RTTI_ADD_FUNC(dw_status_events_wait_idle);
-   g_mutex_init(&display_detection_callbacks_mutex);
+
+   in_flight_callbacks = 0;
 
    callback_pool = g_thread_pool_new(
          dw_execute_callback_pool_func,
@@ -342,6 +414,9 @@ void init_dw_status_events() {
          1,     // Limit to 1 thread to ensure sequential processing of hotplug events
          FALSE, // Not exclusive
          NULL);
+
+   status_events_initialized = true;
+   g_mutex_unlock(&display_detection_callbacks_mutex);
 }
 
 /** Shuts down the status events subsystem.
@@ -349,20 +424,32 @@ void init_dw_status_events() {
  *  and drains any remaining events from the queue.
  */
 void deinit_dw_status_events(bool wait) {
+
+   if (!status_events_initialized) return;
+
    g_mutex_lock(&display_detection_callbacks_mutex);
+   // Transition to non-initialized state to block further API calls.
+   status_events_initialized = false;
+   
    // Clear callbacks to prevent further queuing attempts while we drain
    if (display_detection_callbacks) {
       g_ptr_array_free(display_detection_callbacks, TRUE);
       display_detection_callbacks = NULL;
    }
 
-   if (callback_pool) {
-      // immediate=FALSE means it finishes unprocessed items if wait=TRUE
-      g_thread_pool_free(callback_pool, !wait, wait);
-      callback_pool = NULL;
-   }
+   GThreadPool * pool_to_free = callback_pool;
+   callback_pool = NULL;
    g_mutex_unlock(&display_detection_callbacks_mutex);
 
-   // Clean up system resources bound to mutexes
-   g_mutex_clear(&display_detection_callbacks_mutex);
+   if (pool_to_free) {
+      // immediate=FALSE means it finishes unprocessed items if wait=TRUE
+      g_thread_pool_free(pool_to_free, !wait, wait);
+   }
+
+   if (wait) {
+      // Clean up system resources bound to mutexes only if we waited for threads
+      g_cond_clear(&callback_idle_cond);
+      g_mutex_clear(&display_detection_callbacks_mutex);
+      mutex_init_done = false;
+   }
 }
