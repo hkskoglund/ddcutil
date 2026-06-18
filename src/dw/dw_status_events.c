@@ -318,6 +318,9 @@ void dw_emit_display_status_record(
    if (subsystem_state == STATUS_EVENTS_RUNNING && callback_pool && display_detection_callbacks) {
       guint callback_ct = display_detection_callbacks->len;
       if (callback_ct > 0) {
+         // Increment first, and decrement on failure to ensure exception-safe accounting.
+         // This must be done while holding the mutex.
+         in_flight_callbacks += callback_ct;
          SYSLOG2(DDCA_SYSLOG_NOTICE, "Queuing %d callback invocations", callback_ct);
          for (guint ndx = 0; ndx < callback_ct; ndx++)  {
             Callback_Queue_Entry * cqe = g_new0(Callback_Queue_Entry, 1);
@@ -338,10 +341,11 @@ void dw_emit_display_status_record(
                if (error) {
                   g_error_free(error);
                }
+               // Rollback the counter for this failed push
+               in_flight_callbacks--;
                dw_free_callback_queue_entry(cqe);
-            } else {
-               in_flight_callbacks++;
             }
+            // If push succeeded, in_flight_callbacks remains incremented.
          }
       }
       DBGTRC_DONE(debug, TRACE_GROUP, "Queued %u event callback(s)", callback_ct);
