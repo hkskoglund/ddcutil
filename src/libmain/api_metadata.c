@@ -106,78 +106,6 @@ ddca_feature_list_id_name(
 }
 
 
-#ifdef NEVER_PUBLISHED
-DDCA_Status
-ddca_get_feature_list(
-      DDCA_Feature_Subset_Id  feature_subset_id,
-      DDCA_MCCS_Version_Spec  vspec,
-      bool                    include_table_features,
-      DDCA_Feature_List*      p_feature_list)   // location to fill in
-{
-   bool debug = false;
-   DBGMSF(debug, "Starting. feature_subset_id=%d, vcp_version=%d.%d, include_table_features=%s, p_feature_list=%p",
-          feature_subset_id, vspec.major, vspec.minor, sbool(include_table_features), p_feature_list);
-
-   DDCA_Status ddcrc = 0;
-   // Whether a feature is a table feature can vary by version, so can't
-   // specify VCP_SPEC_ANY to request feature ids in any version
-   if (!vcp_version_is_valid(vspec, /* allow unknown */ false)) {
-      ddcrc = -EINVAL;
-      ddca_feature_list_clear(p_feature_list);
-      goto bye;
-   }
-   VCP_Feature_Subset subset = VCP_SUBSET_NONE;  // pointless initialization to avoid compile warning
-   switch (feature_subset_id) {
-   case DDCA_SUBSET_KNOWN:
-      subset = VCP_SUBSET_KNOWN;
-      break;
-   case DDCA_SUBSET_COLOR:
-      subset = VCP_SUBSET_COLOR;
-      break;
-   case DDCA_SUBSET_PROFILE:
-      subset = VCP_SUBSET_PROFILE;
-      break;
-   case DDCA_SUBSET_MFG:
-      subset = VCP_SUBSET_MFG;
-      break;
-   case DDCA_SUBSET_UNSET:
-      subset = VCP_SUBSET_NONE;
-      break;
-   }
-   Feature_Set_Flags feature_flags = 0x00;
-   if (!include_table_features)
-      feature_flags |= FSF_NOTABLE;
-   VCP_Feature_Set fset = create_feature_set(subset, vspec, feature_flags);
-   // VCP_Feature_Set fset = create_feature_set(subset, vspec, !include_table_features);
-
-   // TODO: function variant that takes result location as a parm, avoid memcpy
-   DDCA_Feature_List result = feature_list_from_feature_set(fset);
-   memcpy(p_feature_list, &result, sizeof(DDCA_Feature_List));
-   free_vcp_feature_set(fset);
-
-#ifdef NO
-   DBGMSG("feature_subset_id=%d, vspec=%s, returning:",
-          feature_subset_id, format_vspec(vspec));
-   rpt_hex_dump(result.bytes, 32, 1);
-   for (int ndx = 0; ndx <= 255; ndx++) {
-      uint8_t code = (uint8_t) ndx;
-      if (ddca_feature_list_test(&result, code))
-         printf("%02x ", code);
-   }
-   printf("\n");
-#endif
-
-bye:
-   DBGMSF(debug, "Done. Returning: %s", psc_desc(ddcrc));
-   if (debug)
-      rpt_hex_dump((Byte*) p_feature_list, 32, 1);
-   return ddcrc;
-
-}
-#endif
-
-
-
 DDCA_Feature_List
 feature_list_from_dyn_feature_set(Dyn_Feature_Set * fset)
 {
@@ -185,7 +113,6 @@ feature_list_from_dyn_feature_set(Dyn_Feature_Set * fset)
    DBGTRC_STARTING(debug, TRACE_GROUP, "feature_set = %p -> %s",
          (void*)fset, feature_subset_name(fset->subset));
    if (IS_DBGTRC(debug, TRACE_GROUP)) {
-      // show_backtrace(2);
       dbgrpt_dyn_feature_set(fset, false, 1);
    }
 
@@ -197,32 +124,12 @@ feature_list_from_dyn_feature_set(Dyn_Feature_Set * fset)
 
       feature_list_add(&vcplist, vcp_entry->feature_code);
 
-#ifdef OLD
-      uint8_t vcp_code = vcp_entry->feature_code;
-      // DBGMSG("Setting feature: 0x%02x", vcp_code);
-      int flagndx   = vcp_code >> 3;
-      int shiftct   = vcp_code & 0x07;
-      Byte flagbit  = 0x01 << shiftct;
-      // printf("(%s) vcp_code=0x%02x, flagndx=%d, shiftct=%d, flagbit=0x%02x\n",
-      //        __func__, vcp_code, flagndx, shiftct, flagbit);
-      vcplist.bytes[flagndx] |= flagbit;
-      // uint8_t bval = vcplist.bytes[flagndx];
-      // printf("(%s) vcplist.bytes[%d] = 0x%02x\n",  __func__, flagndx, bval);
-#endif
    }
 
    DBGTRC_RET_STRING(debug, TRACE_GROUP, feature_list_string(&vcplist, "", ","), "");
-#ifdef OLD
-   if (debug || IS_TRACING()) {
-      DBGMSG("Returning: %s", feature_list_string(&vcplist, "", ","));
-      // rpt_hex_dump(vcplist.bytes, 32, 1);
-   }
-#endif
 
    return vcplist;
 }
-
-
 
 DDCA_Status
 ddca_get_feature_list_by_dref(
@@ -249,10 +156,6 @@ ddca_get_feature_list_by_dref(
                DDCA_MCCS_Version_Spec vspec = // dref->vcp_version;
                                              get_vcp_version_by_dref(dref);
                DBGMSF(debug, "vspec=%s", format_vspec_verbose(vspec) );
-               // redundant:
-               // assert( !vcp_version_eq( vspec, DDCA_VSPEC_UNQUERIED) );
-               // Whether a feature is a table feature can vary by version, so can't
-               // specify VCP_SPEC_ANY to request feature ids in any version
                assert(vcp_version_is_valid(vspec, /* allow unknown */ false));
 
                switch (feature_set_id) {
@@ -290,9 +193,6 @@ ddca_get_feature_list_by_dref(
                if (!include_table_features)
                   flags |= FSF_NOTABLE;
                Dyn_Feature_Set * fset = dyn_create_feature_set(subset, dref, flags);
-               // VCP_Feature_Set fset = create_feature_set(subset, vspec, !include_table_features);
-
-               // TODO: function variant that takes result location as a parm, avoid memcpy
                DDCA_Feature_List result = feature_list_from_dyn_feature_set(fset);
                memcpy(feature_list_loc, &result, sizeof(DDCA_Feature_List));
                dyn_free_feature_set(fset);
@@ -301,7 +201,6 @@ ddca_get_feature_list_by_dref(
 
    DBGTRC_NOPREFIX(debug, TRACE_GROUP,
           "Feature list: %s", feature_list_string(feature_list_loc, "", ","));
-      // rpt_hex_dump((Byte*) p_feature_list, 32, 1);
    API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, psc, "feature_set_id=%d=0x%08x=%s, subset=%d=%s",
          feature_set_id, feature_set_id, ddci_feature_list_id_name(feature_set_id),
          subset, feature_subset_name(subset));
@@ -344,41 +243,6 @@ ddca_feature_list_and_not(
 }
 
 
-#ifdef UNPUBLISHED
-// no real savings in client code
-// sample use:
-// int codect;
-//  uint8_t feature_codes[256];
-// ddca_feature_list_to_codes(&vcplist2, &codect, feature_codes);
-// printf("\nFeatures in feature set COLOR:  ");
-// for (int ndx = 0; ndx < codect; ndx++) {
-//       printf(" 0x%02x", feature_codes[ndx]);
-// }
-// puts("");
-
-/** Converts a feature list into an array of feature codes.
- *
- *  @param[in]  vcplist   pointer to feature list
- *  @param[out] p_codect  address where to return count of feature codes
- *  @param[out] vcp_codes address of 256 byte buffer to receive codes
- */
-
-void ddca_feature_list_to_codes(
-      DDCA_Feature_List* vcplist,
-      int*               codect,
-      uint8_t            vcp_codes[256])
-{
-   int ctr = 0;
-   for (int ndx = 0; ndx < 256; ndx++) {
-      if (ddca_feature_list_contains(vcplist, ndx)) {
-         vcp_codes[ctr++] = ndx;
-      }
-   }
-   *codect = ctr;
-}
-#endif
-
-
 int
 ddca_feature_list_count(
       DDCA_Feature_List feature_list)
@@ -400,35 +264,6 @@ ddca_feature_list_string(
 //
 // Feature Metadata
 //
-
-
-#ifdef NEVER_RELEASED
-DDCA_Status
-ddca_get_simplified_feature_info(
-      DDCA_Vcp_Feature_Code         feature_code,
-      DDCA_MCCS_Version_Spec        vspec,
- //   DDCA_MCCS_Version_Id          mccs_version_id,
-      DDCA_Feature_Metadata *   info)
-{
-   DDCA_Status psc = DDCRC_ARG;
-   DDCA_Version_Feature_Info * full_info =  get_version_feature_info_by_vspec(
-         feature_code,
-         vspec,
-         false,                       // with_default
-         true);                       // false => version specific, true=> version sensitive
-   if (full_info) {
-      info->feature_code  = feature_code;
-      info->vspec         = vspec;
-      info->version_id    = full_info->version_id;    // keep?
-      info->feature_flags = full_info->feature_flags;
-
-      free_version_feature_info(full_info);
-      psc = 0;
-   }
-   return psc;
-}
-#endif
-
 
 
 // UNPUBLISHED
@@ -456,10 +291,8 @@ ddca_get_feature_flags_by_vspec(
    free_thread_error_detail();
    API_PROLOGX(debug, NORESPECT_QUIESCE, "");
    DDCA_Status psc = DDCRC_ARG;
-   // assert(feature_flags);
    API_PRECOND_W_EPILOG(feature_flags);
    if (vcp_version_is_valid(vspec, /*unknown_ok*/ true)) {
-//    DDCA_Version_Feature_Info * full_info =  get_version_feature_info_by_vspec(
       Display_Feature_Metadata * dfm =  get_version_feature_info_by_vspec_dfm(
             feature_code,
             vspec,
@@ -467,9 +300,6 @@ ddca_get_feature_flags_by_vspec(
             true);                       // false => version specific, true=> version sensitive
       if (dfm) {
          *feature_flags = dfm->version_feature_flags;
-         // if (dfm->global_feature_flags & DDCA_PERSISTENT_METADATA)
-         //    *feature_flags |= DDCA_PERSISTENT_METADATA;
-         // free_version_feature_info(full_info);
          dfm_free(dfm);
          psc = 0;
       }
@@ -479,51 +309,6 @@ ddca_get_feature_flags_by_vspec(
    }
    API_EPILOG_RET_DDCRC(debug, false, psc, "");
 }
-
-
-#ifdef NEVER_RELEASED
-DDCA_Status
-ddca_get_feature_flags_by_version_id(
-      DDCA_Vcp_Feature_Code         feature_code,
- //   DDCA_MCCS_Version_Spec        vspec,
-      DDCA_MCCS_Version_Id          mccs_version_id,
-      DDCA_Feature_Flags *          feature_flags)
-{
-   free_thread_error_detail();
-   DDCA_Status psc = DDCRC_ARG;
-   DDCA_Version_Feature_Info * full_info =  get_version_feature_info_by_version_id(
-         feature_code,
-         mccs_version_id,
-         false,                       // with_default
-         true);                       // false => version specific, true=> version sensitive
-   if (full_info) {
-      *feature_flags = full_info->feature_flags;
-      free_version_feature_info(full_info);
-      psc = 0;
-   }
-   return psc;
-}
-#endif
-
-#ifdef NO
-DDCA_Status
-ddca_get_highest_version_sl_values(
-      DDCA_Vcp_Feature_Code       feature_code,
-      DDCA_Feature_Value_Entry ** sl_table_loc)
-{
-   DDCA_Status rc = DDCRC_NOT_FOUND;
-   DDCA_Feature_Value_Entry * result = NULL;
-   VCP_Feature_Table_Entry * vfte = vcp_find_feature_by_hexid(feature_code);
-   if (vfte) {
-      result = get_highest_version_sl_values(vfte);
-      rc = DDCRC_OK;
-   }
-   *sl_table_loc = result;
-   return rc;
-}
-#endif
-
-
 
 DDCA_Status
 ddca_get_feature_metadata_by_vspec(
@@ -547,7 +332,6 @@ ddca_get_feature_metadata_by_vspec(
                create_default_if_not_found,
                true);        // false => version specific, true=> version sensitive
    if (dfm) {
-      // DBGMSG("Reading full_info");
       meta = dfm_to_ddca_feature_metadata(dfm);
       if (!meta) {
          psc = DDCRC_OTHER;
@@ -615,8 +399,6 @@ ddca_get_feature_metadata_by_dh(
       DDCA_Feature_Metadata **    metadata_loc)
 {
    bool debug = false;
-   // if (feature_code == 0xca)
-   //    debug =  true;
    free_thread_error_detail();
    API_PROLOGX(debug, RESPECT_QUIESCE,
           "feature_code=0x%02x, ddca_dh=%p->%s, create_default_if_not_found=%s, metadata_loc=%p",
@@ -651,23 +433,6 @@ ddca_get_feature_metadata_by_dh(
    API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, psc, "");
 }
 
-
-#ifdef OLD
-// frees the contents of info, not info itself
-DDCA_Status
-ddca_free_feature_metadata_contents(DDCA_Feature_Metadata info) {
-   if ( memcmp(info.marker, DDCA_FEATURE_METADATA_MARKER, 4) == 0) {
-      if (info.feature_flags & DDCA_SYNTHETIC_VCP_FEATURE_TABLE_ENTRY) {
-         free(info.feature_name);
-         free(info.feature_desc);
-      }
-      info.marker[3] = 'x';
-   }
-   return 0;
-}
-#endif
-
-
 void
 ddca_free_feature_metadata(DDCA_Feature_Metadata* metadata) {
    bool debug = false;
@@ -696,183 +461,10 @@ ddca_get_feature_name(DDCA_Vcp_Feature_Code feature_code) {
 }
 
 
-#ifdef DEPRECATED
-// deprecated
-char *
-ddca_feature_name_by_vspec(
-      DDCA_Vcp_Feature_Code    feature_code,
-      DDCA_MCCS_Version_Spec   vspec,
-      DDCA_Monitor_Model_Key * p_mmid)  // currently ignored
-{
-   char * result = get_feature_name_by_id_and_vcp_version(feature_code, vspec);
-   return result;
-}
-#endif
-
-
-#ifdef NEVER_RELEASED
-/** \deprecated */
-char *
-ddca_feature_name_by_version_id(
-      DDCA_Vcp_Feature_Code  feature_code,
-      DDCA_MCCS_Version_Id   mccs_version_id)
-{
-   DDCA_MCCS_Version_Spec vspec = mccs_version_id_to_spec(mccs_version_id);
-   char * result = get_feature_name_by_id_and_vcp_version(feature_code, vspec);
-   return result;
-}
-#endif
-
-
-#ifdef DEPRECATED
-/** Gets the VCP feature name, which may vary by MCCS version and monitor model.
- *
- * @param[in]  feature_code  feature code
- * @param[in]  dref          display reference
- * @param[out] name_loc      where to return pointer to feature name (do not free)
- * @return     status code
- *
- * @since 0.9.2
- */
-__attribute__ ((deprecated ("use ddca_get_feature_metadata_by_dref()")))
-DDCA_Status
-ddca_get_feature_name_by_dref(
-      DDCA_Vcp_Feature_Code  feature_code,
-      DDCA_Display_Ref       dref,
-      char **                name_loc);
-
-
-// deprecated
-DDCA_Status
-ddca_get_feature_name_by_dref(
-      DDCA_Vcp_Feature_Code  feature_code,
-      DDCA_Display_Ref       ddca_dref,
-      char **                name_loc)
-{
-   bool debug = false;
-   API_PROLOG(debug, "feature_code = 0x%02x", feature_code);
-   DDCA_Status psc = 0;
-   WITH_VALIDATED_DR3(ddca_dref, psc,
-         {
-               //*name_loc = ddca_feature_name_by_vspec(feature_code, dref->vcp_version, dref->mmid);
-               *name_loc = get_feature_name_by_id_and_vcp_version(feature_code,
-                     get_vcp_version_by_dref(dref)    //dref->vcp_version
-                     );
-               if (!*name_loc)
-                  psc = DDCRC_ARG;
-         }
-   )
-   API_EPILOG_RET_DDCRC(debug, psc, "");
-}
-#endif
 
 //
 // Display Inquiry
 //
-
-#ifdef UNUSED
-// unpublished
-DDCA_Status
-ddca_get_simple_sl_value_table_by_vspec(
-      DDCA_Vcp_Feature_Code          feature_code,
-      DDCA_MCCS_Version_Spec         vspec,
-      const DDCA_Monitor_Model_Key * p_mmid,   // currently ignored
-      DDCA_Feature_Value_Entry**     value_table_loc)
-{
-   bool debug = false;
-   DDCA_Status rc = 0;
-   *value_table_loc = NULL;
-   DBGMSF(debug, "feature_code = 0x%02x, vspec=%d.%d", feature_code, vspec.major, vspec.minor);
-   assert(value_table_loc);
-   free_thread_error_detail();
-
-   if (!vcp_version_is_valid(vspec, /* unknown_ok */ true)) {
-      rc = DDCRC_ARG;
-      goto bye;
-   }
-
-   VCP_Feature_Table_Entry * pentry = vcp_find_feature_by_hexid(feature_code);
-   if (!pentry) {
-        *value_table_loc = NULL;
-        rc = DDCRC_UNKNOWN_FEATURE;
-  }
-  else {
-     DDCA_Version_Feature_Flags vflags = get_version_sensitive_feature_flags(pentry, vspec);
-     if (!(vflags & DDCA_SIMPLE_NC)) {
-        *value_table_loc = NULL;
-        rc = DDCRC_INVALID_OPERATION;
-     }
-     else  {
-        DDCA_Feature_Value_Entry * table = get_version_sensitive_sl_values(pentry, vspec);
-        // DDCA_Feature_Value_Entry * table = get_highest_version_sl_values(pentry);
-        DDCA_Feature_Value_Entry * table2 = (DDCA_Feature_Value_Entry*) table;    // identical definitions
-        *value_table_loc = table2;
-        rc = 0;
-        DDCA_Feature_Value_Entry * cur = table2;
-        if (debug) {
-           while (cur->value_name) {
-              DBGMSG("   0x%02x - %s", cur->value_code, cur->value_name);
-              cur++;
-           }
-        }
-     }
-  }
-
-bye:
-   DBGMSF(debug, "Done.     *pvalue_table=%p, returning %s", *value_table_loc, psc_desc(rc));
-   assert ( (rc==0 && *value_table_loc) || (rc!=0 && !*value_table_loc) );
-   return rc;
-}
-#endif
-
-
-#ifdef UNUSED
-// for now, just gets SL value table based on the vspec of the display ref,
-// eventually handle dynamically assigned monitor specs
-DDCA_Status
-ddca_get_simple_sl_value_table_by_dref(
-      DDCA_Vcp_Feature_Code      feature_code,
-      DDCA_Display_Ref           ddca_dref,
-      DDCA_Feature_Value_Entry** value_table_loc)
-{
-   WITH_DR(ddca_dref,
-      {
-         assert(value_table_loc);
-         psc = ddca_get_simple_sl_value_table_by_vspec(
-                  feature_code, dref->vcp_version_old, dref->mmid, value_table_loc);
-         assert ( (psc==0 && *value_table_loc) || (psc!=0 && !*value_table_loc) );
-      }
-   )
-}
-#endif
-
-
-#ifdef UNUSED
-DDCA_Status
-ddca_get_simple_sl_value_table(
-      DDCA_Vcp_Feature_Code      feature_code,
-      DDCA_MCCS_Version_Id       mccs_version_id,
-      DDCA_Feature_Value_Entry** value_table_loc)
-{
-   bool debug = false;
-   DDCA_Status rc = 0;
-   assert(value_table_loc);
-   *value_table_loc = NULL;
-   DDCA_MCCS_Version_Spec vspec = mccs_version_id_to_spec(mccs_version_id);
-   DBGMSF(debug, "feature_code = 0x%02x, mccs_version_id=%d, vspec=%d.%d",
-                 feature_code, mccs_version_id, vspec.major, vspec.minor);
-
-   rc = ddca_get_simple_sl_value_table_by_vspec(
-           feature_code, vspec, &DDCA_UNDEFINED_MONITOR_MODEL_KEY,  value_table_loc);
-
-   DBGMSF(debug, "Done.     *value_table_loc=%p, returning %s", *value_table_loc, psc_desc(rc));
-   assert ( (rc==0 && *value_table_loc) || (rc!=0 && !*value_table_loc) );
-   return rc;
-}
-
-#endif
-
-// typedef void * Feature_Value_Table;   // temp
 
 
 DDCA_Status
@@ -884,8 +476,6 @@ ddca_get_simple_nc_feature_value_name_by_table(
    bool debug = false;
    free_thread_error_detail();
    API_PROLOGX(debug, NORESPECT_QUIESCE, "feature_value_table = %p, feature_value = 0x%02x", feature_value_table, feature_value);
-   // DBGMSG("feature_value_table=%p", feature_value_table);
-   // DBGMSG("*feature_value_table=%p", *feature_value_table);
    DDCA_Status rc = 0;
 
    assert(value_name_loc);
@@ -897,51 +487,6 @@ ddca_get_simple_nc_feature_value_name_by_table(
    API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, rc, "");
 }
 
-
-#ifdef UNUSED
-DDCA_Status
-ddca_get_simple_nc_feature_value_name_by_vspec(
-      DDCA_Vcp_Feature_Code    feature_code,
-      DDCA_MCCS_Version_Spec   vspec,    // needed because value lookup mccs version dependent
-      const DDCA_Monitor_Model_Key * p_mmid,
-      uint8_t                  feature_value,
-      char**                   feature_name_loc)
-{
-   assert(feature_name_loc);
-   free_thread_error_detail();
-   DDCA_Feature_Value_Entry * feature_value_entries = NULL;
-
-   // this should be a function in vcp_feature_codes:
-   DDCA_Status rc = ddca_get_simple_sl_value_table_by_vspec(
-                      feature_code, vspec, p_mmid, &feature_value_entries);
-   if (rc == 0) {
-      // DBGMSG("&feature_value_entries = %p", &feature_value_entries);
-      rc = ddca_get_simple_nc_feature_value_name_by_table(feature_value_entries, feature_value, feature_name_loc);
-   }
-   assert ( (rc==0 && *feature_name_loc) || (rc!=0 && !*feature_name_loc) );
-   return rc;
-}
-#endif
-
-#ifdef UNUSED
-// deprecated
-DDCA_Status
-ddca_get_simple_nc_feature_value_name_by_display(
-      DDCA_Display_Handle    ddca_dh,    // needed because value lookup mccs version dependent
-      DDCA_Vcp_Feature_Code  feature_code,
-      uint8_t                feature_value,
-      char**                 feature_name_loc)
-{
-   WITH_DH(ddca_dh,  {
-         DDCA_MCCS_Version_Spec vspec = get_vcp_version_by_dh(dh);
-         DDCA_Monitor_Model_Key * p_mmid = dh->dref->mmid;
-         return ddca_get_simple_nc_feature_value_name_by_vspec(
-                   feature_code, vspec, p_mmid, feature_value, feature_name_loc);
-      }
-   );
-}
-#endif
-
 void
 ddca_dbgrpt_feature_metadata(
       const DDCA_Feature_Metadata * md,
@@ -949,9 +494,7 @@ ddca_dbgrpt_feature_metadata(
 {
    bool debug = false;
    API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "");
-   // rpt_push_output_dest(stdout);
    dbgrpt_ddca_feature_metadata((DDCA_Feature_Metadata *)md, depth);
-   // rpt_pop_output_dest();
    API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
 }
 
@@ -1040,7 +583,6 @@ void init_api_metadata() {
    RTTI_ADD_FUNC(ddca_get_feature_metadata_by_vspec);
    RTTI_ADD_FUNC(ddca_get_feature_metadata_by_dref);
    RTTI_ADD_FUNC(ddca_get_feature_metadata_by_dh);
-   // RTTI_ADD_FUNC(ddca_get_feature_name_by_dref); // error because deprecated
    RTTI_ADD_FUNC(ddca_get_simple_nc_feature_value_name_by_table);
    RTTI_ADD_FUNC(ddca_enable_udf);
    RTTI_ADD_FUNC(ddca_is_udf_enabled);
