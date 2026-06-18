@@ -152,7 +152,7 @@ ddca_get_feature_list(
 
    // TODO: function variant that takes result location as a parm, avoid memcpy
    DDCA_Feature_List result = feature_list_from_feature_set(fset);
-   memcpy(p_feature_list, &result, 32);
+   memcpy(p_feature_list, &result, sizeof(DDCA_Feature_List));
    free_vcp_feature_set(fset);
 
 #ifdef NO
@@ -294,7 +294,7 @@ ddca_get_feature_list_by_dref(
 
                // TODO: function variant that takes result location as a parm, avoid memcpy
                DDCA_Feature_List result = feature_list_from_dyn_feature_set(fset);
-               memcpy(feature_list_loc, &result, 32);
+               memcpy(feature_list_loc, &result, sizeof(DDCA_Feature_List));
                dyn_free_feature_set(fset);
          }
    );

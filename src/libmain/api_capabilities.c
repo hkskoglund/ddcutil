@@ -115,23 +115,45 @@ ddca_parse_capabilities_string(
          goto bye;
       }
       memcpy(result->marker, DDCA_CAPABILITIES_MARKER, 4);
-      result->unparsed_string = g_strdup(capabilities_string);   
+      result->unparsed_string = g_strdup(capabilities_string);
+      if (!result->unparsed_string) {
+         ddcrc = DDCRC_OTHER;
+         ddca_free_parsed_capabilities(result);
+         result = NULL;
+         goto bye;
+      }
       result->version_spec = pcaps->parsed_mccs_version;
       DBGMSF(debug, "version: %d.%d", result->version_spec.major,  result->version_spec.minor);
       Byte_Value_Array bva = pcaps->commands;
-      if (bva) {
+      if (bva && bva_length(bva) > 0) {
          result->cmd_ct = bva_length(bva);
          result->cmd_codes = malloc(result->cmd_ct);
+         if (!result->cmd_codes) {
+            ddcrc = DDCRC_OTHER;
+            ddca_free_parsed_capabilities(result);
+            result = NULL;
+            goto bye;
+         }
          memcpy(result->cmd_codes, bva_bytes(bva), result->cmd_ct);
       }
-      if (pcaps->vcp_features) {
+      if (pcaps->vcp_features && pcaps->vcp_features->len > 0) {
          result->vcp_code_ct = pcaps->vcp_features->len;
          result->vcp_codes = calloc(result->vcp_code_ct, sizeof(DDCA_Cap_Vcp));
+         if (!result->vcp_codes) {
+            ddcrc = DDCRC_OTHER;
+            ddca_free_parsed_capabilities(result);
+            result = NULL;
+            goto bye;
+         }
+         // Initialize markers for all allocated elements to ensure safe cleanup if needed later
+         for (int i = 0; i < result->vcp_code_ct; i++) {
+            memcpy(result->vcp_codes[i].marker, DDCA_CAP_VCP_MARKER, 4);
+         }
+
          DBGMSF(debug, "allocate %d bytes at %p", result->vcp_code_ct * sizeof(DDCA_Cap_Vcp), result->vcp_codes);
          for (int ndx = 0; ndx < result->vcp_code_ct; ndx++) {
             DDCA_Cap_Vcp * cur_cap_vcp = &result->vcp_codes[ndx];
             DBGMSF(debug, "cur_cap_vcp = %p", &result->vcp_codes[ndx]);
-            memcpy(cur_cap_vcp->marker, DDCA_CAP_VCP_MARKER, 4);
             Capabilities_Feature_Record * cur_cfr = g_ptr_array_index(pcaps->vcp_features, ndx);
             DBGMSF(debug, "Capabilities_Feature_Record * cur_cfr = %p", cur_cfr);
             assert(memcmp(cur_cfr->marker, CAPABILITIES_FEATURE_MARKER, 4) == 0);
@@ -145,6 +167,12 @@ ddca_parse_capabilities_string(
             if (bva) {
                cur_cap_vcp->value_ct = bva_length(bva);
                cur_cap_vcp->values = calloc( cur_cap_vcp->value_ct, sizeof(Byte));
+               if (!cur_cap_vcp->values) {
+                  ddcrc = DDCRC_OTHER;
+                  ddca_free_parsed_capabilities(result);
+                  result = NULL;
+                  goto bye;
+               }
                memcpy(cur_cap_vcp->values, bva_bytes(bva), cur_cap_vcp->value_ct);
             }
 #endif
@@ -152,6 +180,12 @@ ddca_parse_capabilities_string(
             if (cur_cfr->bbflags) {
                cur_cap_vcp->value_ct = bbf_count_set(cur_cfr->bbflags);
                cur_cap_vcp->values   = calloc(1, cur_cap_vcp->value_ct);
+               if (!cur_cap_vcp->values) {
+                  ddcrc = DDCRC_OTHER;
+                  ddca_free_parsed_capabilities(result);
+                  result = NULL;
+                  goto bye;
+               }
                bbf_to_bytes(cur_cfr->bbflags, cur_cap_vcp->values, cur_cap_vcp->value_ct);
             }
 #endif
@@ -161,6 +195,12 @@ ddca_parse_capabilities_string(
       if (pcaps->messages && pcaps->messages->len > 0) {
          result->msg_ct = pcaps->messages->len;
          result->messages = g_ptr_array_to_ntsa(pcaps->messages, /*duplicate=*/ true);
+         if (!result->messages) {
+             ddcrc = DDCRC_OTHER;
+             ddca_free_parsed_capabilities(result);
+             result = NULL;
+             goto bye;
+         }
       }
 
       ddcrc = 0;

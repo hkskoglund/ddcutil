@@ -80,11 +80,12 @@ ddca_get_non_table_vcp_value(
    char * retvals = (psc==0)
                        ? g_strdup_printf(" valrec:  mh=0x%02x, ml=0x%02x, sh=0x%02x, sl=0x%02x",
                                          valrec->mh, valrec->ml, valrec->sh, valrec->sl)
-                       : g_strdup("");
-   char * ddcrc_expl = (psc == DDCRC_RETRIES) ? errinfo_summary(ddc_excp) : "";
+                       : NULL;
+   char * ddcrc_expl = (psc == DDCRC_RETRIES) ? errinfo_summary(ddc_excp) : NULL;
    
-   API_EPILOG_EREC_BEFORE_RETURN(debug, true, ddc_excp, "%s %s", ddcrc_expl, retvals);
-   free(retvals);
+   API_EPILOG_EREC_BEFORE_RETURN(debug, true, ddc_excp, "%s %s", ddcrc_expl ? ddcrc_expl : "", retvals ? retvals : "");
+   g_free(retvals);
+   g_free(ddcrc_expl);
    return psc;
 }
 
@@ -697,11 +698,12 @@ ddci_set_non_table_vcp_value_verify(
    char * verified_values = (verified_hi_byte_loc)
              ? g_strdup_printf("*verified_hi_byte_loc=0x%02x, *verified_lo_byte_loc=0x%02x",
                             *verified_hi_byte_loc, *verified_lo_byte_loc)
-             : strdup("");
-   char * rc_expl = (rc == DDCRC_RETRIES) ? errinfo_summary(erec) : "";
+             : NULL;
+   char * rc_expl = (rc == DDCRC_RETRIES) ? errinfo_summary(erec) : NULL;
 
-   DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, erec, "%s %s", rc_expl, verified_values);
-   free(verified_values);
+   DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, erec, "%s %s", rc_expl ? rc_expl : "", verified_values ? verified_values : "");
+   g_free(verified_values);
+   g_free(rc_expl);
    return erec;
 }
 
