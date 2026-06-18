@@ -46,40 +46,6 @@ static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_API;
 // Get and Set Feature Values
 //
 
-#ifdef OLD
-// Was public, but eliminated from API due to problems in Python API caused by overlay.
-// Retained for impedance matching.  Retained for historical interest.
-
-/** Represents a single non-table VCP value */
-typedef struct {
-   DDCA_Vcp_Feature_Code  feature_code;
-   union {
-      struct {
-         uint16_t   max_val;        /**< maximum value (mh, ml bytes) for continuous value */
-         uint16_t   cur_val;        /**< current value (sh, sl bytes) for continuous value */
-      }         c;                  /**< continuous (C) value */
-      struct {
-   // Ensure proper overlay of ml/mh on max_val, sl/sh on cur_val
-
-#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-      uint8_t    ml;            /**< ML byte for NC value */
-      uint8_t    mh;            /**< MH byte for NC value */
-      uint8_t    sl;            /**< SL byte for NC value */
-      uint8_t    sh;            /**< SH byte for NC value */
-#elif __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-      uint8_t    mh;
-      uint8_t    ml;
-      uint8_t    sh;
-      uint8_t    sl;
-#else
-#error "Unexpected byte order value: __BYTE_ORDER__"
-#endif
-      }         nc;                /**< non-continuous (NC) value */
-   } val;
-} Non_Table_Value_Response;
-#endif
-
-
 DDCA_Status
 ddca_get_non_table_vcp_value(
       const DDCA_Display_Handle  ddca_dh,
@@ -94,8 +60,6 @@ ddca_get_non_table_vcp_value(
    Error_Info * ddc_excp = NULL;
    if (psc != 0)
       goto bye;
-   // BASIC_SYSLOGF(!IS_DBGTRC(debug, DDCA_TRC_API), LOG_INFO, "Starting ddca_dh=%p:%s, feature_code=0x%02x",
-   //       ddca_dh, dh_repr( (Display_Handle*)ddca_dh ), feature_code);
 
    WITH_VALIDATED_DH3(ddca_dh, psc,  {
        Parsed_Nontable_Vcp_Response * code_info;
@@ -109,17 +73,11 @@ ddca_get_non_table_vcp_value(
           valrec->ml = code_info->ml;
           valrec->sh = code_info->sh;
           valrec->sl = code_info->sl;
-          // DBGMSG("valrec:  mh=0x%02x, ml=0x%02x, sh=0x%02x, sl=0x%02x",
-          //        valrec->mh, valrec->ml, valrec->sh, valrec->sl);
           free(code_info);
-          // DBGTRC_RET_DDCRC(debug, DDCA_TRC_API, psc,
-          //       "valrec:  mh=0x%02x, ml=0x%02x, sh=0x%02x, sl=0x%02x",
-          //       valrec->mh, valrec->ml, valrec->sh, valrec->sl);
        }
        else {
           psc = ddc_excp->status_code;
           save_thread_error_detail(error_info_to_ddca_detail(ddc_excp));
-          // DBGTRC_RET_DDCRC(debug, DDCA_TRC_API, psc, "");
        }
     } );
 
@@ -171,9 +129,6 @@ ddca_get_table_vcp_value(
             buffer_free(p_table_bytes, __func__);
          }
          TRACED_ASSERT_IFF(!ddc_excp, *table_value_loc);
-         // DBGTRC_RET_DDCRC(debug, DDCA_TRC_API, psc,
-         //        "ddca_dh=%p->%s, feature_code=0x%02x, *table_value_loc=%p",
-         //        ddca_dh, dh_repr(ddca_dh), feature_code, *table_value_loc);
       }
    );
 
@@ -202,15 +157,10 @@ ddci_get_vcp_value(
    assert(pvalrec_loc);
 
    Error_Info * ddc_excp = NULL;
-   // DDCA_Status psc = 0;
    WITH_VALIDATED_DH3_EREC(ddca_dh, ddc_excp,
       {
          *pvalrec_loc = NULL;
          ddc_excp = ddc_get_vcp_value(dh, feature_code, call_type, pvalrec_loc);
-         // psc = (ddc_excp) ? ddc_excp->status_code : 0;
-         // save_thread_error_detail(error_info_to_ddca_detail(ddc_excp));
-         // errinfo_free(ddc_excp);
-
       }
    );
    DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, ddc_excp, "*pvalrec_loc=%p", *pvalrec_loc);
@@ -232,8 +182,6 @@ get_value_type(
    VCP_Feature_Table_Entry * pentry = vcp_find_feature_by_hexid(feature_code);
    if (pentry) {
       DDCA_Version_Feature_Flags flags = get_version_sensitive_feature_flags(pentry, vspec);
-      // Version_Feature_Flags flags = feature_info->internal_feature_flags;
-      // n. will default to NON_TABLE_VCP_VALUE if not a known code
       *p_value_type = (flags & DDCA_TABLE) ?  DDCA_TABLE_VCP_VALUE : DDCA_NON_TABLE_VCP_VALUE;
    }
    else {
@@ -295,40 +243,6 @@ ddca_get_any_vcp_value_using_explicit_type(
    ASSERT_IFF(ddcrc == 0, *valrec_loc);
    return ddcrc;
 }
-
-
-#ifdef ALT
-DDCA_Status
-ddca_get_any_vcp_value_using_explicit_type_new(
-       DDCA_Display_Handle         ddca_dh,
-       DDCA_Vcp_Feature_Code       feature_code,
-       DDCA_Vcp_Value_Type_Parm    call_type,
-       DDCA_Any_Vcp_Value **       pvalrec)
-{
-   bool debug = false;
-   DBGMSF(debug, "Starting. ddca_dh=%p, feature_code=0x%02x, call_type=%d, pvalrec=%p",
-          ddca_dh, feature_code, call_type, pvalrec);
-   *pvalrec = NULL;
-   DDCA_Status rc = DDCRC_ARG;
-
-   if (call_type == DDCA_UNSET_VCP_VALUE_TYPE_PARM) {
-      call_type = get_value_type_parm(ddca_dh, feature_code, DDCA_UNSET_VCP_VALUE_TYPE_PARM);
-   }
-   if (call_type != DDCA_UNSET_VCP_VALUE_TYPE_PARM) {
-
-      Single_Vcp_Value *  valrec2 = NULL;
-      rc = ddca_get_vcp_value(ddca_dh, feature_code, call_type, &valrec2);
-      if (rc == 0) {
-         DDCA_Any_Vcp_Value * valrec = single_vcp_value_to_any_vcp_value(valrec2);
-         free(valrec2);   // n. does not free table bytes, which are now pointed to by valrec
-         *pvalrec = valrec;
-      }
-   }
-   DBGMSF(debug, "Done.     Returning %s, *pvalrec=%p", psc_desc(rc), *pvalrec);
-   return rc;
-}
-#endif
-
 
 DDCA_Status
 ddca_get_any_vcp_value_using_implicit_type(
@@ -418,98 +332,6 @@ dbgrpt_any_vcp_value(
    }
 }
 
-
-#ifdef DEPRECATED
-// deprecated, does not support user defined features
-/** Returns a string containing a formatted representation of the VCP value
- *  of a feature.  It is the responsibility of the caller to free this value.
- *
- *  @param[in]  ddca_dh             Display handle
- *  @param[in]  feature_code        VCP feature code
- *  @param[out] formatted_value_loc Address at which to return the formatted value
- *  @return     status code, 0 if success
- *  @since 0.9.0
- *  @deprecated Does not support user-supplied feature definitions
- */
-DDCA_Status
-ddca_get_formatted_vcp_value(
-      DDCA_Display_Handle    ddca_dh,
-      DDCA_Vcp_Feature_Code  feature_code,
-      char**                 formatted_value_loc)
-{
-   bool debug = false;
-   API_PROLOG(debug, "feature_code=0x%02x, formatted_value_loc=%p",
-                      feature_code, formatted_value_loc);
-
-   DDCA_Status psc = API_PRECOND_RVALUE(formatted_value_loc);
-   Error_Info * ddc_excp = NULL;
-   if (psc != 0)
-      goto bye;
-
-   WITH_VALIDATED_DH3(ddca_dh, psc,
-         {
-               *formatted_value_loc = NULL;
-               DDCA_MCCS_Version_Spec vspec      = get_vcp_version_by_dh(dh);
-               // DDCA_MCCS_Version_Id   version_id = mccs_version_spec_to_id(vspec);
-
-               VCP_Feature_Table_Entry * pentry = vcp_find_feature_by_hexid(feature_code);
-               if (!pentry) {
-#ifdef ALT
-               DDCA_Version_Feature_Info * feature_info =
-               get_version_specific_feature_info(
-                     feature_code,
-                     true,                    //    with_default
-                     version_id);
-               assert(feature_info);
-               if (!feature_info) {
-#endif
-                  psc = DDCRC_ARG;
-               }
-               else {
-                  DDCA_Version_Feature_Flags flags = get_version_sensitive_feature_flags(pentry, vspec);
-                  if (!(flags & DDCA_READABLE)) {
-                     if (flags & DDCA_DEPRECATED)
-                        *formatted_value_loc = g_strdup_printf("Feature %02x is deprecated in MCCS %d.%d\n",
-                                                          feature_code, vspec.major, vspec.minor);
-                     else
-                        *formatted_value_loc = g_strdup_printf("Feature %02x is not readable\n", feature_code);
-                     DBGMSF(debug, "%s", *formatted_value_loc);
-                     psc = DDCRC_INVALID_OPERATION;
-                  }
-                  else {
-                     // Version_Feature_Flags flags = feature_info->internal_feature_flags;
-                      // n. will default to NON_TABLE_VCP_VALUE if not a known code
-                      DDCA_Vcp_Value_Type call_type = (flags & DDCA_TABLE) ?  DDCA_TABLE_VCP_VALUE : DDCA_NON_TABLE_VCP_VALUE;
-                      DDCA_Any_Vcp_Value * pvalrec;
-                      ddc_excp = ddc_get_vcp_value(dh, feature_code, call_type, &pvalrec);
-                      psc = (ddc_excp) ? ddc_excp->status_code : 0;
-                      errinfo_free(ddc_excp);
-                      if (psc == 0) {
-                         bool ok =
-                         vcp_format_feature_detail(
-                                pentry,
-                                vspec,
-                                pvalrec,
-                                formatted_value_loc
-                              );
-                         if (!ok) {
-                            psc = DDCRC_OTHER;    // ** WRONG CODE ***
-                            assert(!formatted_value_loc);
-                         }
-                      }
-                  }
-               }
-               // DBGTRC_RET_DDCRC(debug, DDCA_TRC_API, psc, "");
-         }
-   )
-
-bye:
-   API_EPILOG_BEFORE_RETURN(debug, psc, "");
-   return psc;
-}
-#endif
-
-
    /** Returns a formatted representation of a VCP value of any type
     *  It is the responsibility of the caller to free the returned string.
     *
@@ -573,8 +395,6 @@ ddci_format_any_vcp_value(
       goto bye;
    }
 
-   // Version_Feature_Flags flags = feature_info->internal_feature_flags;
-   // n. will default to NON_TABLE_VCP_VALUE if not a known code
    DDCA_Vcp_Value_Type call_type = (version_flags & DDCA_TABLE)
                                         ? DDCA_TABLE_VCP_VALUE
                                         : DDCA_NON_TABLE_VCP_VALUE;
@@ -594,10 +414,7 @@ ddci_format_any_vcp_value(
 bye:
    if (dfm)
       dfm_free(dfm);
-   // API_EPILOG_BEFORE_RETURN(debug, NORESPECT_QUIESCE, ddcrc, "formatted_value_loc -> %s", *formatted_value_loc);
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc, "formatted_value_loc -> %s", *formatted_value_loc);
-   // 7/2019: wrong, *formatted_value_loc always set, why did this ever work?
-   // assert( (ddcrc==0 && *formatted_value_loc) || (ddcrc!=0 &&!*formatted_value_loc) );
    return ddcrc;
 }
 
@@ -626,12 +443,9 @@ ddca_format_any_vcp_value_by_dref(
                ddcrc = ddci_format_any_vcp_value(
                          feature_code,
                          get_vcp_version_by_dref(dref),
-                         // dref->vcp_version,
                          dref->mmid,
                          valrec,
                          formatted_value_loc);
-               // no, if psc != 0, ddca_format_any_vcp_value() returns an error message
-               // assert( (psc==0 && *formatted_value_loc) || (psc!=0 &&!*formatted_value_loc) );
          }
    )
    API_EPILOG_BEFORE_RETURN(debug, NORESPECT_QUIESCE, ddcrc, "*formatted_value_loc = %p -> |%s|",
@@ -666,13 +480,11 @@ ddci_format_non_table_vcp_value(
    DDCA_Status ddcrc = API_PRECOND_RVALUE(formatted_value_loc);
    if (ddcrc != 0) {
       DBGTRC(debug, DDCA_TRC_API, "API_PRECOND_RVALUE() returned %d", ddcrc);
-      // DBGTRC_RET_DDCRC(debug, DDCA_TRC_API, ddcrc, "");
       goto bye;
    }
 
    *formatted_value_loc = NULL;
 
-   // free_thread_error_detail();   // unnecessary, done by ddca_format_any_vcp_value();
    DDCA_Any_Vcp_Value anyval;
    anyval.opcode = feature_code;
    anyval.value_type = DDCA_NON_TABLE_VCP_VALUE;
@@ -683,25 +495,7 @@ ddci_format_non_table_vcp_value(
 
    ddcrc =  ddci_format_any_vcp_value(
                           feature_code, vspec, mmid, &anyval, formatted_value_loc);
-   // assert( (ddcrc==0 &&*formatted_value_loc) || (ddcrc!=0 && !*formatted_value_loc) );
-
-#ifdef OUT
-   if (ddcrc == 0)
-      API_EPILOG_BEFORE_RETURN(debug, false, ddcrc,
-            "*formatted_value_loc=%p->%s", *formatted_value_loc, *formatted_value_loc);
-   else
-      API_EPILOG_BEFORE_RETURN(debug, false, ddcrc,
-            "*formatted_value_loc=%p", *formatted_value_loc);
-#endif
-
-   // if (ddcrc == 0)
-   //    DBGTRC_RET_DDCRC(debug, DDCA_TRC_API, ddcrc,
-   //           "*formatted_value_loc=%p->%s", *formatted_value_loc, *formatted_value_loc);
-   // else
-   //    DBGTRC_RET_DDCRC(debug, DDCA_TRC_API, ddcrc,  "*formatted_value_loc=%p", *formatted_value_loc);
-
 bye:
-   // DISABLE_API_CALL_TRACING();
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc, "");
    return ddcrc;
 }
@@ -727,12 +521,10 @@ ddca_format_non_table_vcp_value_by_dref(
                }
                ddcrc = ddci_format_non_table_vcp_value(
                          feature_code,
-                         // dref->vcp_version,
                          get_vcp_version_by_dref(dref),
                          dref->mmid,
                          valrec,
                          formatted_value_loc);
-               // assert( (psc==0 &&*formatted_value_loc) || (psc!=0 && !*formatted_value_loc) );
          }
    )
 
@@ -760,10 +552,8 @@ ddci_format_table_vcp_value(
       const DDCA_Table_Vcp_Value * table_value,
       char **                 formatted_value_loc)
 {
-   // free_thread_error_detail();   // unnecessary, done by ddca_format_any_vcp_value();
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
-   // API_PROLOG(debug, "");
    DDCA_Any_Vcp_Value anyval;
    anyval.opcode = feature_code;
    anyval.value_type = DDCA_TABLE_VCP_VALUE;
@@ -772,7 +562,6 @@ ddci_format_table_vcp_value(
 
    DDCA_Status ddcrc = ddci_format_any_vcp_value(
              feature_code, vspec, mmid, &anyval, formatted_value_loc);
-   // API_EPILOG_BEFORE_RETURN(debug, false, ddcrc, "");
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc, "");
    return ddcrc;
 }
@@ -799,7 +588,6 @@ ddca_format_table_vcp_value_by_dref(
                }
               ddcrc = ddci_format_table_vcp_value(
                          feature_code,
-                         // dref->vcp_version,
                          get_vcp_version_by_dref(dref),
                          dref->mmid,
                          table_value,
@@ -825,10 +613,8 @@ ddci_set_single_vcp_value(
                                ddca_dh, valrec, verified_value_loc);
    Error_Info* ddc_excp = NULL;
    int psc;
-   // free_thread_error_detail();
    WITH_VALIDATED_DH3(ddca_dh, psc, {
          ddc_excp = ddc_set_verified_vcp_value_with_retry(dh, (DDCA_Any_Vcp_Value *)valrec, verified_value_loc);
-         // save_thread_error_detail(error_info_to_ddca_detail(ddc_excp));
       } );
    DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, ddc_excp, "");
    return ddc_excp;
@@ -883,49 +669,6 @@ ddci_set_continuous_vcp_value_verify(
    return ddc_excp;
 }
 
-#ifdef REMOVED
-// DEPRECATED AS OF 0.9.0
-/** Sets a Continuous VCP value.
- *
- *  @param[in]  ddca_dh             display_handle
- *  @param[in]  feature_code        VCP feature code
- *  @param[in]  new_value           value to set (sign?)
- *  @return status code
- *
- * @remark
- *  This is essentially a convenience function, since a Continuous value
- *  can be set by passing its high and low bytes to #ddca_set_non_table_vcp_value().
- */
-DDCA_Status
-ddca_set_continuous_vcp_value(
-      DDCA_Display_Handle   ddca_dh,
-      DDCA_Vcp_Feature_Code feature_code,
-      uint16_t              new_value)
-{
-   bool debug = false;
-   API_PROLOG(debug, "feature_code=0x%02x", feature_code);
-   DDCA_Status ddcrc = ddci_set_continuous_vcp_value_verify(ddca_dh, feature_code, new_value, NULL);
-   API_EPILOG_BEFORE_RETURN(debug, ddcrc, "");
-   return ddcrc;
-}
-#endif
-
-#ifdef REMOVED
-/** \deprecated */
-DDCA_Status
-ddca_set_simple_nc_vcp_value(
-      DDCA_Display_Handle    ddca_dh,
-      DDCA_Vcp_Feature_Code  feature_code,
-      Byte                   new_value)
-{
-   bool debug = false;
-   API_PROLOG(debug, "feature_code=0x%02x", feature_code);
-   DDCA_Status ddcrc = ddci_set_continuous_vcp_value_verify(ddca_dh, feature_code, new_value, NULL);
-   API_EPILOG_BEFORE_RETURN(debug, ddcrc, "");
-   return ddcrc;
-}
-#endif
-
 
 // UNPUBLISHED
 /** Sets a non-table VCP value by specifying it's high and low bytes individually.
@@ -966,7 +709,6 @@ ddci_set_non_table_vcp_value_verify(
    DBGTRC_NOPREFIX(debug, DDCA_TRC_API, "verified_hi_byte_loc=%p, verified_lo_byte_loc=%p",
                                          verified_hi_byte_loc, verified_lo_byte_loc);
 
-   // __assert_fail("OOPS", __FILE__, __LINE__, __func__);
    DDCA_Status rc = 0;
    Error_Info * erec = NULL;
    free_thread_error_detail();
@@ -977,7 +719,6 @@ ddci_set_non_table_vcp_value_verify(
       erec = ERRINFO_NEW(DDCRC_ARG, "verified_hi_byte_loc and verified_lo_byte_loc inconsistent");
    }
    else {
-      // unwrap into 2 cases to clarify logic and avoid compiler warning
       if (verified_hi_byte_loc) {
          uint16_t verified_c_value = 0;
          erec = ddci_set_continuous_vcp_value_verify(
@@ -1092,13 +833,6 @@ ddci_set_table_vcp_value_verify(
        ddc_excp = ddci_set_single_vcp_value(ddca_dh, &valrec, NULL);
     }
 
-#ifdef NOT_HERE
-    if (ddc_excp) {
-       rc = ddc_excp->status_code;
-       ERRINFO_FREE_WITH_REPORT(ddc_excp, true);
-    }
-#endif
-
     DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, ddc_excp, "");
     return ddc_excp;
 }
@@ -1157,16 +891,8 @@ ddci_set_any_vcp_value_verify(
       erec = ddci_set_single_vcp_value(ddca_dh, new_value, NULL);
    }
 
-#ifdef NOT_HERE
-   if (erec) {
-      rc = erec->status_code;
-      ERRINFO_FREE_WITH_REPORT(erec, true);
-   }
-#endif
-
    return erec;
 }
-
 
 DDCA_Status
 ddca_set_any_vcp_value(
@@ -1182,7 +908,6 @@ ddca_set_any_vcp_value(
    API_EPILOG_EREC_BEFORE_RETURN(debug, RESPECT_QUIESCE, erec, "");
    return ddcrc;
 }
-
 
 DDCA_Status
 ddca_get_profile_related_values(
@@ -1239,71 +964,7 @@ ddca_set_profile_related_values(
    return psc;
 }
 
-
-#ifdef REMOVED
-//
-// Vestiges of old experimental async API.
-// Never published, retained for ABI compatibility.
-//
-
-DDCA_Status
-ddca_start_get_any_vcp_value(
-      DDCA_Display_Handle         ddca_dh,
-      DDCA_Vcp_Feature_Code       feature_code,
-      DDCA_Vcp_Value_Type         call_type,
-      DDCA_Notification_Func      callback_func)
-{
-   return DDCRC_UNIMPLEMENTED;
-}
-
-
-DDCA_Status
-ddca_register_callback(
-      DDCA_Notification_Func func,
-      uint8_t                callback_options) // type is a placeholder
-{
-   return DDCRC_UNIMPLEMENTED;
-}
-
-DDCA_Status
-ddca_queue_get_non_table_vcp_value(
-      DDCA_Display_Handle      ddca_dh,
-      DDCA_Vcp_Feature_Code    feature_code)
-{
-   return DDCRC_UNIMPLEMENTED;
-}
-#endif
-
-
-#ifdef REMOVED
-//
-// CFFI
-//
-DDCA_Status
-ddca_pass_callback(
-      Simple_Callback_Func  func,
-      int                   parm)
-{
-   DBGMSG("parm=%d", parm);
-   int callback_rc = func(parm+2);
-   DBGMSG("returning %d", callback_rc);
-   return callback_rc;
-}
-#endif
-
-
-
-#ifdef FUTURE
-// which header file would this go in?
-void init_api_access_feature_codes() {
-   rtti_func_name_table_add(ddci_format_any_vcp_value, "dyn_format_nontable_feature_detail_dfm");
-   // dbgrpt_func_name_table(0);
-}
-#endif
-
-
 void init_api_feature_access() {
-   // DBGMSG("Executing");
    RTTI_ADD_FUNC(ddca_get_non_table_vcp_value);
    RTTI_ADD_FUNC(ddca_set_non_table_vcp_value);
    RTTI_ADD_FUNC(ddca_set_non_table_vcp_value2);
