@@ -70,6 +70,12 @@ static GCond         callback_idle_cond;
  */
 static gint          in_flight_callbacks = 0;
 
+/**
+ * @brief Number of status events dropped because the subsystem was inactive or shutting down.
+ * Guarded by display_detection_callbacks_mutex.
+ */
+static guint64       dropped_events = 0;
+
 /** List of registered callback functions. */
 static GPtrArray*    display_detection_callbacks = NULL;
 
@@ -308,6 +314,11 @@ void dw_emit_display_status_record(
    if (subsystem_state != STATUS_EVENTS_RUNNING || 
        (ctx->watch_cancellable && g_cancellable_is_cancelled(ctx->watch_cancellable))) {
       // Note: we do NOT unref dref here as the caller retains ownership.
+      if (mutex_init_done) {
+         g_mutex_lock(&display_detection_callbacks_mutex);
+         dropped_events++;
+         g_mutex_unlock(&display_detection_callbacks_mutex);
+      }
       return;
    }
 
@@ -350,6 +361,7 @@ void dw_emit_display_status_record(
       }
       DBGTRC_DONE(debug, TRACE_GROUP, "Queued %u event callback(s)", callback_ct);
    } else {
+      dropped_events++;
       DBGTRC_DONE(debug, TRACE_GROUP, "Status events subsystem inactive or shutting down. Dropping event.");
    }
    g_mutex_unlock(&display_detection_callbacks_mutex);
@@ -419,6 +431,7 @@ void init_dw_status_events() {
    RTTI_ADD_FUNC(dw_status_events_wait_idle);
 
    in_flight_callbacks = 0;
+   dropped_events = 0;
 
    callback_pool = g_thread_pool_new(
          dw_execute_callback_pool_func,
@@ -466,6 +479,11 @@ void deinit_dw_status_events(bool wait) {
    if (wait) {
       // Clean up system resources bound to mutexes only if we waited for threads
       g_mutex_lock(&display_detection_callbacks_mutex);
+      if (dropped_events > 0) {
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "%" G_GUINT64_FORMAT " status events dropped during shutdown",
+                 dropped_events);
+         dropped_events = 0;
+      }
       subsystem_state = STATUS_EVENTS_STOPPED;
       g_mutex_unlock(&display_detection_callbacks_mutex);
 
