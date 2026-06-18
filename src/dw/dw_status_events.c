@@ -34,14 +34,6 @@
 // Trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 
-/**
- * Sentinel object used to signal thread termination.
- * Using a unique non-NULL pointer avoids ambiguity with g_async_queue_try_pop()
- * which returns NULL when the queue is empty.
- */
-static Callback_Queue_Entry SENTINEL_TERMINATE_OBJ = { .marker = "TERM" };
-#define SENTINEL_TERMINATE (&SENTINEL_TERMINATE_OBJ)
-
 /** ABI compatibility check.
  * Ensures DDCA_Display_Status_Event size remains unchanged from version 2.1.4.
  */
@@ -61,8 +53,7 @@ static_assert(sizeof(DDCA_Display_Status_Event) ==
 // Thread that performs callbacks
 //
 
-static GAsyncQueue * callback_queue = NULL;
-static GThread * callback_worker_thread = NULL;
+static GThreadPool * callback_pool = NULL;
 
 /** Frees a callback queue entry and marks it as invalid.
  *  @param entry Pointer to the entry to free.
@@ -78,56 +69,37 @@ void dw_free_callback_queue_entry(Callback_Queue_Entry * entry) {
    }
 }
 
-/** Main loop for the callback worker thread.
- *  Consumes events from the async queue and executes registered callbacks.
- *  This thread ensures that slow user-provided callbacks do not block 
- *  the hardware detection threads.
+/** Worker function for the callback thread pool.
+ *  Executes a single callback for a status event. This decoupling ensures that
+ *  slow user callbacks do not block the hardware monitoring state machine.
  *
- *  @param  data  Unused (required by GThreadFunc signature).
- *  @return NULL  When the termination sentinel is received.
+ *  @param  data      The Callback_Queue_Entry task to process.
+ *  @param  user_data Unused.
  */
-gpointer dw_execute_callback_func(gpointer data) {
-   bool debug = false;
-   (void)data;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "Callback worker thread started");
+static void dw_execute_callback_pool_func(gpointer data, gpointer user_data) {
+   Callback_Queue_Entry * cqe = (Callback_Queue_Entry *)data;
+   (void)user_data;
 
    if (traced_function_stack_enabled)
       push_traced_function(__func__);
 
-   while (true) {
-      // Use blocking pop to avoid periodic 200ms wakeups while idle.
-      Callback_Queue_Entry * cqe = g_async_queue_pop(callback_queue);
-      
-      // Exit loop gracefully ONLY if sentinel received 
-      if (cqe == SENTINEL_TERMINATE) {
-         break;
-      }
-
+   if (cqe) {
       assert(memcmp(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4) == 0);
 
-      // Execute callback only if it exists (protects against pure cleanup entries).
-      // Note: We avoid checking the global dw_watch_cancellable here because its lifetime 
-      // is bound to the watch thread, whereas this worker thread persists until library shutdown. 
-      // Accessing it without synchronization is unsafe during watch restart/shutdown.
       if (cqe->func) {
          GThread * self = g_thread_self();
 
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Executing callback for event %s", display_status_event_repr_t(cqe->event));
          record_active_callback_thread(&dw_ctx, self);
 
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Invoking callback function %p for event %s in thread "PRItid,
+         SYSLOG2(DDCA_SYSLOG_NOTICE, "Invoking callback %p for event %s in thread "PRItid,
                  cqe->func, display_status_event_repr_t(cqe->event), TID());
 
          GPtrArray* stashed = traced_function_stack_enabled ? stash_current_traced_function_stack() : NULL;
-         
          cqe->func(cqe->event);
-         
-         if (stashed)
-            restore_current_traced_function_stack(stashed);
+         if (stashed) restore_current_traced_function_stack(stashed);
 
          SYSLOG2(DDCA_SYSLOG_NOTICE, "Callback function %p for event %s complete",
                  cqe->func, display_status_event_repr_t(cqe->event));
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Event %s callback execution complete", display_status_event_repr_t(cqe->event));
 
          remove_active_callback_thread(&dw_ctx, self);
       }
@@ -139,16 +111,10 @@ gpointer dw_execute_callback_func(gpointer data) {
 
    if (traced_function_stack_enabled) {
       pop_traced_function(__func__);
-      free_current_traced_function_stack();
    }
-
-   DBGTRC_DONE(debug, TRACE_GROUP, "Callback worker thread terminating");
-   return NULL;   // terminates thread
 }
 
 /** Blocks until the callback queue is empty and no callback functions are executing.
- *  The producer (watch thread) must be stopped before calling this to ensure 
- *  a stable idle state.
  */
 void dw_status_events_wait_idle() {
    bool debug = false;
@@ -158,7 +124,7 @@ void dw_status_events_wait_idle() {
    const int timeout_ms = 10000; // 10 seconds timeout safety
 
    while (wait_ms < timeout_ms) {
-      bool queue_empty = !callback_queue || g_async_queue_length(callback_queue) <= 0;
+      bool queue_empty = !callback_pool || g_thread_pool_unprocessed(callback_pool) == 0;
       bool threads_idle = active_callback_thread_ct(&dw_ctx) == 0;
 
       if (queue_empty && threads_idle)
@@ -170,7 +136,7 @@ void dw_status_events_wait_idle() {
 
    if (wait_ms >= timeout_ms) {
       SYSLOG2(DDCA_SYSLOG_ERROR, "Timed out waiting for callback worker to become idle (%d pending, %d active)",
-              callback_queue ? g_async_queue_length(callback_queue) : 0,
+              callback_pool ? g_thread_pool_unprocessed(callback_pool) : 0,
               active_callback_thread_ct(&dw_ctx));
    }
 
@@ -297,7 +263,7 @@ void dw_emit_display_status_record(
    SYSLOG2(DDCA_SYSLOG_NOTICE, "Emitting %s",  display_status_event_repr_t(evt));
 
    g_mutex_lock(&display_detection_callbacks_mutex);
-   if (callback_queue && display_detection_callbacks) {
+   if (callback_pool && display_detection_callbacks) {
       guint callback_ct = display_detection_callbacks->len;
       if (callback_ct > 0) {
          SYSLOG2(DDCA_SYSLOG_NOTICE, "Queuing %d callback invocations", callback_ct);
@@ -308,7 +274,7 @@ void dw_emit_display_status_record(
             cqe->func = (DDCA_Display_Status_Callback_Func) g_ptr_array_index(display_detection_callbacks, ndx);
             cqe->dref = dref;
             dref_ref(dref); // Each entry holds its own reference
-            g_async_queue_push(callback_queue, cqe);
+            g_thread_pool_push(callback_pool, cqe, NULL);
          }
       }
       DBGTRC_DONE(debug, TRACE_GROUP, "Queued %u event callback(s)", callback_ct);
@@ -367,15 +333,15 @@ void init_dw_status_events() {
    RTTI_ADD_FUNC(dw_emit_display_status_record);
    RTTI_ADD_FUNC(dw_register_display_status_callback);
    RTTI_ADD_FUNC(dw_unregister_display_status_callback);
-   RTTI_ADD_FUNC(dw_execute_callback_func);
    RTTI_ADD_FUNC(dw_status_events_wait_idle);
    g_mutex_init(&display_detection_callbacks_mutex);
 
-   callback_queue = g_async_queue_new();
-   callback_worker_thread = g_thread_new(
-                               "callback_worker",
-                               dw_execute_callback_func,
-                               NULL);
+   callback_pool = g_thread_pool_new(
+         dw_execute_callback_pool_func,
+         NULL,
+         1,     // Limit to 1 thread to ensure sequential processing of hotplug events
+         FALSE, // Not exclusive
+         NULL);
 }
 
 /** Shuts down the status events subsystem.
@@ -390,34 +356,13 @@ void deinit_dw_status_events(bool wait) {
       display_detection_callbacks = NULL;
    }
 
-   if (callback_queue) {
-      g_async_queue_push(callback_queue, SENTINEL_TERMINATE);
+   if (callback_pool) {
+      // immediate=FALSE means it finishes unprocessed items if wait=TRUE
+      g_thread_pool_free(callback_pool, !wait, wait);
+      callback_pool = NULL;
    }
    g_mutex_unlock(&display_detection_callbacks_mutex);
 
-   if (callback_worker_thread && wait) {
-      g_thread_join(callback_worker_thread);
-      callback_worker_thread = NULL;
-   }
-   else if (callback_worker_thread) {
-      g_thread_unref(callback_worker_thread);
-      callback_worker_thread = NULL;
-   }
-
-   // During shutdown (wait=false), we avoid unreffing shared resources 
-   // like the callback_queue as the worker thread may still be draining it.
-   if (callback_queue && wait) {
-      Callback_Queue_Entry *cqe;
-      while ((cqe = g_async_queue_try_pop(callback_queue)) != NULL) {
-         if (cqe == SENTINEL_TERMINATE) {
-            continue;
-         }
-         dw_free_callback_queue_entry(cqe);
-      }
-      g_async_queue_unref(callback_queue);
-      callback_queue = NULL;
-   }
-   
    // Clean up system resources bound to mutexes
    g_mutex_clear(&display_detection_callbacks_mutex);
 }

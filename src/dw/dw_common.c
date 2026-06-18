@@ -1,4 +1,12 @@
-/** @file dw_common.c - refactored state machine version */
+/** @file dw_common.c
+ *
+ * Refactored state machine version.
+ *
+ * This implementation minimizes thread usage by handling the recheck logic
+ * for non-responsive monitors synchronously within the watch loop using the
+ * BUS_ST_RECHECKING state, eliminating the need for dedicated background 
+ * recheck threads.
+ */
 
 // Copyright (C) 2018-2026 Sanford Rockowitz <rockowitz@minsoft.com>
 // SPDX-License-Identifier: GPL-2.0-or-later
@@ -175,19 +183,32 @@ void dw_free_watch_displays_data(Watch_Displays_Data *wdd) {
  * LAYER 1 — Hardware Snapshot Layer (PURE READS)
  * ============================================================ */
 
-static bool is_unstable_i2c_bus(int busno, const char *bus_name)
+static bool is_unstable_i2c_bus(int busno, I2C_Bus_Info *businfo)
 {
-   // Optimization: Caller often already has businfo
-   if (bus_name && (ascii_strcasestr(bus_name, "aux") != NULL || 
-                    strstr(bus_name, "DPMST") != NULL)) {
-      return true;
+   if (!businfo) {
+      businfo = i2c_find_bus_info_by_busno(busno);
    }
 
-   I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(busno);
-   if (businfo && (businfo->flags & I2C_BUS_DPAUX)) {
-      return true;
+   if (businfo) {
+      if (businfo->flags & I2C_BUS_DPAUX) {
+         return true;
+      }
+      if (businfo->drm_connector_name && (ascii_strcasestr(businfo->drm_connector_name, "aux") != NULL || 
+                                          strstr(businfo->drm_connector_name, "DPMST") != NULL)) {
+         return true;
+      }
    }
-   return false;
+
+   // Fallback to sysfs only if connector mapping metadata is unavailable
+   char fn[64];
+   g_snprintf(fn, sizeof(fn), "/sys/bus/i2c/devices/i2c-%d/name", busno);
+   char *name = file_get_first_line(fn, false);
+   bool result = false;
+   if (name) {
+      result = (ascii_strcasestr(name, "aux") != NULL || strstr(name, "DPMST") != NULL);
+      free(name);
+   }
+   return result;
 }
 
 /** Captures the current hardware state for a specific I2C bus.
@@ -530,12 +551,12 @@ void dw_update_bus_state_machine(DW_Context *ctx, int target_bus, bool force)
       
       // Lazy-evaluation initialization of bus stability constraints
       if (snapshot.hardware_present && m_ctx->state == BUS_ST_EMPTY && m_ctx->state_start_nanos == 0) {
-         char fn[64];
-         g_snprintf(fn, sizeof(fn), "/sys/bus/i2c/devices/i2c-%d/name", i);
-         char *bus_name = file_get_first_line(fn, false);
-         m_ctx->unstable_bus = is_unstable_i2c_bus(i, bus_name);
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d (%s): Detected unstable_bus = %s", i, bus_name ? bus_name : "unknown", sbool(m_ctx->unstable_bus));
-         free(bus_name);
+         m_ctx->unstable_bus = is_unstable_i2c_bus(i, snapshot.businfo);
+         if (m_ctx->unstable_bus) {
+            SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: Identified as unstable/slow (connector: %s)", 
+                    i, (snapshot.businfo && snapshot.businfo->drm_connector_name) ? 
+                       snapshot.businfo->drm_connector_name : "unknown");
+         }
       }
 
       uint32_t elapsed_ms = NANOS2MILLIS(now - m_ctx->state_start_nanos);
@@ -596,7 +617,7 @@ void dw_sync_bus_state_machine_with_current_displays(DW_Context *ctx) {
 
                ctx->machines[busno].state = BUS_ST_READY;
                ctx->machines[busno].state_start_nanos = cur_monotonic_nanosec();
-               ctx->machines[busno].unstable_bus = !is_laptop && is_unstable_i2c_bus(busno, NULL);
+               ctx->machines[busno].unstable_bus = !is_laptop && is_unstable_i2c_bus(busno, businfo);
                DBGTRC(debug, TRACE_GROUP, "Synced Bus %d to READY", busno);
             }
          }
