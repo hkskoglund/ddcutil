@@ -56,46 +56,43 @@ ddca_get_non_table_vcp_value(
    free_thread_error_detail();
    API_PROLOGX(debug, true, "ddca_dh=%p:%s, feature_code=0x%02x, valrec=%p",
                                ddca_dh, dh_repr( (Display_Handle*)ddca_dh ), feature_code, valrec );
-   DDCA_Status psc = API_PRECOND_RVALUE(valrec);
+   API_PRECOND_W_EPILOG(valrec);
    Error_Info * ddc_excp = NULL;
-   if (psc != 0)
-      goto bye;
 
-   WITH_VALIDATED_DH3(ddca_dh, psc,  {
-       Parsed_Nontable_Vcp_Response * code_info;
+   WITH_VALIDATED_DH3_EREC(ddca_dh, ddc_excp,  {
+       Parsed_Nontable_Vcp_Response * code_info = NULL;
        ddc_excp = ddc_get_nontable_vcp_value(
                      dh,
                      feature_code,
                      &code_info);
 
        if (!ddc_excp) {
+          assert(code_info);
           valrec->mh = code_info->mh;
           valrec->ml = code_info->ml;
           valrec->sh = code_info->sh;
           valrec->sl = code_info->sl;
           free(code_info);
        }
-       else {
-          psc = ddc_excp->status_code;
-          save_thread_error_detail(error_info_to_ddca_detail(ddc_excp));
-       }
     } );
 
-bye:
+   DDCA_Status psc = ERRINFO_STATUS(ddc_excp);
    char * retvals = (psc==0)
                        ? g_strdup_printf(" valrec:  mh=0x%02x, ml=0x%02x, sh=0x%02x, sl=0x%02x",
                                          valrec->mh, valrec->ml, valrec->sh, valrec->sl)
                        : g_strdup("");
    char * ddcrc_expl = (psc == DDCRC_RETRIES) ? errinfo_summary(ddc_excp) : "";
+   
    API_EPILOG_EREC_BEFORE_RETURN(debug, true, ddc_excp, "%s %s", ddcrc_expl, retvals);
    free(retvals);
    return psc;
 }
 
 
-// untested
-DDCA_Status
-ddca_get_table_vcp_value(
+/**
+ * Gets the value of a Table type VCP feature.
+ */
+DDCA_Status ddca_get_table_vcp_value(
       const DDCA_Display_Handle ddca_dh,
       DDCA_Vcp_Feature_Code   feature_code,
       DDCA_Table_Vcp_Value ** table_value_loc)
@@ -107,9 +104,8 @@ ddca_get_table_vcp_value(
    API_PROLOGX(debug, true,
          "ddca_dh=%p, feature_code=0x%02x, table_value_loc=%p",
          ddca_dh, feature_code, table_value_loc);
-   ddc_excp = API_PRECOND_RVALUE_EREC(table_value_loc);
-   if (ddc_excp)
-      goto bye;
+   API_PRECOND_W_EPILOG(table_value_loc);
+   *table_value_loc = NULL;
 
    WITH_VALIDATED_DH3_EREC(ddca_dh, ddc_excp,
       {
@@ -132,7 +128,6 @@ ddca_get_table_vcp_value(
       }
    );
 
-bye:
    ddcrc = ERRINFO_STATUS(ddc_excp);
    API_EPILOG_EREC_BEFORE_RETURN(debug, true, ddc_excp,
          "ddca_dh=%p->%s, feature_code=0x%02x, *table_value_loc=%p",
@@ -232,9 +227,9 @@ ddca_get_any_vcp_value_using_explicit_type(
    API_PROLOGX(debug, true,
           "Starting. ddca_dh=%p, feature_code=0x%02x, call_type=%d, valrec_loc=%p",
           ddca_dh, feature_code, call_type, valrec_loc);
-   assert(valrec_loc);
-
+   API_PRECOND_W_EPILOG(valrec_loc);
    *valrec_loc = NULL;
+
    Error_Info * erec = ddci_get_any_vcp_value_using_explicit_type(
          ddca_dh, feature_code, call_type, valrec_loc);
    DDCA_Status ddcrc = ERRINFO_STATUS(erec);
@@ -253,18 +248,21 @@ ddca_get_any_vcp_value_using_implicit_type(
    bool debug = false;
    free_thread_error_detail();
    API_PROLOGX(debug, true, "feature_code = 0x%02x", feature_code);
-   assert(valrec_loc);
+   API_PRECOND_W_EPILOG(valrec_loc);
+   *valrec_loc = NULL;
 
    Error_Info * erec = NULL;
-   DDCA_Vcp_Value_Type call_type = DDCA_NON_TABLE_VCP_VALUE;  // junk initializer to avoid compiler warning
-   erec = get_value_type(ddca_dh, feature_code, &call_type);
-   if (!erec) {
-      erec = ddci_get_any_vcp_value_using_explicit_type(
-                 ddca_dh,
-                 feature_code,
-                 call_type,
-                 valrec_loc);
-   }
+   WITH_VALIDATED_DH3_EREC(ddca_dh, erec, {
+      DDCA_Vcp_Value_Type call_type = DDCA_NON_TABLE_VCP_VALUE;
+      erec = get_value_type(ddca_dh, feature_code, &call_type);
+      if (!erec) {
+         erec = ddci_get_any_vcp_value_using_explicit_type(
+                    ddca_dh,
+                    feature_code,
+                    call_type,
+                    valrec_loc);
+      }
+   });
    ASSERT_IFF(!erec, *valrec_loc);
    DDCA_Status ddcrc = ERRINFO_STATUS(erec);
    API_EPILOG_EREC_BEFORE_RETURN(debug, true, erec, "");
@@ -296,7 +294,6 @@ ddca_free_any_vcp_value(
 }
 
 
-// not published
 /** Produces a debugging report of a #DDCA_Any_Vcp_Value instance.
  *  The report is written to the current FOUT device.
  *  @param[in]  valrec  instance to report
@@ -432,7 +429,9 @@ ddca_format_any_vcp_value_by_dref(
              feature_code,
              ddca_dref,
              summarize_single_vcp_value((DDCA_Any_Vcp_Value *)valrec) );
-   assert(formatted_value_loc);
+   API_PRECOND_W_EPILOG(formatted_value_loc);
+   API_PRECOND_W_EPILOG(valrec);
+   *formatted_value_loc = NULL;
    DDCA_Status ddcrc = 0;
    WITH_VALIDATED_DR4(ddca_dref, ddcrc, DREF_VALIDATE_BASIC_ONLY,
          {
@@ -511,7 +510,9 @@ ddca_format_non_table_vcp_value_by_dref(
    free_thread_error_detail();
    API_PROLOGX(debug, RESPECT_QUIESCE, "feature_code=0x%02x, ddca_dref=%p",
                           feature_code, ddca_dref);
-   assert(formatted_value_loc);
+   API_PRECOND_W_EPILOG(formatted_value_loc);
+   API_PRECOND_W_EPILOG(valrec);
+   *formatted_value_loc = NULL;
    DDCA_Status ddcrc = 0;
    WITH_VALIDATED_DR4(ddca_dref, ddcrc, DREF_VALIDATE_BASIC_ONLY,
          {
@@ -534,16 +535,6 @@ ddca_format_non_table_vcp_value_by_dref(
 }
 
 
-// NEVER PUBLISHED, USED INTERNALLY
-/** Returns a formatted representation of a table VCP value.
- *  It is the responsibility of the caller to free the returned string.
- *
- *  @param[in]  feature_code        VCP feature code
- *  @param[in]  vspec               MCCS version
- *  @param[in]  table_value         table VCP value
- *  @param[out] formatted_value_loc address at which to return the formatted value.
- *  @return                         status code, 0 if success
- */
 static DDCA_Status
 ddci_format_table_vcp_value(
       DDCA_Vcp_Feature_Code   feature_code,
@@ -578,7 +569,9 @@ ddca_format_table_vcp_value_by_dref(
    free_thread_error_detail();
    API_PROLOGX(debug, RESPECT_QUIESCE, "feature_code=0x%02x, ddca_dref=%p",
                                            feature_code, ddca_dref);
-   assert(formatted_value_loc);
+   API_PRECOND_W_EPILOG(formatted_value_loc);
+   API_PRECOND_W_EPILOG(table_value);
+   *formatted_value_loc = NULL;
    DDCA_Status ddcrc = 0;
    WITH_VALIDATED_DR4(ddca_dref, ddcrc, DREF_VALIDATE_BASIC_ONLY,
          {
@@ -620,25 +613,8 @@ ddci_set_single_vcp_value(
    return ddc_excp;
 }
 
-// UNPUBLISHED
-/** Sets a Continuous VCP value.
- *
- *  @param[in]  ddca_dh             display_handle
- *  @param[in]  feature_code        VCP feature code
- *  @param[in]  new_value           value to set (sign?)
- *  @param[out] verified_value_loc  if non-null, return verified value here
- *  @return status code
- *
- * @remark
- *  Verification is performed if **verified_value_loc** is non-NULL and
- *  verification has been enabled (see #ddca_enable_verify()).
- *  @remark
- *  If verification is performed, the value of the feature is read after being
- *  written. If the returned status code is either DDCRC_OK (0) or DDCRC_VERIFY,
- *  the verified value is returned in **verified_value_loc**.
- *  @remark
- *  This is essentially a convenience function, since a Continuous value can be
- *  set by passing its high and low bytes to #ddca_set_non_table_vcp_value_verify().
+/**
+ * Internal function to set a continuous VCP value with optional verification.
  */
 static
 Error_Info *
@@ -670,27 +646,8 @@ ddci_set_continuous_vcp_value_verify(
 }
 
 
-// UNPUBLISHED
-/** Sets a non-table VCP value by specifying it's high and low bytes individually.
- *  Optionally returns the values set by reading the feature code after writing.
- *
- *  @param[in]   ddca_dh             display handle
- *  @param[in]   feature_code        feature code
- *  @param[in]   hi_byte             high byte of new value
- *  @param[in]   lo_byte             low byte of new value
- *  @param[out]  p_verified_hi_byte  where to return high byte of verified value
- *  @param[out]  p_verified_lo_byte  where to return low byte of verified value
- *  @return      status code
- *
- *  @remark
- *  Either both **verified_hi_byte_loc** and **verified_lo_byte_loc** should be
- *  set, or neither. Otherwise, status code **DDCRC_ARG** is returned.
- *  @remark
- *  Verification is performed only it has been enabled (see #ddca_enable_verify()) and
- *  both **verified_hi_byte** and **verified_lo_byte** are set.
- *  @remark
- *  Verified values are returned if the status code is either 0 (success),
- *  or **DDCRC_VERIFY**, i.e. the write succeeded but verification failed.
+/**
+ * Internal function to set a non-table VCP value with optional verification bytes.
  */
 static
 Error_Info *
@@ -782,24 +739,9 @@ ddca_set_non_table_vcp_value2(
    return ddcrc;
 }
 
-// UNPUBLISHED
-/** Sets a table VCP value.
- *  Optionally returns the value set by reading the feature code after writing.
- *
- *  @param[in]   ddca_dh             display handle
- *  @param[in]   feature_code        feature code
- *  @param[in]   new_value           value to set
- *  @param[out]  verified_value_loc  where to return verified value
- *  @return      status code
- *
- *  @remark
- *  Verification is performed only it has been enabled (see #ddca_enable_verify()) and
- *  **verified_value** is set.
- *  @remark
- *  A verified value is returned if either the status code is either 0 (success),
- *  or **DDCRC_VERIFY**, i.e. the write succeeded but verification failed.
+/**
+ * Internal function to set a table VCP value with optional verification.
  */
-// untested
 static
 Error_Info *
 ddci_set_table_vcp_value_verify(
@@ -846,6 +788,7 @@ ddca_set_table_vcp_value(
    bool debug = false;
    free_thread_error_detail();
    API_PROLOGX(debug, RESPECT_QUIESCE, "feature_code=0x%02x", feature_code);
+   API_PRECOND_W_EPILOG(table_value);
    Error_Info * erec = ddci_set_table_vcp_value_verify(ddca_dh, feature_code, table_value, NULL);
    DDCA_Status ddcrc = ERRINFO_STATUS(erec);
    API_EPILOG_EREC_BEFORE_RETURN(debug, RESPECT_QUIESCE, erec, "");
@@ -853,23 +796,9 @@ ddca_set_table_vcp_value(
 }
 
 // UNPUBLISHED
-/** Sets a VCP value of any type.
- *  Optionally returns the values se by reading the feature code after writing.
- *
- *  @param[in]   ddca_dh        display handle
- *  @param[in]   feature_code   feature code
- *  @param[in]   new_value      value to set
- *  @param[out]  verified_value where to return verified value
- *  @return      status code
- *
- *  @remark
- *  Verification is performed only it has been enabled (see #ddca_enable_verify()) and
- *  **verified_value** is set.
- *  @remark
- *  A verified value is returned if either the status code is either 0 (success),
- *  or **DDCRC_VERIFY**, i.e. the write succeeded but verification failed.
+/**
+ * Internal function to set any VCP value type with optional verification.
  */
-// untested for table values
 static
 Error_Info *
 ddci_set_any_vcp_value_verify(
@@ -903,6 +832,7 @@ ddca_set_any_vcp_value(
    bool debug = false;
    free_thread_error_detail();
    API_PROLOGX(debug, RESPECT_QUIESCE, "feature_code=0x%02x", feature_code);
+   API_PRECOND_W_EPILOG(new_value);
    Error_Info * erec = ddci_set_any_vcp_value_verify(ddca_dh, feature_code, new_value, NULL);
    DDCA_Status ddcrc = ERRINFO_STATUS(erec);
    API_EPILOG_EREC_BEFORE_RETURN(debug, RESPECT_QUIESCE, erec, "");
@@ -919,9 +849,8 @@ ddca_get_profile_related_values(
    API_PROLOGX(debug, RESPECT_QUIESCE,
           "ddca_dh=%p, profile_values_string_loc=%p",
           ddca_dh, profile_values_string_loc);
-   DDCA_Status psc = API_PRECOND_RVALUE(profile_values_string_loc);
-   if (psc != 0)
-      goto bye;
+   API_PRECOND_W_EPILOG(profile_values_string_loc);
+   DDCA_Status psc = 0;
 
    WITH_VALIDATED_DH3(ddca_dh, psc,
       {
@@ -933,7 +862,7 @@ ddca_get_profile_related_values(
                                  *profile_values_string_loc);
       }
    );
-bye:
+
    API_EPILOG_BEFORE_RETURN(debug, RESPECT_QUIESCE, psc, "");
    return psc;
 }
@@ -948,19 +877,17 @@ ddca_set_profile_related_values(
    free_thread_error_detail();
    API_PROLOGX(debug, RESPECT_QUIESCE, "ddca_h=%p, profile_values_string = %s",
                      ddca_dh, profile_values_string);
-   DDCA_Status psc = 0;
-   WITH_VALIDATED_DH3(ddca_dh, psc,
+   API_PRECOND_W_EPILOG(profile_values_string);
+   
+   Error_Info * ddc_excp = NULL;
+   WITH_VALIDATED_DH3_EREC(ddca_dh, ddc_excp,
       {
-         Error_Info * ddc_excp = loadvcp_by_string((char *)profile_values_string, dh);
-         psc = (ddc_excp) ? ddc_excp->status_code : 0;
-         if (ddc_excp) {
-            save_thread_error_detail(error_info_to_ddca_detail(ddc_excp));
-            errinfo_free(ddc_excp);
-         }
-         DBGTRC_RET_DDCRC(debug, DDCA_TRC_API, psc, "");
+         ddc_excp = loadvcp_by_string((char *)profile_values_string, dh);
       }
    );
-   API_EPILOG_BEFORE_RETURN(debug, RESPECT_QUIESCE, psc, "");
+
+   DDCA_Status psc = ERRINFO_STATUS(ddc_excp);
+   API_EPILOG_EREC_BEFORE_RETURN(debug, RESPECT_QUIESCE, ddc_excp, "");
    return psc;
 }
 
@@ -968,6 +895,19 @@ void init_api_feature_access() {
    RTTI_ADD_FUNC(ddca_get_non_table_vcp_value);
    RTTI_ADD_FUNC(ddca_set_non_table_vcp_value);
    RTTI_ADD_FUNC(ddca_set_non_table_vcp_value2);
+   RTTI_ADD_FUNC(ddca_get_table_vcp_value);
+   RTTI_ADD_FUNC(ddca_set_table_vcp_value);
+   RTTI_ADD_FUNC(ddca_get_any_vcp_value_using_explicit_type);
+   RTTI_ADD_FUNC(ddca_get_any_vcp_value_using_implicit_type);
+   RTTI_ADD_FUNC(ddca_set_any_vcp_value);
+   RTTI_ADD_FUNC(ddca_free_table_vcp_value);
+   RTTI_ADD_FUNC(ddca_free_any_vcp_value);
+   RTTI_ADD_FUNC(ddca_format_any_vcp_value_by_dref);
+   RTTI_ADD_FUNC(ddca_format_non_table_vcp_value_by_dref);
+   RTTI_ADD_FUNC(ddca_format_table_vcp_value_by_dref);
+   RTTI_ADD_FUNC(ddca_get_profile_related_values);
+   RTTI_ADD_FUNC(ddca_set_profile_related_values);
+
    RTTI_ADD_FUNC(ddci_set_non_table_vcp_value_verify);
    RTTI_ADD_FUNC(ddci_set_single_vcp_value);
    RTTI_ADD_FUNC(ddci_set_continuous_vcp_value_verify);
