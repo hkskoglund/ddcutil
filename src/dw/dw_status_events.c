@@ -49,6 +49,14 @@ typedef struct {
 static_assert(sizeof(DDCA_Display_Status_Event) ==
               sizeof(DDCA_Display_Status_Event_2_1_4), "ABI compatibility");
 
+/** Subsystem lifecycle states. */
+typedef enum {
+   STATUS_EVENTS_UNINITIALIZED,
+   STATUS_EVENTS_RUNNING,
+   STATUS_EVENTS_SHUTTING_DOWN,
+   STATUS_EVENTS_STOPPED
+} Status_Events_State;
+
 //
 // Thread that performs callbacks
 //
@@ -69,11 +77,11 @@ static GPtrArray*    display_detection_callbacks = NULL;
 static GMutex        display_detection_callbacks_mutex;
 
 /**
- * @brief Flag indicating if the status events subsystem is initialized and ready for use.
- * Set to true in init_dw_status_events() and false in deinit_dw_status_events().
+ * @brief Current state of the status events subsystem.
+ * Guarded by display_detection_callbacks_mutex.
  * Guards access to the thread pool and callback list.
  */
-static bool          status_events_initialized = false;
+static Status_Events_State subsystem_state = STATUS_EVENTS_UNINITIALIZED;
 
 /**
  * @brief Flag indicating if the underlying GMutex/GCond have been initialized.
@@ -157,7 +165,7 @@ void dw_status_events_wait_idle() {
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
    // Subsystem must be initialized and active to wait for idle state.
-   if (!status_events_initialized) {
+   if (subsystem_state != STATUS_EVENTS_RUNNING) {
       DBGTRC_DONE(debug, TRACE_GROUP, "Subsystem not initialized");
       return;
    }
@@ -196,7 +204,7 @@ DDCA_Status dw_register_display_status_callback(DDCA_Display_Status_Callback_Fun
    DBGTRC_STARTING(debug, TRACE_GROUP, "func=%p", func);
 
    // Ensure the subsystem is initialized before proceeding.
-   if (!status_events_initialized) {
+   if (subsystem_state != STATUS_EVENTS_RUNNING) {
       DBGTRC_RET_DDCRC(debug, TRACE_GROUP, DDCRC_INVALID_OPERATION, "Subsystem not initialized");
       return DDCRC_INVALID_OPERATION;
    }
@@ -222,7 +230,7 @@ DDCA_Status dw_unregister_display_status_callback(DDCA_Display_Status_Callback_F
    DBGTRC_STARTING(debug, TRACE_GROUP, "func=%p", func);
 
    // Ensure the subsystem is initialized before proceeding.
-   if (!status_events_initialized) {
+   if (subsystem_state != STATUS_EVENTS_RUNNING) {
       DBGTRC_RET_DDCRC(debug, TRACE_GROUP, DDCRC_INVALID_OPERATION, "Subsystem not initialized");
       return DDCRC_INVALID_OPERATION;
    }
@@ -297,7 +305,7 @@ void dw_emit_display_status_record(
       Display_Ref * dref)
 {
    bool debug = false;
-   if (!status_events_initialized || 
+   if (subsystem_state != STATUS_EVENTS_RUNNING || 
        (ctx->watch_cancellable && g_cancellable_is_cancelled(ctx->watch_cancellable))) {
       // Note: we do NOT unref dref here as the caller retains ownership.
       return;
@@ -307,7 +315,7 @@ void dw_emit_display_status_record(
    SYSLOG2(DDCA_SYSLOG_NOTICE, "Emitting %s",  display_status_event_repr_t(evt));
 
    g_mutex_lock(&display_detection_callbacks_mutex);
-   if (status_events_initialized && callback_pool && display_detection_callbacks) {
+   if (subsystem_state == STATUS_EVENTS_RUNNING && callback_pool && display_detection_callbacks) {
       guint callback_ct = display_detection_callbacks->len;
       if (callback_ct > 0) {
          SYSLOG2(DDCA_SYSLOG_NOTICE, "Queuing %d callback invocations", callback_ct);
@@ -394,7 +402,7 @@ void init_dw_status_events() {
    }
 
    g_mutex_lock(&display_detection_callbacks_mutex);
-   if (status_events_initialized) {
+   if (subsystem_state == STATUS_EVENTS_RUNNING) {
       g_mutex_unlock(&display_detection_callbacks_mutex);
       return;
    }
@@ -415,7 +423,7 @@ void init_dw_status_events() {
          FALSE, // Not exclusive
          NULL);
 
-   status_events_initialized = true;
+   subsystem_state = STATUS_EVENTS_RUNNING;
    g_mutex_unlock(&display_detection_callbacks_mutex);
 }
 
@@ -425,11 +433,16 @@ void init_dw_status_events() {
  */
 void deinit_dw_status_events(bool wait) {
 
-   if (!status_events_initialized) return;
+   if (!mutex_init_done) return;
 
    g_mutex_lock(&display_detection_callbacks_mutex);
-   // Transition to non-initialized state to block further API calls.
-   status_events_initialized = false;
+   if (subsystem_state != STATUS_EVENTS_RUNNING) {
+       g_mutex_unlock(&display_detection_callbacks_mutex);
+       return;
+   }
+
+   // Transition to shutting down state to block further event submissions.
+   subsystem_state = STATUS_EVENTS_SHUTTING_DOWN;
    
    // Clear callbacks to prevent further queuing attempts while we drain
    if (display_detection_callbacks) {
@@ -448,6 +461,10 @@ void deinit_dw_status_events(bool wait) {
 
    if (wait) {
       // Clean up system resources bound to mutexes only if we waited for threads
+      g_mutex_lock(&display_detection_callbacks_mutex);
+      subsystem_state = STATUS_EVENTS_STOPPED;
+      g_mutex_unlock(&display_detection_callbacks_mutex);
+
       g_cond_clear(&callback_idle_cond);
       g_mutex_clear(&display_detection_callbacks_mutex);
       mutex_init_done = false;
