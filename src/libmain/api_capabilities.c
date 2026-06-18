@@ -112,6 +112,7 @@ ddca_parse_capabilities_string(
       result = calloc(1, sizeof(DDCA_Capabilities));
       if (!result) {
          ddcrc = DDCRC_OTHER;
+         save_thread_error_detail(new_ddca_error_detail(DDCRC_OTHER, "Out of memory"));
          goto bye;
       }
       memcpy(result->marker, DDCA_CAPABILITIES_MARKER, 4);
@@ -130,8 +131,7 @@ ddca_parse_capabilities_string(
          result->cmd_codes = malloc(result->cmd_ct);
          if (!result->cmd_codes) {
             ddcrc = DDCRC_OTHER;
-            ddca_free_parsed_capabilities(result);
-            result = NULL;
+            save_thread_error_detail(new_ddca_error_detail(DDCRC_OTHER, "Out of memory"));
             goto bye;
          }
          memcpy(result->cmd_codes, bva_bytes(bva), result->cmd_ct);
@@ -141,8 +141,7 @@ ddca_parse_capabilities_string(
          result->vcp_codes = calloc(result->vcp_code_ct, sizeof(DDCA_Cap_Vcp));
          if (!result->vcp_codes) {
             ddcrc = DDCRC_OTHER;
-            ddca_free_parsed_capabilities(result);
-            result = NULL;
+            save_thread_error_detail(new_ddca_error_detail(DDCRC_OTHER, "Out of memory"));
             goto bye;
          }
          // Initialize markers for all allocated elements to ensure safe cleanup if needed later
@@ -197,14 +196,17 @@ ddca_parse_capabilities_string(
          result->messages = g_ptr_array_to_ntsa(pcaps->messages, /*duplicate=*/ true);
          if (!result->messages) {
              ddcrc = DDCRC_OTHER;
-             ddca_free_parsed_capabilities(result);
-             result = NULL;
+             save_thread_error_detail(new_ddca_error_detail(DDCRC_OTHER, "Out of memory"));
              goto bye;
          }
       }
 
       ddcrc = 0;
 bye:
+      if (ddcrc != 0 && result != NULL) {
+         ddca_free_parsed_capabilities(result);
+         result = NULL;
+      }
       free_parsed_capabilities(pcaps);
    }
    *parsed_capabilities_loc = result;

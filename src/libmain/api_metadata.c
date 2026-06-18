@@ -321,10 +321,17 @@ ddca_get_feature_metadata_by_vspec(
    free_thread_error_detail();
    API_PROLOGX(debug, NORESPECT_QUIESCE, "feature_code=0x%02x, vspec=%s, create_default_if_not_found=%s, info_loc=%p",
                  feature_code, format_vspec_verbose(vspec), sbool(create_default_if_not_found), info_loc);
-   assert(info_loc);
+   API_PRECOND_W_EPILOG(info_loc);
+   *info_loc = NULL;
 
    DDCA_Feature_Metadata * meta = NULL;
-   DDCA_Status psc = DDCRC_ARG;
+   DDCA_Status psc = 0;
+
+   if (!vcp_version_is_valid(vspec, true)) {
+      psc = DDCRC_ARG;
+      goto bye;
+   }
+
    Display_Feature_Metadata * dfm =
          get_version_feature_info_by_vspec_dfm(
                feature_code,
@@ -335,21 +342,23 @@ ddca_get_feature_metadata_by_vspec(
       meta = dfm_to_ddca_feature_metadata(dfm);
       if (!meta) {
          psc = DDCRC_OTHER;
-      } else {
-         if (psc == DDCRC_ARG) // Default initial value
-            psc = 0;
       }
       dfm_free(dfm);
    }
+   else {
+      psc = create_default_if_not_found ? DDCRC_OTHER : DDCRC_UNKNOWN_FEATURE;
+   }
 
+bye:
    if (debug) {
       DBGMSG("Returning: %s", psc_desc(psc));
-      if (psc == 0)
+      if (psc == 0 && meta)
          dbgrpt_ddca_feature_metadata(meta, 2);
    }
    *info_loc = meta;
 
-   API_EPILOG_RET_DDCRC(debug, NORESPECT_QUIESCE, psc, "");
+   API_EPILOG_BEFORE_RETURN(debug, NORESPECT_QUIESCE, psc, "");
+   return psc;
 }
 
 
