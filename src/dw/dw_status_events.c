@@ -8,6 +8,7 @@
 #include <assert.h>
 #include <glib.h>
 #include <gio/gio.h>
+#include <stdatomic.h>
 
 #include "public/ddcutil_types.h"
 #include "public/ddcutil_c_api.h"
@@ -74,7 +75,7 @@ static gint          in_flight_callbacks = 0;
  * @brief Number of status events dropped because the subsystem was inactive or shutting down.
  * Guarded by display_detection_callbacks_mutex.
  */
-static guint64       dropped_events = 0;
+static _Atomic guint64 dropped_events = 0;
 
 /** List of registered callback functions. */
 static GPtrArray*    display_detection_callbacks = NULL;
@@ -87,14 +88,7 @@ static GMutex        display_detection_callbacks_mutex;
  * Guarded by display_detection_callbacks_mutex.
  * Guards access to the thread pool and callback list.
  */
-static Status_Events_State subsystem_state = STATUS_EVENTS_UNINITIALIZED;
-
-/**
- * @brief Flag indicating if the underlying GMutex/GCond have been initialized.
- * Once set to true, they remain valid until deinit_dw_status_events(wait=true) is called.
- * This allows for re-initialization of the subsystem if deinit was called without waiting.
- */
-static bool          mutex_init_done = false;
+static _Atomic Status_Events_State subsystem_state = STATUS_EVENTS_UNINITIALIZED;
 
 /** Frees a callback queue entry and marks it as invalid.
  *  @param entry Pointer to the entry to free.
@@ -136,7 +130,15 @@ static void dw_execute_callback_pool_func(gpointer data, gpointer user_data) {
                  cqe->func, display_status_event_repr_t(cqe->event), TID());
 
          GPtrArray* stashed = traced_function_stack_enabled ? stash_current_traced_function_stack() : NULL;
+         uint64_t start_ns = cur_monotonic_nanosec();
          cqe->func(cqe->event);
+         uint64_t elapsed_ms = NANOS2MILLIS(cur_monotonic_nanosec() - start_ns);
+
+         if (elapsed_ms > 2000) {
+            SYSLOG2(DDCA_SYSLOG_WARNING, "Slow callback detected: %p took %" PRIu64 " ms for event %s. "
+                    "Sequential event delivery is delayed.",
+                    cqe->func, elapsed_ms, display_status_event_repr_t(cqe->event));
+         }
          if (stashed) restore_current_traced_function_stack(stashed);
 
          SYSLOG2(DDCA_SYSLOG_NOTICE, "Callback function %p for event %s complete",
@@ -170,13 +172,13 @@ void dw_status_events_wait_idle() {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
-   // Subsystem must be initialized and active to wait for idle state.
-   if (subsystem_state != STATUS_EVENTS_RUNNING) {
+   g_mutex_lock(&display_detection_callbacks_mutex);
+   if (atomic_load(&subsystem_state) != STATUS_EVENTS_RUNNING) {
+      g_mutex_unlock(&display_detection_callbacks_mutex);
       DBGTRC_DONE(debug, TRACE_GROUP, "Subsystem not initialized");
       return;
    }
 
-   g_mutex_lock(&display_detection_callbacks_mutex);
    gint64 end_time = g_get_monotonic_time() + 10 * G_TIME_SPAN_SECOND;
 
    while (in_flight_callbacks > 0) {
@@ -209,13 +211,13 @@ DDCA_Status dw_register_display_status_callback(DDCA_Display_Status_Callback_Fun
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "func=%p", func);
 
-   // Ensure the subsystem is initialized before proceeding.
-   if (subsystem_state != STATUS_EVENTS_RUNNING) {
+   g_mutex_lock(&display_detection_callbacks_mutex);
+   if (atomic_load(&subsystem_state) != STATUS_EVENTS_RUNNING) {
+      g_mutex_unlock(&display_detection_callbacks_mutex);
       DBGTRC_RET_DDCRC(debug, TRACE_GROUP, DDCRC_INVALID_OPERATION, "Subsystem not initialized");
       return DDCRC_INVALID_OPERATION;
    }
 
-   g_mutex_lock(&display_detection_callbacks_mutex);
    generic_register_callback(&display_detection_callbacks, func);
    g_mutex_unlock(&display_detection_callbacks_mutex);
 
@@ -235,13 +237,13 @@ DDCA_Status dw_unregister_display_status_callback(DDCA_Display_Status_Callback_F
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "func=%p", func);
 
-   // Ensure the subsystem is initialized before proceeding.
-   if (subsystem_state != STATUS_EVENTS_RUNNING) {
+   g_mutex_lock(&display_detection_callbacks_mutex);
+   if (atomic_load(&subsystem_state) != STATUS_EVENTS_RUNNING) {
+      g_mutex_unlock(&display_detection_callbacks_mutex);
       DBGTRC_RET_DDCRC(debug, TRACE_GROUP, DDCRC_INVALID_OPERATION, "Subsystem not initialized");
       return DDCRC_INVALID_OPERATION;
    }
 
-   g_mutex_lock(&display_detection_callbacks_mutex);
    DDCA_Status result = DDCRC_INVALID_OPERATION;
    if (check_all_video_adapters_implement_drm()) {
       result = generic_unregister_callback(display_detection_callbacks, func);
@@ -311,14 +313,10 @@ void dw_emit_display_status_record(
       Display_Ref * dref)
 {
    bool debug = false;
-   if (subsystem_state != STATUS_EVENTS_RUNNING || 
+   if (atomic_load(&subsystem_state) != STATUS_EVENTS_RUNNING || 
        (ctx->watch_cancellable && g_cancellable_is_cancelled(ctx->watch_cancellable))) {
       // Note: we do NOT unref dref here as the caller retains ownership.
-      if (mutex_init_done) {
-         g_mutex_lock(&display_detection_callbacks_mutex);
-         dropped_events++;
-         g_mutex_unlock(&display_detection_callbacks_mutex);
-      }
+      atomic_fetch_add(&dropped_events, 1);
       return;
    }
 
@@ -326,7 +324,7 @@ void dw_emit_display_status_record(
    SYSLOG2(DDCA_SYSLOG_NOTICE, "Emitting %s",  display_status_event_repr_t(evt));
 
    g_mutex_lock(&display_detection_callbacks_mutex);
-   if (subsystem_state == STATUS_EVENTS_RUNNING && callback_pool && display_detection_callbacks) {
+   if (atomic_load(&subsystem_state) == STATUS_EVENTS_RUNNING && callback_pool && display_detection_callbacks) {
       guint callback_ct = display_detection_callbacks->len;
       if (callback_ct > 0) {
          // Increment first, and decrement on failure to ensure exception-safe accounting.
@@ -361,7 +359,7 @@ void dw_emit_display_status_record(
       }
       DBGTRC_DONE(debug, TRACE_GROUP, "Queued %u event callback(s)", callback_ct);
    } else {
-      dropped_events++;
+      atomic_fetch_add(&dropped_events, 1);
       DBGTRC_DONE(debug, TRACE_GROUP, "Status events subsystem inactive or shutting down. Dropping event.");
    }
    g_mutex_unlock(&display_detection_callbacks_mutex);
@@ -411,14 +409,15 @@ void dw_emit_display_status_event(
  *  Allocates the callback queue and starts the worker thread.
  */
 void init_dw_status_events() {
-   if (!mutex_init_done) {
+   static gsize initialised = 0;
+   if (g_once_init_enter(&initialised)) {
       g_mutex_init(&display_detection_callbacks_mutex);
       g_cond_init(&callback_idle_cond);
-      mutex_init_done = true;
+      g_once_init_leave(&initialised, 1);
    }
 
    g_mutex_lock(&display_detection_callbacks_mutex);
-   if (subsystem_state == STATUS_EVENTS_RUNNING) {
+   if (atomic_load(&subsystem_state) != STATUS_EVENTS_UNINITIALIZED) {
       g_mutex_unlock(&display_detection_callbacks_mutex);
       return;
    }
@@ -431,16 +430,24 @@ void init_dw_status_events() {
    RTTI_ADD_FUNC(dw_status_events_wait_idle);
 
    in_flight_callbacks = 0;
-   dropped_events = 0;
+   atomic_store(&dropped_events, 0);
 
+   GError *error = NULL;
    callback_pool = g_thread_pool_new(
          dw_execute_callback_pool_func,
          NULL,
          1,     // Limit to 1 thread to ensure sequential processing of hotplug events
-         FALSE, // Not exclusive
-         NULL);
+         TRUE,  // Exclusive pool for deterministic ordering
+         &error);
 
-   subsystem_state = STATUS_EVENTS_RUNNING;
+   if (!callback_pool) {
+      SYSLOG2(DDCA_SYSLOG_ERROR, "Failed to create display status callback pool: %s",
+              error ? error->message : "Unknown error");
+      if (error) g_error_free(error);
+      atomic_store(&subsystem_state, STATUS_EVENTS_STOPPED);
+   } else {
+      atomic_store(&subsystem_state, STATUS_EVENTS_RUNNING);
+   }
    g_mutex_unlock(&display_detection_callbacks_mutex);
 }
 
@@ -449,17 +456,16 @@ void init_dw_status_events() {
  *  and drains any remaining events from the queue.
  */
 void deinit_dw_status_events(bool wait) {
-
-   if (!mutex_init_done) return;
+   if (atomic_load(&subsystem_state) == STATUS_EVENTS_UNINITIALIZED) return;
 
    g_mutex_lock(&display_detection_callbacks_mutex);
-   if (subsystem_state != STATUS_EVENTS_RUNNING) {
+   if (atomic_load(&subsystem_state) != STATUS_EVENTS_RUNNING) {
        g_mutex_unlock(&display_detection_callbacks_mutex);
        return;
    }
 
    // Transition to shutting down state to block further event submissions.
-   subsystem_state = STATUS_EVENTS_SHUTTING_DOWN;
+   atomic_store(&subsystem_state, STATUS_EVENTS_SHUTTING_DOWN);
    
    // Clear callbacks to prevent further queuing attempts while we drain
    if (display_detection_callbacks) {
@@ -479,16 +485,12 @@ void deinit_dw_status_events(bool wait) {
    if (wait) {
       // Clean up system resources bound to mutexes only if we waited for threads
       g_mutex_lock(&display_detection_callbacks_mutex);
-      if (dropped_events > 0) {
+      guint64 dropped = atomic_exchange(&dropped_events, 0);
+      if (dropped > 0) {
          SYSLOG2(DDCA_SYSLOG_NOTICE, "%" G_GUINT64_FORMAT " status events dropped during shutdown",
-                 dropped_events);
-         dropped_events = 0;
+                 dropped);
       }
-      subsystem_state = STATUS_EVENTS_STOPPED;
+      atomic_store(&subsystem_state, STATUS_EVENTS_STOPPED);
       g_mutex_unlock(&display_detection_callbacks_mutex);
-
-      g_cond_clear(&callback_idle_cond);
-      g_mutex_clear(&display_detection_callbacks_mutex);
-      mutex_init_done = false;
    }
 }

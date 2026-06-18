@@ -38,7 +38,12 @@ void dw_free_callback_queue_entry(Callback_Queue_Entry * entry);
 
 // Display Status Events
 
-/** @brief Registers a callback for display status change events. */
+/** @brief Registers a callback for display status change events. 
+ * 
+ *  @note Callbacks are executed sequentially in a dedicated background thread. 
+ *        Handlers must return promptly; a slow handler will delay delivery of 
+ *        subsequent events to all registered callbacks.
+ */
 DDCA_Status  dw_register_display_status_callback(DDCA_Display_Status_Callback_Func func);
 
 /** @brief Unregisters a previously registered display status callback. */
