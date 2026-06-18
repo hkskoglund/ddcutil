@@ -1,4 +1,8 @@
+subdir('public')
+
 core_sources = [
+  ddcutil_macros_h,
+  config_h,
   # util
   'util/data_structures.c', 'util/ddcutil_config_file.c', 'util/debug_util.c',
   'util/backtrace.c', 'util/drm_card_connector_util.c', 'util/edid.c',
@@ -129,10 +133,8 @@ if use_lib
     link_with: libcore_internal,
     soversion: lib_soversion,
     version: lib_version,
-    install: true
+    install: true # This installs the library itself, not its headers
   )
-  install_headers('public/ddcutil_macros.h', 'public/ddcutil_status_codes.h',
-                  'public/ddcutil_types.h', 'public/ddcutil_c_api.h')
 
   sample_programs = {
     'laclient': 'sample_clients/clmain.c',

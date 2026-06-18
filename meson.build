@@ -16,6 +16,9 @@ conf_data = configuration_data()
 conf_data.set_quoted('PACKAGE_NAME', meson.project_name())
 conf_data.set_quoted('PACKAGE_VERSION', meson.project_version())
 conf_data.set_quoted('VERSION', meson.project_version())
+conf_data.set_quoted('PACKAGE_BUGREPORT', 'rockowitz@minsoft.com')
+conf_data.set_quoted('PACKAGE_TARNAME', meson.project_name())
+conf_data.set_quoted('PACKAGE_STRING', '@0@ @1@'.format(meson.project_name(), meson.project_version()))
 conf_data.set_quoted('VERSION_VSUFFIX', 'DEV')
 
 conf_data.set('top_srcdir', meson.project_source_root())
@@ -113,6 +116,7 @@ use_testcases            = get_option('testcases')
 use_failsim              = get_option('failsim')
 use_build_timestamp      = get_option('build_timestamp')
 use_systemd              = systemd_dep.found()
+use_force_suse           = get_option('failsim') # Matching the proxy logic used for docdir
 
 if usb_dep.found()
   required_pkgs += ['libusb-1.0 >= 1.0.15']
@@ -151,6 +155,7 @@ feature_conf = {
   'BUILD_TIMESTAMP': use_build_timestamp,
   'ENABLE_ENVCMDS': use_envcmds,
   'INCLUDE_TESTCASES': use_testcases,
+  'ENABLE_FORCE_SUSE': use_force_suse,
   'WITH_ASAN': get_option('asan'),
   'STATIC_FUNCTIONS_VISIBLE': use_static_functions_visible,
 }
@@ -194,7 +199,16 @@ if host_machine.endian() == 'big'
   conf_data.set('WORDS_BIGENDIAN', 1)
 endif
 
-configure_file(output: 'config.h', configuration: conf_data)
+config_h = configure_file(output: 'config.h', configuration: conf_data)
+
+# Force include config.h in every translation unit to avoid manual #include statements.
+# This is equivalent to Autotools' AM_CPPFLAGS = -include $(top_builddir)/config.h
+if cc.get_id() == 'msvc'
+  add_project_arguments('/FI', 'config.h', language: 'c')
+else
+  # GCC and Clang use -include
+  add_project_arguments('-include', 'config.h', language: 'c')
+endif
 
 # Generate build_details.h for build_timestamp.c
 build_details_h = custom_target('build_details',
