@@ -71,31 +71,28 @@ struct Results_Table;
  *  @param msg  Header message for the syslog entry.
  */
 void ddc_syslog_all_display_refs(DW_Context *ctx, const char * msg) {
-   GPtrArray * all_displays = ddc_get_all_display_refs();
-   intmax_t tid = get_thread_id();
-   int laptop_ct = 0;
-   int external_ct = 0;
+   g_mutex_lock(&all_display_refs_mutex);
+   if (!all_display_refs) {
+      SYSLOG2(DDCA_SYSLOG_DEBUG, "%s: No displays detected", msg);
+      g_mutex_unlock(&all_display_refs_mutex);
+      return;
+   }
 
-   for (int ndx = 0; ndx < all_displays->len; ndx++) {
-      Display_Ref * dref = g_ptr_array_index(all_displays, ndx);
+   SYSLOG2(DDCA_SYSLOG_DEBUG, "%s - %u display reference(s):", msg, all_display_refs->len);
+
+   for (int ndx = 0; ndx < (int)all_display_refs->len; ndx++) {
+      Display_Ref * dref = g_ptr_array_index(all_display_refs, ndx);
 
       if (!dref || memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0) {
-         syslog(LOG_DEBUG, "[%6jd] %2d: (Invalid Display_Ref marker)", tid, ndx);
+         SYSLOG2(DDCA_SYSLOG_DEBUG, "   %2d: (Invalid Display_Ref marker)", ndx);
          continue;
       }
 
       bool is_laptop = false;
       if (dref->io_path.io_mode == DDCA_IO_I2C && dref->detail) {
          I2C_Bus_Info * businfo = (I2C_Bus_Info *)dref->detail;
-         if (businfo && memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0) {
-            if (businfo->flags & I2C_BUS_LAPTOP) {
-               is_laptop = true;
-            }
-         }
+         is_laptop = (businfo && (businfo->flags & I2C_BUS_LAPTOP));
       }
-
-      if (is_laptop) laptop_ct++;
-      else external_ct++;
 
 #ifdef WATCH_DISPLAYS
       if (ctx && !ctx->enable_laptop_watch && is_laptop) {
@@ -103,25 +100,20 @@ void ddc_syslog_all_display_refs(DW_Context *ctx, const char * msg) {
       }
 #endif
 
-      char * flags_str = interpret_dref_flags_t(dref->flags);
-
-      syslog(LOG_DEBUG, "[%6jd] %2d: %s", tid, ndx, dref_repr_t(dref));
-      syslog(LOG_DEBUG, "[%6jd]     Flags: %s", tid, flags_str);
+      SYSLOG2(DDCA_SYSLOG_DEBUG, "   %2d: %s", ndx, dref_repr_t(dref));
+      SYSLOG2(DDCA_SYSLOG_DEBUG, "       Flags: %s", interpret_dref_flags_t(dref->flags));
 
       if (dref->io_path.io_mode == DDCA_IO_I2C && dref->detail) {
          I2C_Bus_Info * businfo = (I2C_Bus_Info *)dref->detail;
-         // Verify marker to ensure valid I2C_Bus_Info pointer
          if (businfo && memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0) {
-            syslog(LOG_DEBUG, "[%6jd]     I2C Bus: %d, Connector: %s (Found by: %d)",
-                   tid, businfo->busno,
+            SYSLOG2(DDCA_SYSLOG_DEBUG, "       I2C Bus: %d, Connector: %s (Found by: %d)",
+                   businfo->busno,
                    businfo->drm_connector_name ? businfo->drm_connector_name : "(none)",
                    businfo->drm_connector_found_by);
          }
       }
    }
-
-   syslog(LOG_DEBUG, "[%6jd] %s - Total Display_Refs: %d (External: %d, Laptop: %d)",
-          tid, msg, all_displays->len, external_ct, laptop_ct);
+   g_mutex_unlock(&all_display_refs_mutex);
 }
 
 /** Gets the controller firmware version as a string
@@ -133,8 +125,7 @@ void ddc_syslog_all_display_refs(DW_Context *ctx, const char * msg) {
  * @remark
  * Consider caching the value in dh->dref
  */
-// static
-char *
+static char *
 get_firmware_version_string_t(Display_Handle * dh) {
    bool debug = false;
 
@@ -228,6 +219,8 @@ get_controller_mfg_string_t(Display_Handle * dh) {
 
 
 static void report_drm_dpms_status(int depth, const char * connector_name) {
+   if (!connector_name) return;
+
    char * drm_dpms = NULL;
    possibly_write_detect_to_status_by_connector_name(connector_name);
    RPT_ATTR_TEXT(-1, &drm_dpms, "/sys/class/drm", connector_name, "dpms");
@@ -276,7 +269,15 @@ ddc_report_display_by_dref(Display_Ref * dref, int depth) {
    int d1 = depth+1;
 
    I2C_Bus_Info * businfo = (dref->io_path.io_mode == DDCA_IO_I2C) ? dref->detail : NULL;
-   TRACED_ASSERT(businfo && memcmp(businfo, I2C_BUS_INFO_MARKER, 4) == 0);
+   if (dref->io_path.io_mode == DDCA_IO_I2C) {
+      TRACED_ASSERT(businfo != NULL);
+      TRACED_ASSERT(memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0);
+   }
+#ifdef ENABLE_USB
+   else if (dref->io_path.io_mode == DDCA_IO_USB) {
+      TRACED_ASSERT(dref->detail != NULL && memcmp(((Usb_Monitor_Info*)dref->detail)->marker, USB_MONITOR_INFO_MARKER, 4) == 0);
+   }
+#endif
 
    switch(dref->dispno) {
    case DISPNO_DDC_DISABLED:
@@ -369,15 +370,6 @@ ddc_report_display_by_dref(Display_Ref * dref, int depth) {
          else { // non-phantom
             if (dref->io_path.io_mode == DDCA_IO_I2C)
             {
-#ifdef OLD
-                if (businfo->flags & I2C_BUS_EDP)
-                    msg = "This is an eDP laptop display. Laptop displays do not support DDC/CI.";
-                else if (businfo->flags & I2C_BUS_LVDS)
-                     msg = "This is a LVDS laptop display. Laptop displays do not support DDC/CI.";
-                else if ( is_laptop_parsed_edid(dref->pedid) )
-                    msg = "This appears to be a laptop display. Laptop displays do not support DDC/CI.";
-#endif
-
                 if (businfo->flags & I2C_BUS_LVDS_OR_EDP) {
                    msg = "This is a laptop display.  Laptop displays do not support DDC/CI.";
                    is_laptop = true;
@@ -432,7 +424,7 @@ ddc_report_display_by_dref(Display_Ref * dref, int depth) {
             rpt_vstring(d1, msg);
             if (vmsg && output_level >= DDCA_OL_VERBOSE)
                rpt_vstring(d1, vmsg);
-            if (dref->dispno > 0 && (dref->flags & DREF_DPMS_SUSPEND_STANDBY_OFF)) {
+            if (dref->dispno > 0 && (dref->flags & DREF_DPMS_SUSPEND_STANDBY_OFF) && businfo) {
                report_drm_dpms_status(d1, businfo->drm_connector_name);
             }
          }
@@ -446,6 +438,7 @@ ddc_report_display_by_dref(Display_Ref * dref, int depth) {
          // if (dref->dispno == DISPNO_PHANTOM)
          //    rpt_vstring(d1, "Associated non-phantom display: %s", dref_repr_t(dref->actual_display));
          if (dref->flags & DREF_DPMS_SUSPEND_STANDBY_OFF) {
+            if (businfo)
             report_drm_dpms_status(1, businfo->drm_connector_name);
             rpt_label(1, "DDC communication appears to work, but output is likely invalid.");
          }
@@ -605,7 +598,7 @@ create_edid_use_table() {
 static void
 free_edid_use_table(GPtrArray* table) {
    // free's each Edid_Use_Record, but not the edid the records point to
-   g_ptr_array_set_free_func(table, (void*)free_edid_use_record);
+   g_ptr_array_set_free_func(table, (GDestroyNotify)free_edid_use_record);
    g_ptr_array_free(table, true);
 }
 
@@ -713,21 +706,26 @@ ddc_report_displays(bool include_invalid_displays, int depth) {
    ddc_ensure_displays_detected();
 
    int display_ct = 0;
-   GPtrArray * all_displays = ddc_get_all_display_refs();
+   g_mutex_lock(&all_display_refs_mutex);
+   GPtrArray * all_displays = all_display_refs;
    GPtrArray * edid_use_records = create_edid_use_table();
-   // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Created edid_use_records = %p", edid_use_records);
-   for (int ndx=0; ndx<all_displays->len; ndx++) {
-      Display_Ref * dref = g_ptr_array_index(all_displays, ndx);
-      TRACED_ASSERT(memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0);
-      if (dref->dispno > 0 || include_invalid_displays) {
-         display_ct++;
-         ddc_report_display_by_dref(dref, depth);
-         rpt_title("",0);
 
-         // Note the EDID for each bus
-         record_i2c_edid_use(edid_use_records, dref);
+   if (all_displays) {
+      for (int ndx=0; ndx < (int)all_displays->len; ndx++) {
+         Display_Ref * dref = g_ptr_array_index(all_displays, ndx);
+         TRACED_ASSERT(memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0);
+         if (dref->dispno > 0 || include_invalid_displays) {
+            display_ct++;
+            ddc_report_display_by_dref(dref, depth);
+            rpt_title("",0);
+
+            // Note the EDID for each bus
+            record_i2c_edid_use(edid_use_records, dref);
+         }
       }
    }
+   g_mutex_unlock(&all_display_refs_mutex);
+
    if (display_ct == 0) {
       rpt_vstring(depth, "No %sdisplays found.", (!include_invalid_displays) ? "active " : "");
       if ( get_output_level() >= DDCA_OL_NORMAL ) {
@@ -751,17 +749,17 @@ ddc_report_displays(bool include_invalid_displays, int depth) {
  * @param depth logical indentation depth
  */
 void
-ddc_dbgrpt_display_ref(Display_Ref * dref, int depth) {
+ddc_dbgrpt_display_ref(const Display_Ref * dref, int depth) {
    assert(dref);
    bool debug = false;
-   DBGMSF(debug, "Starting. dref=%s", dref_repr_t(dref));
+   DBGMSF(debug, "Starting. dref=%s", dref_repr_t((Display_Ref *)dref));
    int d1 = depth+1;
    int d2 = depth+2;
 
    rpt_structure_loc("Display_Ref", dref, depth);
    rpt_int("dispno", NULL, dref->dispno, d1);
 
-   dbgrpt_display_ref(dref, true, d1);
+   dbgrpt_display_ref((Display_Ref *)dref, true, d1);
 
    rpt_vstring(d1, "io_mode: %s", io_mode_name(dref->io_path.io_mode));
    switch(dref->io_path.io_mode) {
@@ -795,39 +793,19 @@ ddc_dbgrpt_display_ref(Display_Ref * dref, int depth) {
  *  @param depth     logical indentation depth
  */
 void
-ddc_dbgrpt_drefs(char * msg, GPtrArray * ptrarray, int depth) {
+ddc_dbgrpt_drefs(const char * msg, GPtrArray * ptrarray, int depth) {
    int d1 = depth + 1;
    rpt_vstring(depth, "%s", msg);
    if (ptrarray->len == 0)
       rpt_vstring(d1, "None");
    else {
       for (int ndx = 0; ndx < ptrarray->len; ndx++) {
-         Display_Ref * dref = g_ptr_array_index(ptrarray, ndx);
+         const Display_Ref * dref = g_ptr_array_index(ptrarray, ndx);
          TRACED_ASSERT(dref);
-         dbgrpt_display_ref(dref, true, d1);
+         dbgrpt_display_ref((Display_Ref *)dref, true, d1);
       }
    }
 }
-
-
-#ifdef UNUSED
-void dbgrpt_valid_display_refs(int depth) {
-   rpt_vstring(depth, "Valid display refs = all_displays:");
-   if (all_displays) {
-      if (all_displays->len == 0)
-         rpt_vstring(depth+1, "None");
-      else {
-         for (int ndx = 0; ndx < all_displays->len; ndx++) {
-            Display_Ref * dref = g_ptr_array_index(all_displays, ndx);
-            rpt_vstring(depth+1, "%p, dispno=%d", dref, dref->dispno);
-         }
-      }
-   }
-   else
-      rpt_vstring(depth+1, "all_displays == NULL");
-}
-#endif
-
 
 void init_ddc_display_ref_reports() {
    RTTI_ADD_FUNC(ddc_report_display_by_dref);
