@@ -89,53 +89,6 @@ ddca_get_capabilities_string(
                      *pcaps_loc );
 }
 
-
-#ifdef UNUSED
-void
-dbgrpt_ddca_cap_vcp(DDCA_Cap_Vcp * cap, int depth) {
-   rpt_structure_loc("DDCA_Cap_Vcp", cap, depth);
-   int d1 = depth+1;
-   int d2 = depth+2;
-   rpt_vstring(d1, "feature code:    0x%02x", cap->feature_code);
-   rpt_vstring(d1, "value_ct:        %d", cap->value_ct);
-   if (cap->value_ct > 0) {
-      rpt_label(d1, "Values: ");
-      for (int ndx = 0; ndx < cap->value_ct; ndx++) {
-         rpt_vstring(d2, "Value:   0x%02x", cap->values[ndx]);
-      }
-   }
-}
-#endif
-
-
-#ifdef UNUSED
-void
-dbgrpt_ddca_capabilities(DDCA_Capabilities * p_caps, int depth) {
-   rpt_structure_loc("DDCA_Capabilities", p_caps, depth);
-   int d1 = depth+1;
-   int d2 = depth+2;
-   rpt_vstring(d1, "Unparsed string: %s", p_caps->unparsed_string);
-   rpt_vstring(d1, "Version spec:    %d.%d", p_caps->version_spec.major, p_caps->version_spec.minor);
-   rpt_label(d1, "Command codes:");
-   for (int ndx = 0; ndx < p_caps->cmd_ct; ndx++) {
-      rpt_vstring(d2, "0x%02x", p_caps->cmd_codes[ndx]);
-   }
-   rpt_vstring(d1, "Feature code count: %d", p_caps->vcp_code_ct);
-   for (int ndx = 0; ndx < p_caps->vcp_code_ct; ndx++) {
-      DDCA_Cap_Vcp * cur = &p_caps->vcp_codes[ndx];
-      dbgrpt_ddca_cap_vcp(cur, d2);
-   }
-   rpt_vstring(d1, "msg_ct:       %d", p_caps->msg_ct);
-   if (p_caps->msg_ct > 0) {
-      rpt_label(d1, "messages: ");
-      for (int ndx = 0; ndx < p_caps->msg_ct; ndx++) {
-         rpt_vstring(d2, "Message:   %s", p_caps->messages[ndx]);
-      }
-   }
-}
-#endif
-
-
 DDCA_Status
 ddca_parse_capabilities_string(
       const char *             capabilities_string,
@@ -149,7 +102,6 @@ ddca_parse_capabilities_string(
    DDCA_Status ddcrc = DDCRC_BAD_DATA;
    DDCA_Capabilities * result = NULL;
 
-   // need to control messages?
    Parsed_Capabilities * pcaps = parse_capabilities_string((char *)capabilities_string);
    if (pcaps) {
       if (debug) {
@@ -163,7 +115,7 @@ ddca_parse_capabilities_string(
          goto bye;
       }
       memcpy(result->marker, DDCA_CAPABILITIES_MARKER, 4);
-      result->unparsed_string = g_strdup(capabilities_string);     // needed?
+      result->unparsed_string = g_strdup(capabilities_string);   
       result->version_spec = pcaps->parsed_mccs_version;
       DBGMSF(debug, "version: %d.%d", result->version_spec.major,  result->version_spec.minor);
       Byte_Value_Array bva = pcaps->commands;
@@ -172,7 +124,6 @@ ddca_parse_capabilities_string(
          result->cmd_codes = malloc(result->cmd_ct);
          memcpy(result->cmd_codes, bva_bytes(bva), result->cmd_ct);
       }
-      // n. needen't set vcp_code_ct if !pcaps, calloc() has done it
       if (pcaps->vcp_features) {
          result->vcp_code_ct = pcaps->vcp_features->len;
          result->vcp_codes = calloc(result->vcp_code_ct, sizeof(DDCA_Cap_Vcp));
@@ -186,12 +137,9 @@ ddca_parse_capabilities_string(
             assert(memcmp(cur_cfr->marker, CAPABILITIES_FEATURE_MARKER, 4) == 0);
             if (debug)
                dbgrpt_capabilities_feature_record(cur_cfr, 2);
-            //    show_capabilities_feature(cur_cfr, result->version_spec);
             cur_cap_vcp->feature_code = cur_cfr->feature_id;
             DBGMSF(debug, "cur_cfr = %p, feature_code - 0x%02x", cur_cfr, cur_cfr->feature_id);
 
-            // cur_cap_vcp->raw_values = g_strdup(cur_cfr->value_string);
-            // TODO: get values from Byte_Bit_Flags cur_cfr->bbflags
 #ifdef CFR_BVA
             Byte_Value_Array bva = cur_cfr->values;
             if (bva) {
@@ -210,11 +158,6 @@ ddca_parse_capabilities_string(
          }
       }
 
-      // DBGMSG("pcaps->messages = %p", pcaps->messages);
-      // if (pcaps->messages) {
-      //    DBGMSG("pcaps->messages->len = %d", pcaps->messages->len);
-      // }
-
       if (pcaps->messages && pcaps->messages->len > 0) {
          result->msg_ct = pcaps->messages->len;
          result->messages = g_ptr_array_to_ntsa(pcaps->messages, /*duplicate=*/ true);
@@ -227,7 +170,6 @@ bye:
    *parsed_capabilities_loc = result;
    API_EPILOG_BEFORE_RETURN(debug, NORESPECT_QUIESCE, ddcrc,
          "*parsed_capabilities_loc=%p", *parsed_capabilities_loc);
-   // if ( IS_DBGTRC(debug, DDCA_TRC_API) && *parsed_capabilities_loc)
 #ifdef TMI
    if (is_traced_api_call(__func__) && *parsed_capabilities_loc)
       dbgrpt_ddca_capabilities(*parsed_capabilities_loc, 2);
@@ -260,112 +202,6 @@ ddca_free_parsed_capabilities(
    }
    API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
 }
-
-#ifdef OLD
-DDCA_Status
-ddca_report_parsed_capabilities_by_dref(
-      DDCA_Capabilities *      p_caps,
-      DDCA_Display_Ref         ddca_dref,
-      int                      depth)
-{
-   bool debug = false;
-   DDCA_Status ddcrc = 0;
-   free_thread_error_detail();
-   API_PROLOGX(debug, RESPECT_QUIESCE, "Starting. p_caps=%p", //  ddca_dref=%s",
-                      p_caps);      // , dref_repr_t((Display_Ref*) ddca_dref));
-   API_PRECOND_W_EPILOG(p_caps);   // no need to check marker, DDCA_CAPABILITIES not opaque
-
-   Display_Ref * dref = NULL;
-   // dref may be NULL, but if not it must be valid
-   if (ddca_dref) {
-      dref = dref_from_published_ddca_dref(ddca_dref);
-      // DREF_VALIDAT_BASIC_ONLY?
-      ddcrc = (dref) ? ddc_validate_display_ref2(dref, DREF_VALIDATE_BASIC_ONLY) : DDCRC_ARG;
-      if (ddcrc != 0) {
-         goto bye;
-      }
-   }
-
-   int d0 = depth;
-   int d1 = depth+1;
-   int d2 = depth+2;
-   int d3 = depth+3;
-
-   DDCA_Output_Level ol = get_output_level();
-
-   if (ol >= DDCA_OL_VERBOSE)
-      rpt_vstring(d0, "Unparsed string: %s", p_caps->unparsed_string);
-
-   char * s = NULL;
-   if (vcp_version_eq(p_caps->version_spec, DDCA_VSPEC_UNQUERIED))
-      s = "Not present";
-   else if (vcp_version_eq(p_caps->version_spec, DDCA_VSPEC_UNKNOWN))
-      s = "Invalid value";
-   else
-      s = format_vspec(p_caps->version_spec);
-   rpt_vstring(d0, "VCP version: %s", s);
-   if (ol >= DDCA_OL_VERBOSE) {
-      rpt_label  (d0, "Command codes: ");
-      for (int cmd_ndx = 0; cmd_ndx < p_caps->cmd_ct; cmd_ndx++) {
-         uint8_t cur_code = p_caps->cmd_codes[cmd_ndx];
-         char * cmd_name = ddc_cmd_code_name(cur_code);
-         rpt_vstring(d1, "0x%02x (%s)", cur_code, cmd_name);
-      }
-   }
-
-   rpt_vstring(d0, "VCP Feature codes:");
-   for (int code_ndx = 0; code_ndx < p_caps->vcp_code_ct; code_ndx++) {
-      DDCA_Cap_Vcp * cur_vcp = &p_caps->vcp_codes[code_ndx];
-      assert( memcmp(cur_vcp->marker, DDCA_CAP_VCP_MARKER, 4) == 0);
-
-      Display_Feature_Metadata * dfm =
-         dyn_get_feature_metadata_by_dref(
-               cur_vcp->feature_code,
-               dref,
-               true,     // check_udf
-               true);    // create_default_if_not_found);
-      assert(dfm);
-      // dbgrpt_display_feature_metadata(dfm, 3);
-
-      rpt_vstring(d1, "Feature:  0x%02x (%s)", cur_vcp->feature_code, dfm->feature_name);
-
-      if (cur_vcp->value_ct > 0) {
-         if (ol > DDCA_OL_VERBOSE)
-            rpt_vstring(d2, "Unparsed values:     %s", hexstring_t(cur_vcp->values, cur_vcp->value_ct) );
-
-         DDCA_Feature_Value_Entry * feature_value_table = dfm->sl_values;
-         rpt_label(d2, "Values:");
-         for (int ndx = 0; ndx < cur_vcp->value_ct; ndx++) {
-            char * value_desc = "No lookup table";
-            if (feature_value_table) {
-               value_desc =
-                   sl_value_table_lookup(feature_value_table, cur_vcp->values[ndx]);
-               if (!value_desc)
-                  value_desc = "Unrecognized feature value";
-            }
-            rpt_vstring(d3, "0x%02x: %s", cur_vcp->values[ndx], value_desc);
-         }
-      }
-      dfm_free(dfm);
-   } // one feature code
-
-   if (p_caps->messages && *p_caps->messages) {
-      rpt_nl();
-      rpt_label(d0, "Parsing errors:");
-      char ** m = p_caps->messages;
-      while (*m) {
-         rpt_label(d1, *m);
-         m++;
-      }
-   }
-   else {
-      DBGMSF(debug, "No error messages");
-   }
-
-bye:
-   API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, ddcrc, "");
-}
-#endif
 
 DDCA_Status
 ddci_report_parsed_capabilities_by_dref(
@@ -417,7 +253,6 @@ ddci_report_parsed_capabilities_by_dref(
                true,     // check_udf
                true);    // create_default_if_not_found);
       assert(dfm);
-      // dbgrpt_display_feature_metadata(dfm, 3);
 
       rpt_vstring(d1, "Feature:  0x%02x (%s)", cur_vcp->feature_code, dfm->feature_name);
 
@@ -439,7 +274,7 @@ ddci_report_parsed_capabilities_by_dref(
          }
       }
       dfm_free(dfm);
-   } // one feature code
+   } 
 
    if (p_caps->messages && *p_caps->messages) {
       rpt_nl();
@@ -473,7 +308,6 @@ ddca_report_parsed_capabilities_by_dref(
    API_PRECOND_W_EPILOG(p_caps);   // no need to check marker, DDCA_CAPABILITIES not opaque
 
    Display_Ref * dref = NULL;
-   // dref may be NULL, but if not it must be valid
    if (ddca_dref) {
       dref = dref_from_published_ddca_dref(ddca_dref);
       ddcrc = (dref) ? ddc_validate_display_ref2(dref, DREF_VALIDATE_BASIC_ONLY) : DDCRC_ARG;
@@ -520,8 +354,6 @@ ddca_report_parsed_capabilities_by_dh(
       goto bye;
    }
 
-   // Ensure dh->dref->vcp_version is not unqueried,
-   // ddca_report_parsed_capabilities_by_dref() will fail trying to lock the already open device
    get_vcp_version_by_dh(dh);
    DBGMSF(debug, "After get_vcp_version_by_dh(), dh->dref->vcp_version_df=%s",
                  format_vspec_verbose(dh->dref->vcp_version_xdf));
@@ -531,49 +363,6 @@ ddca_report_parsed_capabilities_by_dh(
 bye:
    API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, ddcrc, "");
 }
-
-
-#ifdef UNPUBLISHED
-// UNPUBLISHED
-/** Parses a capabilities string, and reports the parsed string
- *  using the code of command "ddcutil capabilities".
- *
- *  The report is written to the current FOUT location.
- *
- *  The detail level written is sensitive to the current output level.
- *
- *  @param[in]  capabilities_string  capabilities string
- *  @param[in]  dref                 display reference
- *  @param[in]  depth  logical       indentation depth
- *
- *  @remark
- *  This function exists as a development aide.  Internally, ddcutil uses
- *  a different data structure than DDCA_Parsed_Capabilities.  That
- *  data structure uses internal collections that are not exposed at the
- *  API level.
- *  @remark
- *  Signature changed in 0.9.3
- *  @since 0.9.0
- */
-void ddca_parse_and_report_capabilities(
-      char *                    capabilities_string,
-      DDCA_Display_Ref          dref,
-      int                       depth);
-
-
-// UNPUBLISHED
-void
-ddca_parse_and_report_capabilities(
-      char *                    capabilities_string,
-      DDCA_Display_Ref          dref,
-      int                       depth)
-{
-      Parsed_Capabilities* pcaps = parse_capabilities_string(capabilities_string);
-      dyn_report_parsed_capabilities(pcaps, NULL, dref, 0);
-      free_parsed_capabilities(pcaps);
-}
-#endif
-
 
 DDCA_Feature_List
 ddca_feature_list_from_capabilities(
