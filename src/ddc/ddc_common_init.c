@@ -13,6 +13,7 @@
 #include <errno.h>
 #include <glib-2.0/glib.h>
 #include <stdbool.h>
+#include <sys/utsname.h>
 
 #include "config.h"
 
@@ -95,13 +96,14 @@ emit_init_tracing_error(
       DDCA_Status  errcode,
       const char * format, ...)
 {
-   assert(errinfo_accumulator);
+   TRACED_ASSERT(errinfo_accumulator);
    va_list args;
    va_start(args, format);
-   char buffer[200];
-   vsnprintf(buffer, 200, format, args);
+   char * buffer = g_strdup_vprintf(format, args);
    va_end(args);
+   
    g_ptr_array_add(errinfo_accumulator, errinfo_new(errcode, func, buffer));
+   g_free(buffer);
 }
 
 
@@ -152,8 +154,6 @@ init_tracing(Parsed_Cmd * parsed_cmd)
 
    report_freed_exceptions = parsed_cmd->flags & CMD_FLAG_REPORT_FREED_EXCP;   // extern in core.h
    add_trace_groups(parsed_cmd->traced_groups);
-   // if (parsed_cmd->s1)
-   //    set_trace_destination(parsed_cmd->s1, parser_mode_name(parsed_cmd->parser_mode));
 
    if (parsed_cmd->traced_functions) {
        for (int ndx = 0; ndx < ntsa_length(parsed_cmd->traced_functions); ndx++) {
@@ -212,11 +212,11 @@ init_tracing(Parsed_Cmd * parsed_cmd)
 
    ptd_api_profiling_enabled = parsed_cmd->flags & CMD_FLAG_PROFILE_API;
 
-   // dbgrpt_traced_function_table(2);
-   if (errinfo_accumulator->len > 0)
+   if (errinfo_accumulator->len > 0) {
       result = errinfo_new_with_causes_gptr(
             DDCRC_CONFIG_ERROR, errinfo_accumulator, __func__, "Invalid trace option(s):");
-   g_ptr_array_set_free_func(errinfo_accumulator, (GDestroyNotify) errinfo_free);
+      g_ptr_array_set_free_func(errinfo_accumulator, (GDestroyNotify) errinfo_free);
+   }
    g_ptr_array_free(errinfo_accumulator, true);
 
    traced_function_stack_enabled = parsed_cmd->flags & CMD_FLAG_ENABLE_TRACED_FUNCTION_STACK;
@@ -231,12 +231,10 @@ init_tracing(Parsed_Cmd * parsed_cmd)
 
 
 STATIC Error_Info * init_ignored_display_models(Parsed_Cmd * parsed_cmd) {
-   bool debug = false;
    Error_Info * errinfo = NULL;
    GPtrArray* errinfo_accumulator = g_ptr_array_new_with_free_func((GDestroyNotify) errinfo_free);
    if (parsed_cmd->ddc_disabled) {
     for (int ndx = 0; ndx < ntsa_length(parsed_cmd->ddc_disabled); ndx++) {
-          // DBGF(debug, "Adding disabled_mmid: %s", parsed_cmd->ddc_disabled[ndx]);
           char * cur_mmid = parsed_cmd->ddc_disabled[ndx];
           bool found = ignore_mmk_by_string(cur_mmid);
           if (!found) {
@@ -246,13 +244,11 @@ STATIC Error_Info * init_ignored_display_models(Parsed_Cmd * parsed_cmd) {
        }
     }
 
-   if (debug)
-      dbgrpt_ignored_mmk_table(2);
-
-   if (errinfo_accumulator->len > 0)
+   if (errinfo_accumulator->len > 0) {
       errinfo = errinfo_new_with_causes_gptr(
             DDCRC_CONFIG_ERROR, errinfo_accumulator, __func__, "Invalid mmid(s):");
-   g_ptr_array_free(errinfo_accumulator, true);
+      g_ptr_array_free(errinfo_accumulator, true);
+   }
    return errinfo;
 }
 
@@ -272,8 +268,6 @@ init_failsim(Parsed_Cmd * parsed_cmd) {
          fsim_report_failure_simulation_table(2);
       }
       else  {
-         // fprintf(stderr, "Error loading failure simulation control file %s.\n",
-         //                 parsed_cmd->failsim_control_fn);
          result = ERRINFO_NEW(DDCRC_CONFIG_ERROR,
                               "Error loading failure simulation control file %s",
                               parsed_cmd->failsim_control_fn);
@@ -292,17 +286,13 @@ init_max_tries(Parsed_Cmd * parsed_cmd)
    if (parsed_cmd->max_tries[0] > 0) {
       // resets highest, lowest:
       try_data_init_retry_type(WRITE_ONLY_TRIES_OP, parsed_cmd->max_tries[0]);
-
-      // redundant
       drd_set_default_max_tries(0, parsed_cmd->max_tries[0]);
-      // drd_set_initial_display_max_tries(0, parsed_cmd->max_tries[0]);
    }
 
    if (parsed_cmd->max_tries[1] > 0) {
       try_data_init_retry_type(WRITE_READ_TRIES_OP, parsed_cmd->max_tries[1]);
 
       drd_set_default_max_tries(1, parsed_cmd->max_tries[1]);
-      // drd_set_initial_display_max_tries(1, parsed_cmd->max_tries[1]);
    }
 
    if (parsed_cmd->max_tries[2] > 0) {
@@ -310,10 +300,8 @@ init_max_tries(Parsed_Cmd * parsed_cmd)
       try_data_init_retry_type(MULTI_PART_WRITE_OP, parsed_cmd->max_tries[2]);
 
       drd_set_default_max_tries(MULTI_PART_READ_OP, parsed_cmd->max_tries[2]);
-      // drd_set_initial_display_max_tries(2, parsed_cmd->max_tries[2]);
       // impedance match
       drd_set_default_max_tries(MULTI_PART_WRITE_OP, parsed_cmd->max_tries[2]);
-      // drd_set_initial_display_max_tries(3, parsed_cmd->max_tries[2]);
    }
 }
 
@@ -328,22 +316,6 @@ init_performance_options(Parsed_Cmd * parsed_cmd)
                          parsed_cmd->sleep_multiplier);
    enable_deferred_sleep( parsed_cmd->flags & CMD_FLAG_DEFER_SLEEPS);
 
-#ifdef OLD
-   int threshold = DISPLAY_CHECK_ASYNC_NEVER;
-   if (parsed_cmd->flags & CMD_FLAG_ASYNC) {
-      threshold = DEFAULT_DDC_CHECK_ASYNC_MIN;
-      ddc_set_async_threshold(threshold);
-   }
-   if (parsed_cmd->flags & CMD_FLAG_I3_SET) {
-      ddc_set_async_threshold(parsed_cmd->i3);
-   }
-
-   if (parsed_cmd->flags & CMD_FLAG_ASYNC_I2C_CHECK)
-      i2c_businfo_async_threshold = I2C_BUS_CHECK_ASYNC_MIN;
-   else
-      i2c_businfo_async_threshold = 999;
-#endif
-
    int threshold = DEFAULT_BUS_CHECK_ASYNC_THRESHOLD;
    if (parsed_cmd->i2c_bus_check_async_min >= 0) {
       threshold = parsed_cmd->i2c_bus_check_async_min;
@@ -356,7 +328,6 @@ init_performance_options(Parsed_Cmd * parsed_cmd)
       threshold= parsed_cmd->ddc_check_async_min;
    }
    ddc_set_async_threshold(threshold);
-   // DBGMSG("called ddc_set_async_threshold(%d)", threshold);
 
 
    if (parsed_cmd->sleep_multiplier >= 0) {
@@ -390,14 +361,9 @@ init_performance_options(Parsed_Cmd * parsed_cmd)
                 parsed_cmd->min_dynamic_multiplier, dsa2_step_floor);
       }
    }
-   else {
-      // dsa2_erase_persistent_stats();   // do i want to do this ?
-   }
 
    if (display_caching_enabled)
       ddc_restore_displays_cache();
-   // else
-   //    ddc_erase_displays_cache();
 
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "");
 }
@@ -423,16 +389,6 @@ STATIC void init_algorithm_options(Parsed_Cmd * parsed_cmd) {
    force_sysfs_unreliable = parsed_cmd->flags2 & CMD_FLAG2_F21;
    force_sysfs_reliable   = parsed_cmd->flags2 & CMD_FLAG2_F22;
    use_x37_detection_table = !(parsed_cmd->flags2 & CMD_FLAG2_F20);
-#ifdef FUTURE
-   if (parsed_cmd->flags & CMD_FLAG_ENABLE_EARLY_PERMISSION_CHECKS) {
-      enable_dw_start_check_dev_i2c_devices_rw = true;
-      enable_ddci_init_check_dev_i2c_devices_rw = true;
-   }
-   else {
-      enable_dw_start_check_dev_i2c_devices_rw = false;
-      enable_ddci_init_check_dev_i2c_devices_rw = false;
-   }
-#endif
 }
 
 
@@ -440,7 +396,6 @@ STATIC void
 init_experimental_options(Parsed_Cmd* parsed_cmd) {
    suppress_se_post_read = parsed_cmd->flags2 & CMD_FLAG2_F1;
    ddc_never_uses_null_response_for_unsupported = parsed_cmd->flags2 & CMD_FLAG2_F3;
-   // ddc_always_uses_null_response_for_unsupported = parsed_cmd->flags2 & CMD_FLAG2_F8;
 
    if (parsed_cmd->flags2 & CMD_FLAG2_F5)
       EDID_Read_Uses_I2C_Layer = !EDID_Read_Uses_I2C_Layer;
@@ -502,8 +457,6 @@ init_experimental_options(Parsed_Cmd* parsed_cmd) {
         flock_poll_millisec = parsed_cmd->i3;
    if (parsed_cmd->flags2 & CMD_FLAG2_I4_SET)
         flock_max_wait_millisec = parsed_cmd->i4;
-   // if (parsed_cmd->flags & CMD_FLAG_FL1_SET)
-   //     dsa2_step_floor = dsa2_multiplier_to_step(parsed_cmd->fl1);
    if (parsed_cmd->flags2 & CMD_FLAG2_I5_SET) {
       if (parsed_cmd->i5 >= 1)
          max_setvcp_verify_tries = parsed_cmd->i5;
@@ -531,8 +484,6 @@ submaster_initializer(Parsed_Cmd * parsed_cmd) {
    Error_Info * final_result = NULL;
 
    install_segv_handler();
-   // DBGMSF(true, "forcing a segfault to test handler...");
-   // *(volatile int *)0 = 1;
 
    redirect_reports_to_syslog = parsed_cmd->flags2 & CMD_FLAG2_F8;
 
@@ -544,7 +495,7 @@ submaster_initializer(Parsed_Cmd * parsed_cmd) {
 
    final_result = init_failsim(parsed_cmd);
    if (final_result)
-      goto bye;      // main_rc == EXIT_FAILURE
+      goto bye;
 
    final_result = init_ignored_display_models(parsed_cmd);
 
@@ -570,75 +521,46 @@ submaster_initializer(Parsed_Cmd * parsed_cmd) {
    set_output_level(parsed_cmd->output_level);  // current thread
    set_default_thread_output_level(parsed_cmd->output_level); // for future threads
    enable_report_ddc_errors( parsed_cmd->flags & CMD_FLAG_DDCDATA );
-   // TMI:
-   // if (show_recoverable_errors)
-   //    parsed_cmd->stats = true;
 
-   char * expected_architectures[] = {"x86_64", "i386", "i686", "armv7l", "aarch64", "ppc64",  NULL};
-   char * architecture   = execute_shell_cmd_one_line_result("uname -m");
-   // char * distributor_id = execute_shell_cmd_one_line_result("lsb_release -s -i");  // e.g. Ubuntu, Raspbian
+   struct utsname uts;
+   if (uname(&uts) == 0) {
+      const char * expected_architectures[] = {"x86_64", "i386", "i686", "armv7l", "aarch64", "ppc64", NULL};
+      bool found_arch = false;
+      for (int i = 0; expected_architectures[i]; i++) {
+         if (strcmp(uts.machine, expected_architectures[i]) == 0) {
+            found_arch = true;
+            break;
+         }
+      }
 
-   if (ntsa_find(expected_architectures, architecture) >= 0) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_DDC, "Found a known architecture: %s", architecture);
+      if (found_arch) {
+         DBGTRC_NOPREFIX(debug, DDCA_TRC_DDC, "Found a known architecture: %s", uts.machine);
+      } else {
+         DBGTRC_NOPREFIX(debug, DDCA_TRC_DDC, "Unexpected architecture %s. Please report.", uts.machine);
+         SYSLOG2(DDCA_SYSLOG_ERROR, "Unexpected architecture %s.", uts.machine);
+      }
+
+      if (str_starts_with(uts.machine, "arm") || str_starts_with(uts.machine, "aarch")) {
+         primitive_sysfs = true;
+      }
    }
-   else {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_DDC, "Unexpected architecture %s.  Please report.", architecture);
-      SYSLOG2(DDCA_SYSLOG_ERROR, "Unexpected architecture %s.", architecture);
-   }
-
-  // bool is_raspbian = distributor_id && streq(distributor_id, "Raspbian");
-   bool is_arm      = architecture   &&
-                        ( str_starts_with(architecture, "arm") ||
-                          str_starts_with(architecture, "aarch")
-                        );
-   free(architecture);
-   // free(distributor_id);
-
-   if (is_arm)
-      primitive_sysfs = true;
 
    all_video_adapters_implement_drm = false;
-   uint64_t t0;
-   uint64_t t1;
-   // For each video adapter node in sysfs, check that subdirectories drm/cardN/cardN-xxx exist
-   t0 = cur_monotonic_nanosec();
+   uint64_t t0 = cur_monotonic_nanosec();
    all_video_adapters_implement_drm = check_all_video_adapters_implement_drm();  // in i2c_sysfs.c
-   t1 = cur_monotonic_nanosec();
+   uint64_t t1 = cur_monotonic_nanosec();
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
          "check_all_video_adapters_implement_drm() returned %s in %"PRIu64" microsec",
          sbool(all_video_adapters_implement_drm), NANOS2MICROS(t1-t0));
 
-#ifdef OUT
-   // Fails if nvidia driver, adapter path not filled in
-   // Gets a list of video adapter paths from the Sys_I2C_Info array and checks if each
-   // supports DRM by checking that subdirectories drm/cardN/cardNxxx exist.
-   bool result3 = all_sysfs_i2c_info_drm(/*rescan=*/false);  // in i2c_sysfs.c
-   DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "all_sysfs_i2c_info_drm() returned %s", sbool(result3));
-#endif
-
    if (parsed_cmd->flags2 & CMD_FLAG2_F12)
       all_video_adapters_implement_drm = false;
-
-   subinit_i2c_bus_core();
-
-   // rpt_nl();
-   // get_sys_drm_connectors(false);  // initializes global sys_drm_connectors
 
 #ifdef USE_LIBDRM
    if (use_drm_connector_states)
       redetect_drm_connector_states();
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "use_drm_connector_states=%s, drm_enabled = %s",
          sbool(use_drm_connector_states), sbool(all_video_adapters_implement_drm));
-#endif
-
-#ifdef NOT_HERE
-  // adding or removing MST device can change whether all drm connectors have connector_id
-  all_drm_connectors_have_connector_id = all_sys_drm_connectors_have_connector_id(false);
-  bool all2 =                            all_sys_drm_connectors_have_connector_id_direct();
-  assert(all2 == all_drm_connectors_have_connector_id);
-  DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "all_drm_connectors_have_connector_id = %s",
-        SBOOL(all_drm_connectors_have_connector_id));
-  // all_drm_connectors_have_connector_id = all_drm_connectors_have_connector_id && (parsed_cmd->flags2 & CMD_FLAG2_F17);
 #endif
 
    init_max_tries(parsed_cmd);
@@ -648,8 +570,6 @@ submaster_initializer(Parsed_Cmd * parsed_cmd) {
    if (parsed_cmd->flags & CMD_FLAG_DISCARD_CACHES) {
       i2c_discard_caches(parsed_cmd->discarded_cache_types);
    }
-   // if (parsed_cmd->flags & CMD_FLAG2_F16)
-   //    dbgrpt_sysfs_basic_connector_attributes(1);
 
    i2c_forceable_slave_addr_flag = parsed_cmd->flags & CMD_FLAG_FORCE_SLAVE_ADDR;
 
