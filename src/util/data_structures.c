@@ -51,17 +51,28 @@ bool trace_buffer_resize = false;
  *  @return pointer to newly allocated instance
  */
 Buffer * buffer_new(int size, const char * trace_msg) {
-   int hacked_size = size+16;     // try allocating extra space see if free failures go away - overruns?
-   // printf("(%s) sizeof(Buffer)=%ld, size=%d\n", __func__, sizeof(Buffer), size);    // sizeof(Buffer) == 16
    Buffer * buffer = (Buffer *) malloc(sizeof(Buffer));
+   if (!buffer) {
+      fprintf(stderr, "(%s) Failed to allocate Buffer struct\n", __func__);
+      return NULL;
+   }
    memcpy(buffer->marker, BUFFER_MARKER, 4);
-   buffer->bytes = (Byte *) calloc(1, hacked_size);    // hack
+
+   buffer->bytes = (Byte *) calloc(1, size);
+   if (!buffer->bytes) {
+      fprintf(stderr, "(%s) Failed to allocate Buffer bytes\n", __func__);
+      free(buffer);
+      return NULL;
+   }
+   
    buffer->buffer_size = size;
    buffer->len = 0;
    buffer->size_increment = 0;
+   
    if (trace_buffer_malloc_free)
       printf("(%s) Allocated buffer.  buffer=%p, buffer->bytes=%p, &buffer->bytes=%p, %s\n",
              __func__, (void*)buffer, buffer->bytes, (void*)&(buffer->bytes), trace_msg);
+   
    return buffer;
 }
 
