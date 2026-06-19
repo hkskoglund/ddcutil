@@ -51,7 +51,7 @@ Buffer *buffer_new(int size, const char *trace_msg);
 void buffer_set_size_increment(Buffer *buffer, uint16_t increment);
 Buffer *buffer_dup(Buffer *srcbuf, const char *trace_msg);
 Buffer *buffer_new_with_value(Byte *bytes, int bytect, const char *trace_msg);
-int buffer_length(Buffer *buffer);
+int buffer_length(const Buffer *buffer);
 void buffer_set_length(Buffer *buffer, int bytect);
 void buffer_free(Buffer *buffer, const char *trace_msg);
 int buffer_put(Buffer *buffer, const Byte *bytes, int bytect);
@@ -62,7 +62,7 @@ void buffer_strcat(Buffer *buffer, char *str);
 void buffer_add(Buffer *buffer, Byte byte);
 void buffer_dump(Buffer *buffer);
 void buffer_rpt(Buffer *buffer, int depth);
-bool buffer_eq(Buffer *buf1, Buffer *buf2);
+bool buffer_eq(const Buffer *buf1, const Buffer *buf2);
 int buffer_extend(Buffer *buf, int addl_bytes);
 
 //
@@ -174,7 +174,7 @@ Byte bva_get(Byte_Value_Array bva, guint ndx);
 void bva_append(Byte_Value_Array bva, Byte item);
 Byte *bva_bytes(Byte_Value_Array bva);
 Byte_Value_Array bva_filter(Byte_Value_Array bva, IFilter filter_func);
-char *bva_as_string(Byte_Value_Array bva, bool as_hex, char *sep);
+char *bva_as_string(Byte_Value_Array bva, bool as_hex, const char *sep);
 void bva_report(Byte_Value_Array ids, char *title);
 bool bva_store_bytehex_list(Byte_Value_Array bva, char *start, int len);
 // void test_value_array();  // for testing
@@ -258,7 +258,7 @@ typedef void (*Byte_Appender)(void *data_struct, Byte val);
 void bva_appender(void *data_struct, Byte val);
 void bs256_appender(void *data_struct, Byte val);
 // Store a value in either a Byte_Value_Array or a Byte_Bit_Flag
-bool store_bytehex_list(char *start, int len, void *data_struct,
+bool store_bytehex_list(const char *start, int len, void *data_struct,
                         Byte_Appender appender);
 
 //
