@@ -1226,45 +1226,34 @@ static char *bs256_to_string_general_t(Bit_Set_256 bitset, bool decimal_format,
   }
 
   static GPrivate key = G_PRIVATE_INIT(g_free);
-  static GPrivate len_key = G_PRIVATE_INIT(g_free);
 
   if (!value_prefix)
     value_prefix = "";
   if (!sepstr)
     sepstr = "";
-  int vsize = strlen(value_prefix) + 2 + strlen(sepstr); // for hex
-  if (decimal_format)
-    vsize = strlen(value_prefix) + 3 + strlen(sepstr); // for decimal
-  int bit_ct = bs256_count(bitset);
-  int reqd_size = (bit_ct * vsize) + 1; // +1 for trailing null
 
-  char *buf = get_thread_dynamic_buffer(&key, &len_key, reqd_size);
-  // char * buf = calloc(1, reqd_size);
-
-  buf[0] = '\0';
-  // printf("(%s) feature_ct=%d, vsize=%d, buf size = %d",
-  //          __func__, feature_ct, vsize, vsize*feature_ct);
-
+  GString *gs = g_string_new(NULL);
+  bool first = true;
   for (int ndx = 0; ndx < 256; ndx++) {
     if (bs256_contains(bitset, ndx)) {
+      if (!first)
+        g_string_append(gs, sepstr);
       if (decimal_format)
-        sprintf(buf + strlen(buf), "%s%d%s", value_prefix, ndx, sepstr);
+        g_string_append_printf(gs, "%s%d", value_prefix, ndx);
       else
-        sprintf(buf + strlen(buf), "%s%02x%s", value_prefix, ndx, sepstr);
+        g_string_append_printf(gs, "%s%02x", value_prefix, ndx);
+      first = false;
     }
   }
 
-  if (bit_ct > 0)
-    buf[strlen(buf) - strlen(sepstr)] = '\0';
+  char *result = g_string_free(gs, FALSE);
+  g_private_replace(&key, result);
 
-  // printf("(%s) wolf 4\n", __func__);
-  // DBGMSG("Returned string length: %d", strlen(buf));
-  // DBGMSG("Returning %p - %s", buf, buf);
   if (debug)
     printf("(%s) Returning: string of length %d: |%s|\n", __func__,
-           (int)strlen(buf), buf);
+           (int)strlen(result), result);
 
-  return buf;
+  return result;
 }
 
 /** Returns a string representation of a #Bit_Set_256 as a list of hex numbers.
@@ -1583,44 +1572,33 @@ static char *bs32_to_string_general(Bit_Set_32 bitset, bool decimal_format,
   }
 
   static GPrivate key = G_PRIVATE_INIT(g_free);
-  static GPrivate len_key = G_PRIVATE_INIT(g_free);
 
   if (!value_prefix)
     value_prefix = "";
   if (!sepstr)
     sepstr = "";
-  int vsize = strlen(value_prefix) + 2 + strlen(sepstr); // for hex
-  if (decimal_format)
-    vsize = strlen(value_prefix) + 3 + strlen(sepstr); // for decimal
-  int bit_ct = bs32_count(bitset);
-  int reqd_size = (bit_ct * vsize) + 1; // +1 for trailing null
 
-  char *buf = get_thread_dynamic_buffer(&key, &len_key, reqd_size);
-  // char * buf = calloc(1, reqd_size);
-
-  buf[0] = '\0';
-  // printf("(%s) feature_ct=%d, vsize=%d, buf size = %d",
-  //          __func__, feature_ct, vsize, vsize*feature_ct);
-
+  GString *gs = g_string_new(NULL);
+  bool first = true;
   for (int ndx = 0; ndx < 32; ndx++) {
     if (bs32_contains(bitset, ndx)) {
+      if (!first)
+        g_string_append(gs, sepstr);
       if (decimal_format)
-        sprintf(buf + strlen(buf), "%s%d%s", value_prefix, ndx, sepstr);
+        g_string_append_printf(gs, "%s%d", value_prefix, ndx);
       else
-        sprintf(buf + strlen(buf), "%s%02x%s", value_prefix, ndx, sepstr);
+        g_string_append_printf(gs, "%s%02x", value_prefix, ndx);
+      first = false;
     }
   }
 
-  if (bit_ct > 0)
-    buf[strlen(buf) - strlen(sepstr)] = '\0';
+  char *result = g_string_free(gs, FALSE);
+  g_private_replace(&key, result);
 
-  // printf("(%s) wolf 4\n", __func__);
-  // DBGMSG("Returned string length: %d", strlen(buf));
-  // DBGMSG("Returning %p - %s", buf, buf);
   if (debug)
-    printf("(%s) Returning: len=%d, %s\n", __func__, (int)strlen(buf), buf);
+    printf("(%s) Returning: len=%d, %s\n", __func__, (int)strlen(result), result);
 
-  return buf;
+  return result;
 }
 
 char *bs32_to_bitstring(Bit_Set_32 val, char *buf, int bufsz) {
