@@ -8,6 +8,7 @@
 #ifndef DATA_STRUCTURES_H
 #define DATA_STRUCTURES_H
 
+#include <stddef.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -56,7 +57,8 @@ void buffer_set_length(Buffer *buffer, int bytect);
 void buffer_free(Buffer *buffer, const char *trace_msg);
 int buffer_put(Buffer *buffer, const Byte *bytes, int bytect);
 void buffer_set_byte(Buffer *buffer, int offset, Byte byte);
-void buffer_set_bytes(Buffer *buffer, int offset, Byte *bytes, int bytect);
+void buffer_set_bytes(Buffer *buffer, int offset, const Byte *bytes,
+                      int bytect);
 int buffer_append(Buffer *buffer, Byte *bytes, int bytect);
 void buffer_strcat(Buffer *buffer, char *str);
 void buffer_add(Buffer *buffer, Byte byte);

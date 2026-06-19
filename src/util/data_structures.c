@@ -138,6 +138,7 @@ Buffer *buffer_dup(Buffer *srcbuf, const char *trace_msg) {
  *
  *  @param buffer    pointer to Buffer instance, must be valid
  *  @param trace_msg optional trace message
+ *  @remark refined with gemini 3.5 AI
  */
 void buffer_free(Buffer *buffer, const char *trace_msg) {
   if (!buffer) {
@@ -145,18 +146,25 @@ void buffer_free(Buffer *buffer, const char *trace_msg) {
     return;
   }
 
-  if (trace_buffer_malloc_free)
-    printf("(%s) Starting. buffer = %p\n", __func__, (void *)buffer);
+  // Handle optional trace message safely
+  const char *safe_msg = trace_msg ? trace_msg : "No trace message";
 
-  if (buffer->bytes) {
-    if (trace_buffer_malloc_free)
-      printf("(%s) Freeing buffer->bytes = %p, &buffer->bytes=%p\n", __func__,
-             buffer->bytes, (void *)&(buffer->bytes));
-    free(buffer->bytes);
+  if (trace_buffer_malloc_free) {
+    printf("(%s) Starting. buffer = %p\n", __func__, (void *)buffer);
+    printf("(%s) Freeing buffer->bytes = %p, &buffer->bytes=%p\n", __func__,
+           (void *)buffer->bytes, (void *)&(buffer->bytes));
   }
-  if (trace_buffer_malloc_free)
+
+  // free(NULL) is safe, so no conditional check needed here
+  free(buffer->bytes);
+
+  if (trace_buffer_malloc_free) {
     printf("(%s) Freeing buffer = %p, %s\n", __func__, (void *)buffer,
-           trace_msg);
+           safe_msg);
+  }
+
+  // Poison the marker to help catch Use-After-Free bugs
+  // (Assumes marker has a capacity of at least 4)
   buffer->marker[3] = 'x';
   free(buffer);
 
@@ -260,15 +268,30 @@ void buffer_set_byte(Buffer *buf, int offset, Byte byte) {
  *  @param  offset   offset in buffer at which to store byte
  *  @param  bytes    pointer to bytes to store
  *  @param  bytect   number of bytes to store
+ *  @remark refined with gemini 3.5 AI
  */
-void buffer_set_bytes(Buffer *buf, int offset, Byte *bytes, int bytect) {
-  if (trace_buffer)
+void buffer_set_bytes(Buffer *buf, int offset, const Byte *bytes, int bytect) {
+  // 1. Defensive check for NULL pointers
+  if (!buf || !bytes) {
+    fprintf(stderr, "(%s) Invalid NULL pointer provided\n", __func__);
+    return;
+  }
+
+  // 2. Safe Trace Logging
+  if (trace_buffer) {
     printf("(%s) Storing %d bytes at offset %d (buf->bytes+offset=%p), "
            "buffer_size=%d, bytes=%p, bytes+bytect=%p\n",
-           __func__, bytect, offset, buf->bytes + offset, buf->buffer_size,
-           bytes, bytes + bytect);
-  assert(offset >= 0 && (offset + bytect) <= buf->buffer_size);
+           __func__, bytect, offset, (void *)(buf->bytes + offset),
+           buf->buffer_size, (const void *)bytes,
+           (const void *)(bytes + bytect));
+  }
 
+  // 3. Overflow-safe bounds checking
+  // (Assumes buf->buffer_size is a positive integer or size_t)
+  assert(offset <= buf->buffer_size);
+  assert(bytect <= buf->buffer_size - offset);
+
+  // 4. Perform the copy
   memcpy(buf->bytes + offset, bytes, bytect);
 }
 
