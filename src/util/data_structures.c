@@ -1537,8 +1537,7 @@ int bs32_count(Bit_Set_32 bbset) {
 
   int result = 0;
   for (int bitndx = 0; bitndx < 32; bitndx++) {
-    unsigned char flagbit = (0x80 >> bitndx);
-    if (bbset & flagbit)
+    if (bbset & (1u << bitndx))
       result += 1;
   }
   if (debug) {
