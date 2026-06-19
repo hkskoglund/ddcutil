@@ -195,7 +195,7 @@ void buffer_put(Buffer * buffer, Byte * bytes, int bytect) {
    }
    assert (bytect <= buffer->buffer_size);
    memcpy(buffer->bytes, bytes, bytect);
-   buffer->len = buffer->len + bytect;
+   buffer->len = bytect;
    // printf("(%s) Returning.  cur len = %d\n", __func__, buffer->len);
 }
 
