@@ -440,7 +440,8 @@ void csb_free(Circular_String_Buffer *csb, bool free_strings) {
       first = csb->ct % csb->size;
     // printf("(%s) first=%d\n", __func__, first);
 
-    for (int ndx = 0; ndx < csb->ct; ndx++) {
+    int limit = MIN(csb->ct, csb->size);
+    for (int ndx = 0; ndx < limit; ndx++) {
       int pos = (first + ndx) % csb->size;
       char *s = csb->lines[pos];
       // printf("(%s) line %d, |%s|\n", __func__, ndx, s);
@@ -461,14 +462,15 @@ void csb_free(Circular_String_Buffer *csb, bool free_strings) {
  */
 GPtrArray *csb_to_g_ptr_array(Circular_String_Buffer *csb) {
   // printf("(%s) csb->size=%d, csb->ct=%d\n", __func__, csb->size, csb->ct);
-  GPtrArray *pa = g_ptr_array_sized_new(csb->ct);
+  int limit = MIN(csb->ct, csb->size);
+  GPtrArray *pa = g_ptr_array_sized_new(limit);
 
   int first = 0;
   if (csb->ct > csb->size)
     first = csb->ct % csb->size;
   // printf("(%s) first=%d\n", __func__, first);
 
-  for (int ndx = 0; ndx < csb->ct; ndx++) {
+  for (int ndx = 0; ndx < limit; ndx++) {
     int pos = (first + ndx) % csb->size;
     char *s = csb->lines[pos];
     // printf("(%s) line %d, |%s|\n", __func__, ndx, s);
