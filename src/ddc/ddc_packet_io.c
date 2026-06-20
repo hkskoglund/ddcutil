@@ -155,7 +155,6 @@ bool add_open_display_for_current_thread(Display_Handle * dh) {
    else
       found = g_ptr_array_find(open_displays_for_thread, dh, NULL);
    if (!found) {
-      // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "open_displays_for_thread=%p, dh=%p", open_displays_for_thread, dh);
       g_ptr_array_add(open_displays_for_thread, dh);
    }
 
@@ -189,7 +188,6 @@ static Error_Info *
 wait_for_drm_connector(Display_Ref *dref, bool debug)
 {
    const char * driver_name = dref_get_i2c_driver(dref);
-   DBGTRC_NOPREFIX(false, DDCA_TRC_NONE, "driver_name: %s", driver_name);
    
    if (!driver_name || !is_drm_conformant_driver(driver_name) ||
        !dref->drm_connector || strlen(dref->drm_connector) == 0) {
@@ -233,7 +231,6 @@ static Error_Info *
 open_i2c_display(Display_Ref *dref, void *dref_detail, Call_Options callopts, int *out_fd, bool debug)
 {
    I2C_Bus_Info * businfo = (I2C_Bus_Info *)dref_detail;
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "businfo=%p", businfo);
    TRACED_ASSERT(businfo);
 
    // Mitigation validation track for historical memory bugs (Issue #556)
@@ -315,7 +312,6 @@ finalize_display_registration(Display_Handle *dh, Display_Ref *dref, void *dref_
       dref->pdd = pdd_get_per_display_data(dref->io_path, true);
 
    dref->flags |= DREF_OPEN;
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Adding dh=%s to open_displays hash table", dh_repr_p(dh));
    
    g_mutex_lock(&open_displays_mutex);
    g_hash_table_add(open_displays, dh);
@@ -360,7 +356,7 @@ ddc_open_display(
    // 1. Connection State Validation
    if (dref->disconnected) {
       char * s = g_strdup_printf("Attempting to open disconnected display reference %s", dref_repr_t(dref));
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "%s", s);
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "%s", s);
       SYSLOG2(DDCA_SYSLOG_ERROR, "%s", s);
       err = ERRINFO_NEW(DDCRC_DISCONNECTED, "%s", s);
       g_free(s);
@@ -371,7 +367,7 @@ ddc_open_display(
    void * const dref_detail = dref->detail;
    if (!dref_detail) {
       char * s = g_strdup_printf("Display_Ref.detail == NULL, but DREF_DISCONNECTED not set, dref=%s", dref_repr_t(dref));
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "%s", s);
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "%s", s);
       SYSLOG2(DDCA_SYSLOG_ERROR, "%s", s);
       
       dbgrpt_current_traced_function_stack(true, true, 1);
@@ -495,8 +491,6 @@ ddc_close_display(Display_Handle * dh) {
 
    assert(open_displays);
    g_mutex_lock (&open_displays_mutex);
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Removing dh=%s from open_displays hash table of size %d",
-         dh_repr_p(dh), g_hash_table_size(open_displays) );
    g_hash_table_remove(open_displays, dh);
    g_mutex_unlock (&open_displays_mutex);
    remove_open_display_for_current_thread(dh);
@@ -555,7 +549,6 @@ void ddc_close_all_displays_for_current_thread(bool error_if_open) {
    if (open_displays_for_thread) {
       while (open_displays_for_thread && open_displays_for_thread->len > 0) {
          Display_Handle * dh = g_ptr_array_index(open_displays_for_thread, 0);
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Closing %s...", dh_repr_p(dh));
          if (error_if_open) {
         	 SYSLOG2(DDCA_SYSLOG_ERROR,"Closing %s that should not be open", dh_repr_p(dh) );
          }
@@ -611,10 +604,12 @@ DDCA_Status ddc_i2c_write_read_raw(
    DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%s, read_bytewise=%s, max_read_bytes=%d, readbuf=%p",
                               dh_repr(dh), SBOOL(read_bytewise), max_read_bytes, readbuf );
 
-   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "request_packet_ptr->raw_bytes: %s",
-                              hexstring3_t(request_packet_ptr->raw_bytes->bytes,
-                                           request_packet_ptr->raw_bytes->len,
-                                           " ", 1, false) );
+   if (IS_DBGTRC(debug, TRACE_GROUP)) {
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "request_packet_ptr->raw_bytes: %s",
+                                 hexstring3_t(request_packet_ptr->raw_bytes->bytes,
+                                              request_packet_ptr->raw_bytes->len,
+                                              " ", 1, false) );
+   }
    TRACED_ASSERT(dh);
    TRACED_ASSERT(dh->dref);
    TRACED_ASSERT(dh && dh->dref && dh->dref->io_path.io_mode == DDCA_IO_I2C);
@@ -642,8 +637,10 @@ DDCA_Status ddc_i2c_write_read_raw(
 
       if (rc == 0) {
          TUNED_SLEEP_WITH_TRACE(dh, SE_POST_READ, "Called from ddc_i2c_write_read_raw");
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Response bytes: %s",
-                                hexstring3_t(readbuf, max_read_bytes, " ", 1, false) );
+         if (IS_DBGTRC(debug, TRACE_GROUP)) {
+            DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Response bytes: %s",
+                                   hexstring3_t(readbuf, max_read_bytes, " ", 1, false) );
+         }
       }
 
       if (rc == 0 && all_bytes_zero(readbuf, max_read_bytes)) {
@@ -974,10 +971,6 @@ execute_with_retry(
       if (eval.counts_as_null_response) {
          retry_state->null_response_ct++;
 
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-               "null_response_ct=%d",
-               retry_state->null_response_ct);
-
          if (retry_state->null_response_ct >
                ddcrc_null_response_max)
          {
@@ -995,10 +988,6 @@ execute_with_retry(
 
       if (eval.counts_as_all_zero) {
          retry_state->all_zero_response_ct++;
-
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-               "all_zero_response_ct=%d",
-               retry_state->all_zero_response_ct);
       }
 
       retry_state->retryable = eval.retryable;
@@ -1133,7 +1122,7 @@ ddc_write_read(
          expected_response_type,
          expected_subtype);
 
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
+   DBGTRC_NOPREFIX(debug, TRACE_GROUP,
          "Adding 1 to max_read_bytes "
          "to allow for double-0x6e quirk");
 
@@ -1486,10 +1475,12 @@ ddc_i2c_write_only(
    if (debug)
       dbgrpt_packet(request_packet_ptr, 2);
 
-   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "request_packet_ptr->raw_bytes: %s",
-                              hexstring3_t(request_packet_ptr->raw_bytes->bytes,
-                                           request_packet_ptr->raw_bytes->len,
-                                           " ", 1, false) );
+   if (IS_DBGTRC(debug, TRACE_GROUP)) {
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "request_packet_ptr->raw_bytes: %s",
+                                 hexstring3_t(request_packet_ptr->raw_bytes->bytes,
+                                              request_packet_ptr->raw_bytes->len,
+                                              " ", 1, false) );
+   }
    const Byte slave_address = 0x37;
 
    CHECK_DEFERRED_SLEEP(dh);
