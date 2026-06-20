@@ -221,6 +221,8 @@ ddc_get_nontable_vcp_value_full(
    DDC_Packet * response_packet_ptr = NULL;
    DDC_Packet * request_packet_ptr = create_ddc_getvcp_request_packet(
                                   feature_code, "ddc_get_nontable_vcp_value:request packet");
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP,
+         "Created request packet for feature 0x%02x at %p", feature_code, request_packet_ptr);
    // dump_packet(request_packet_ptr);
 
    Byte expected_response_type = DDC_PACKET_TYPE_QUERY_VCP_RESPONSE;

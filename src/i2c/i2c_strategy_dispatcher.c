@@ -291,6 +291,12 @@ retry:
         PROGRAM_LOGIC_ERROR("No I2C IO strategy set in %s", __func__);
         return DDCRC_INVALID_OPERATION;
      }
+     DBGTRC_NOPREFIX(debug, TRACE_GROUP,
+           "Using I2C strategy %s for read_bytewise=%s, bytect=%d, readbuf=%p",
+           strategy->strategy_name,
+           sbool(read_bytewise),
+           bytect,
+           readbuf);
      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "strategy = %s", strategy->strategy_name);
      Status_Errno_DDC rc = strategy->i2c_reader(fd, slave_address, read_bytewise, bytect, readbuf);
      if (check_and_handle_nvidia_bug(fd, rc, strategy->strategy_id)) {

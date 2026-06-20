@@ -28,6 +28,7 @@
 
 #include "util/debug_util.h"
 #include "util/edid.h"
+#include "util/file_util.h"
 #include "util/report_util.h"
 #include "util/string_util.h"
 #include "util/sysfs_util.h"
@@ -53,6 +54,8 @@
 
 #include "i2c/i2c_bus_core.h"
 #include "i2c/i2c_strategy_dispatcher.h"
+
+#include "vcp/vcp_feature_codes.h"
 
 #ifdef ENABLE_USB
 #include "usb/usb_displays.h"
@@ -641,6 +644,9 @@ DDCA_Status ddc_i2c_write_read_raw(
             DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Response bytes: %s",
                                    hexstring3_t(readbuf, max_read_bytes, " ", 1, false) );
          }
+         if (pbytes_received) {
+            *pbytes_received = max_read_bytes;
+         }
       }
 
       if (rc == 0 && all_bytes_zero(readbuf, max_read_bytes)) {
@@ -1138,6 +1144,16 @@ ddc_write_read(
 
    *response_packet_ptr_loc = NULL;
 
+   char * feature_name = get_feature_name_by_id_only(expected_subtype);
+   DDCMSG(debug, "TX %s: type=0x%02x, feature=0x%02x (%s), len=%d, bytes=%s",
+                 filename_for_fd_t(dh->fd),
+                 request_packet_ptr->type,
+                 expected_subtype,
+                 feature_name ? feature_name : "Unknown",
+                 request_packet_ptr->raw_bytes->len,
+                 hexstring_t(request_packet_ptr->raw_bytes->bytes,
+                             request_packet_ptr->raw_bytes->len));
+
    DDCA_Status psc =
       ddc_i2c_write_read_raw(
             dh,
@@ -1182,6 +1198,26 @@ ddc_write_read(
          "*response_packet_ptr_loc=%p",
          ddcrc_desc_t(psc),
          *response_packet_ptr_loc);
+
+   if (psc == DDCRC_OK && *response_packet_ptr_loc) {
+      DDC_Packet * pkt = *response_packet_ptr_loc;
+      DDCMSG(debug, "RX %s: type=0x%02x, feature=0x%02x (%s), len=%d, bytes=%s",
+                    filename_for_fd_t(dh->fd),
+                    pkt->type,
+                    expected_subtype,
+                    feature_name ? feature_name : "Unknown",
+                    pkt->raw_bytes->len,
+                    hexstring_t(pkt->raw_bytes->bytes,
+                                pkt->raw_bytes->len));
+   }
+   else if (psc != DDCRC_OK) {
+      DDCMSG(debug, "RX error %s: feature=0x%02x (%s): %s, bytes=%s",
+                    filename_for_fd_t(dh->fd),
+                    expected_subtype,
+                    feature_name ? feature_name : "Unknown",
+                    psc_desc(psc),
+                    hexstring_t(readbuf, bytes_received));
+   }
 
    /*
     * DDC_Packet owns an internal copy of the raw bytes,
