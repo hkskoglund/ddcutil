@@ -47,9 +47,7 @@ static const DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_DDCIO;
  */
 bool is_double_byte(Byte * pb) {
    Byte * pb0 = pb-1;
-   // DBGMSG("pb=%p, pb0=%p, *pb=0x%02x *pb0=0x%02x ", pb, pb0, *pb, *pb0 );
    bool result = (*pb == *pb0);
-   // DBGMSG("Returning: %d  ", result );
    return result;
 }
 
@@ -58,27 +56,13 @@ bool is_double_byte(Byte * pb) {
 // Checksums
 //
 
-#ifdef OLD
-Byte xor_bytes(Byte * bytes, int len) {
-   Byte result = 0x00;
-   int  ndx;
-
-   for (ndx=0; ndx < len; ndx++) {
-      result = result ^ bytes[ndx];
-   }
-   return result;
-}
-#endif
-
-
 /** Calculates the checksum of a DDC message.
  *  \param  bytes   pointer to bytes of message
  *  \param  len     length of message
- *  \param  altmode if true, use x50 as the value of bytes[0],
+ *  \param  altmode if true, use 0x50 as the value of bytes[0],
  *                  which is the destination address
  */
 Byte ddc_checksum(Byte * bytes, int len, bool altmode) {
-   // DBGMSG("bytes=%p, len=%d, altmode=%s", bytes, len, SBOOL(altmode));
    assert(len >= 1);
 
    Byte checksum = bytes[0];
@@ -115,31 +99,6 @@ void test_checksum() {
    test_one_checksum( (Byte[]) {0x6e, 0xf1, 0x81, 0xb1},       4, false, 0xaf, "7.4" );
    test_one_checksum( (Byte[]) {0xf1, 0xf0, 0x82, 0xa1, 0x00}, 5, true,  0x83, "7.4");
    test_one_checksum( (Byte[]) {0x6f, 0xf0, 0x82, 0xa1, 0x00}, 5, true,  0x83, "7.4");
-}
-#endif
-
-
-#ifdef UNUSED
-bool valid_ddc_packet_checksum(Byte * readbuf) {
-   bool debug = false;
-   bool result = false;
-
-   int data_size = (readbuf[2] & 0x7f);
-   if (data_size > MAX_DDCCI_PACKET_SIZE) {    // correct constant?
-      DDCMSG(debug, "Invalid data_size = %d", data_size);
-   }
-   else {
-      int response_size_wo_checksum = 3 + data_size;
-      readbuf[1] = 0x51;   // dangerous
-      unsigned char expected_checksum = ddc_checksum(readbuf, response_size_wo_checksum, false);
-      unsigned char actual_checksum   = readbuf[response_size_wo_checksum];
-      DBGMSF(debug, "data_size=%d, actual checksum = 0x%02x, expected = 0x%02x",
-                    data_size, actual_checksum, expected_checksum);
-      result = (expected_checksum == actual_checksum);
-   }
-
-   DBGMSF(debug, "Returning: %d", result);
-   return result;
 }
 #endif
 
@@ -231,8 +190,6 @@ void free_ddc_packet(DDC_Packet * packet) {
    bool debug = false;
    DBGMSF(debug, "packet=%p", packet);
 
-   // dump_packet(packet);
-
    if (packet) {
       if (packet->parsed.raw_parsed) {
          DBGMSF(debug, "freeing packet->parsed.raw_parsed=%p", packet->parsed.raw_parsed);
@@ -268,7 +225,6 @@ create_empty_ddc_packet(int max_size, const char * tag) {
    }
    else
       packet->tag[0] = '\0';
-   // DBGMSG("packet->tag=%s", packet->tag);
    packet->type = DDC_PACKET_TYPE_NONE;
    packet->parsed.raw_parsed = NULL;
 
@@ -314,7 +270,6 @@ create_ddc_base_request_packet(
       packet->type = data_bytes[0];
    else
       packet->type = 0x00;
-   // dump_buffer(packet->buf);
 
    DBGTRC_RET_STRUCT(debug, TRACE_GROUP, "DDC_Packet", dbgrpt_packet, packet);
    return packet;
@@ -364,8 +319,6 @@ create_ddc_multi_part_read_request_packet(
       packet_ptr = create_ddc_base_request_packet(0x51, data_bytes, 4, tag);
    }
 
-   // DBGMSG("Done. packet_ptr=%p", packet_ptr);
-   // dump_packet(packet_ptr);
    DBGTRC_RET_STRUCT(debug, TRACE_GROUP, "DDC_Packet", dbgrpt_packet, packet_ptr);
    return packet_ptr;
 }
@@ -388,7 +341,6 @@ update_ddc_multi_part_read_request_packet_offset(
 
    // update offset
    Byte ofs_hi_byte = (new_offset >> 8) & 0xff;
-   // ofs_hi_byte = 0x00;                             // *** TEMP *** INSERT BUG
    Byte ofs_lo_byte = new_offset & 0xff;
 
    Byte * data_bytes = get_data_start(packet);
@@ -397,18 +349,15 @@ update_ddc_multi_part_read_request_packet_offset(
       data_bytes[2] = ofs_lo_byte;
    }
    else {
-      data_bytes[2] = ofs_hi_byte;   // changed from update_ddc_capabilities_request_offset
-      data_bytes[3] = ofs_lo_byte;   // changed ...
+      data_bytes[2] = ofs_hi_byte;
+      data_bytes[3] = ofs_lo_byte;
    }
-   // DBGMSG("offset=%d, ofs_hi_byte=0x%02x, ofs_lo_byte=0x%02x", new_offset, ofs_hi_byte, ofs_lo_byte );
 
    // update checksum
    Byte * bytes = get_packet_start(packet);
    int packet_size_wo_checksum = get_packet_len(packet)-1;
    bytes[packet_size_wo_checksum] = ddc_checksum(bytes, packet_size_wo_checksum, false);
 
-   // DBGMSG("Done.");
-   // dump_packet(packet);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
    if (IS_DBGTRC(debug, TRACE_GROUP)) {
       dbgrpt_packet(packet,  2);
@@ -454,8 +403,6 @@ create_ddc_multi_part_write_request_packet(
    memcpy(data_bytes+4, bytes_to_write, bytect);
    packet_ptr = create_ddc_base_request_packet(0x51, data_bytes, 4+bytect, tag);
 
-   // DBGMSG("Done. packet_ptr=%p", packet_ptr);
-   // dump_packet(packet_ptr);
    DBGTRC_RET_STRUCT(debug, TRACE_GROUP, "DDC_Packet", dbgrpt_packet, packet_ptr);
    return packet_ptr;
 }
@@ -476,8 +423,6 @@ create_ddc_getvcp_request_packet(Byte vcp_code, const char * tag)
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "vcp_code = 0x%02x, tag = %s", vcp_code, tag);
    Byte cmd_code = DDC_PACKET_TYPE_QUERY_VCP_REQUEST;   // 0x01
-   // if (alt_cmd_code)
-   //   cmd_code = alt_cmd_code;
    Byte data_bytes[] = { cmd_code,
                          vcp_code  // VCP opcode
                        };
@@ -529,7 +474,6 @@ create_ddc_save_settings_request_packet(const char * tag)
                        };
    DDC_Packet * pkt = create_ddc_base_request_packet(0x51, data_bytes, 1, tag);
 
-   // DBGMSG("Done. rc=%d, packet_ptr=%p, *packet_ptr=%p", rc, packet_ptr, *packet_ptr);
    return pkt;
 }
 
@@ -549,10 +493,6 @@ create_ddc_save_settings_request_packet(const char * tag)
  *
  *  \retval 0
  *  \retval DDCRC_DDC_DATA
- *  \retval DDCRC_RESPONSE_ENVELOPE   (deprecated)
- *  \retval DDCRC_DOUBLE_BYTE         (deprecated)
- *  \retval DDCRC_PACKET_SIZE         (deprecated)
- *  \retval DDCRC_CHECKSUM            (deprecated)
  *
  *  The pointer returned at packet_ptr_loc is non-null iff the status code is 0.
  */
@@ -573,39 +513,36 @@ create_ddc_base_response_packet(
    DDC_Packet * packet = NULL;
    if (i2c_response_bytes[0] != 0x6e ) {
       DDCMSG(debug, "Unexpected source address 0x%02x, should be 0x6e", i2c_response_bytes[0]);
-      result = DDCRC_DDC_DATA;     // was DDCRC_RESPONSE_ENVELOPE
+      result = DDCRC_DDC_DATA;
    }
    else {
       int data_ct = i2c_response_bytes[1] & 0x7f;
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "data_ct=%d", data_ct);
       if (data_ct > MAX_DDC_DATA_SIZE) {
          if ( is_double_byte(&i2c_response_bytes[1])) {
-            result = DDCRC_DDC_DATA;    // was DDCRC_DOUBLE_BYTE
+            result = DDCRC_DDC_DATA;
             DDCMSG(debug, "Double byte in packet.");
          }
          else {
-            result = DDCRC_DDC_DATA;     // was  DDCRC_PACKET_SIZE
+            result = DDCRC_DDC_DATA;
             DDCMSG(debug,"Invalid data length in packet: %d exceeds MAX_DDC_DATA_SIZE", data_ct);
          }
       }
       else {
          packet = create_empty_ddc_packet(3 + data_ct + 1, tag);
-         // DBGMSG("create_empty_ddc_packet() returned %p", packet);
          if (data_ct > 0)
             packet->type = i2c_response_bytes[2];
          Byte * packet_bytes = packet->raw_bytes->bytes;
          buffer_set_byte(  packet->raw_bytes, 0, 0x6f);     // implicit, would be 0x50 on access bus
          buffer_set_byte(  packet->raw_bytes, 1, 0x6e);     // i2c_response_bytes[0]
-         // DBGMSG("packet->raw_bytes+2=%p, i2c_response_bytes+1=%p, 1+data_ct+1=%d",
-         //       packet->raw_bytes+2, i2c_response_bytes+1, 1+data_ct+1);
          buffer_set_bytes( packet->raw_bytes, 2, i2c_response_bytes+1, 1 + data_ct + 1);
          buffer_set_length(packet->raw_bytes, 3 + data_ct + 1);
-         Byte calculated_checksum = ddc_checksum(packet_bytes, 3 + data_ct, true);   // replacing right byte?
+         Byte calculated_checksum = ddc_checksum(packet_bytes, 3 + data_ct, true);
          Byte actual_checksum = packet_bytes[3+data_ct];
          if (calculated_checksum != actual_checksum) {
             DDCMSG(debug, "Actual checksum 0x%02x, expected 0x%02x",
                              actual_checksum, calculated_checksum);
-            result = DDCRC_DDC_DATA;    //  was DDCRC_CHECKSUM
+            result = DDCRC_DDC_DATA;
             free_ddc_packet(packet);
          }
       }
@@ -638,7 +575,6 @@ create_ddc_base_response_packet(
  *  \return 0 for success\n
  *          as from create_ddc_base_response_packet, indicating malformed response
  *  \retval DDCRC_NULL_RESPONSE
- *  \retval DDCRC_RESPONSE_TYPE (deprecated)
  *  \retval DDCRC_DDC_DATA
  *
  *  The pointer returned at packet_ptr_addr is non-null iff the status code is 0.
@@ -676,13 +612,12 @@ create_ddc_response_packet(
          result = DDCRC_NULL_RESPONSE;
       }
       else if ( get_data_start(*packet_ptr_loc)[0] != expected_type) {
-         result = DDCRC_DDC_DATA;      // was: DDCRC_RESPONSE_TYPE
+         result = DDCRC_DDC_DATA;
       }
    }
 
    if (result != DDCRC_OK && *packet_ptr_loc) {
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "failure, freeing response packet at %p", *packet_ptr_loc);
-      // does this cause the free(readbuf) failure in try_read?
       free_ddc_packet(*packet_ptr_loc);
       *packet_ptr_loc = NULL;
    }
@@ -710,7 +645,6 @@ create_ddc_response_packet(
  *  \param   bytect
  *  \param   aux_data       pointer to #Interpreted_Multi_Part_Read_Fragment to fill in
  *  \retval  0 success
- *  \retval  DDCRC_INVALID_DATA (deprecated)
  *  \retval  DDCRC_DDC_DATA
  */
 Status_DDC
@@ -719,31 +653,27 @@ interpret_multi_part_read_response(
        Byte*            data_bytes,
        int              bytect,
        Interpreted_Multi_Part_Read_Fragment*
-                        aux_data)  //   Interpreted_Capabilities_Fragment * aux_data,
+                        aux_data)
 {
    bool debug = false;
    int result = DDCRC_OK;
 
-   // not needed, already checked
    if (bytect < 3 || bytect > 35) {
-      // if (debug)
       DDCMSG(debug, "Invalid response data length: %d", bytect);
-      result = COUNT_STATUS_CODE(DDCRC_DDC_DATA);   // was DDCRC_INVALID_DATA
+      result = COUNT_STATUS_CODE(DDCRC_DDC_DATA);
    }
    else {
-      assert( data_bytes[0] == response_type);             // table read reply opcode    // CHANGED
+      assert( data_bytes[0] == response_type);
       Byte   offset_hi_byte = data_bytes[1];
       Byte   offset_lo_byte = data_bytes[2];
-      int    read_data_length = bytect-3;    // max 32  // CHANGED
-      Byte * read_data_start = data_bytes+3;    // CHANGED
+      int    read_data_length = bytect-3;
+      Byte * read_data_start = data_bytes+3;
 
-      // DBGMSG("offset_hi_byte = 0x%02x, offset_lo_byte = 0x%02x", offset_hi_byte, offset_lo_byte );
-      aux_data->fragment_type = response_type;    // set in caller?  would make response_type parm unnecessary
+      aux_data->fragment_type = response_type;
       aux_data->fragment_offset = offset_hi_byte << 8 | offset_lo_byte;
-      aux_data->fragment_length = read_data_length;      // changed
-      assert(read_data_length <= MAX_DDC_MULTI_PART_FRAGMENT_SIZE);   // ???
-      memcpy(aux_data->bytes, read_data_start, read_data_length);    // CHANGED
-      // aux_data->text[text_length] = '\0';     // CHANGED
+      aux_data->fragment_length = read_data_length;
+      assert(read_data_length <= MAX_DDC_MULTI_PART_FRAGMENT_SIZE);
+      memcpy(aux_data->bytes, read_data_start, read_data_length);
    }
    if (debug)
       DBGMSG("returning %s", ddcrc_desc_t(result));
@@ -774,12 +704,7 @@ dbgrpt_interpreted_multi_read_fragment(
 
 //  VCP feature response data 
 
-// overlay the standard 8 byte VCP feature response
-typedef
- // no benefit to union here
- // union /* Vcp_Response */ {
- //            Byte bytes[8];
-           struct {
+typedef struct {
               Byte  feature_reply_op_code;    // always 0x02
               Byte  result_code;              // 0x00=no error, 0x01=Unsupported op code
               Byte  vcp_opcode;               // VCP opcode from feature request message
@@ -788,8 +713,7 @@ typedef
               Byte  ml;
               Byte  sh;
               Byte  sl;
-//            } fields;
-        } /*__attribute__((packed)) */ Vcp_Response;
+      } Vcp_Response;
 
 
 /** Interprets the standard 8 byte VCP feature response.
@@ -822,21 +746,14 @@ interpret_vcp_feature_response_std(
           requested_vcp_code, hexstring3_t(vcp_data_bytes, bytect, " ", 4, false));
 
    int result = DDCRC_OK;
-   // set initial values for failure case:
    memset(parsed_response, 0, sizeof(Parsed_Nontable_Vcp_Response));
-   // parsed_response->vcp_code         = 0x00;
-   // parsed_response->valid_response   = false;
-   // parsed_response->supported_opcode = false;
-   // parsed_response->max_value        = 0;
-   // parsed_response->cur_value        = 0;
 
    if (bytect != 8) {
       DDCMSG(debug, "Invalid response data length: %d, should be 8, response data bytes: %s",
                        bytect, hexstring3_t(vcp_data_bytes, bytect, " ", 4, false));
-      result = COUNT_STATUS_CODE(DDCRC_DDC_DATA);   // was DDCRC_INVALID_DATA
+      result = COUNT_STATUS_CODE(DDCRC_DDC_DATA);
    }
    else {
-      // overlay Vcp_Response on the data bytes of the response
       Vcp_Response * vcpresp = (Vcp_Response *) vcp_data_bytes;
       assert( sizeof(*vcpresp) == 8);
       assert(vcpresp->result_code == vcp_data_bytes[1]);  // validate the overlay
@@ -847,25 +764,22 @@ interpret_vcp_feature_response_std(
          DDCMSG(debug, "Unexpected VCP opcode 0x%02x, should be 0x%02x, response data bytes: %s",
                           vcpresp->vcp_opcode, requested_vcp_code,
                           hexstring3_t(vcp_data_bytes, bytect, " ", 4, false));
-         result = COUNT_STATUS_CODE(DDCRC_DDC_DATA);   // was DDCRC_INVALID_DATA
+         result = COUNT_STATUS_CODE(DDCRC_DDC_DATA);
       }
 
       else if (vcpresp->result_code != 0) {
          if (vcpresp->result_code == 0x01) {
             // Do not report as DDC error if VCP code is 0x00, since that value is used
             // for probing.
-            // bool msg_emitted =
-                  DBGTRC_NOPREFIX(debug, TRACE_GROUP,
+            DBGTRC_NOPREFIX(debug, TRACE_GROUP,
                                       "Unsupported VCP Code: 0x%02x", vcpresp->vcp_opcode);
-            // if (requested_vcp_code != 0x00 && !msg_emitted)
-            //    DDCMSG(debug, "Unsupported VCP Code: 0x%02x", vcpresp->vcp_opcode);
             parsed_response->valid_response = true;
          }
          else {
             DDCMSG(debug, "Unexpected result code: 0x%02x, response_data_bytes: %s",
                              vcpresp->result_code,
                              hexstring3_t(vcp_data_bytes, bytect, " ", 4, false));
-            result = COUNT_STATUS_CODE(DDCRC_DDC_DATA);   // was DDCRC_INVALID_DATA
+            result = COUNT_STATUS_CODE(DDCRC_DDC_DATA);
          }
       }
 
@@ -882,17 +796,13 @@ interpret_vcp_feature_response_std(
 
          parsed_response->valid_response   = true;
          parsed_response->supported_opcode = true;
-         // aux_data->max_value        = max_val;   // valid only for continuous features
-         // aux_data->cur_value        = cur_val;   // valid only for continuous features
-         // for new way
          parsed_response->mh = vcpresp->mh;
          parsed_response->ml = vcpresp->ml;
          parsed_response->sh = vcpresp->sh;
          parsed_response->sl = vcpresp->sl;
       }
    }
-   
-   // result = DDCRC_DDC_DATA; // force error for testing
+
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "");
    return result;
 }
@@ -917,7 +827,7 @@ dbgrpt_interpreted_nontable_vcp_response(
 void
 dbgrpt_parsed_vcp_response(Parsed_Vcp_Response * response, int depth)
 {
-   rpt_vstring(depth, "Parsed_Vcp_Reponse at %p:", response);
+   rpt_vstring(depth, "Parsed_Vcp_Response at %p:", response);
 
    rpt_vstring(depth, "response_type:   %d",   response->response_type);
    if (response->response_type == DDCA_NON_TABLE_VCP_VALUE) {
@@ -969,8 +879,6 @@ create_ddc_typed_response_packet(
          hexstring_t(i2c_response_bytes, response_bytes_buffer_size) );
 
    *packet_ptr_loc = NULL;
-   // DBGMSG("before create_ddc_response_packet(), *packet_ptr_addr=%p", *packet_ptr_loc);
-   // n. may return DDC_NULL_RESPONSE??   (old note)
    Status_DDC rc = create_ddc_response_packet(
                i2c_response_bytes,
                response_bytes_buffer_size,
@@ -1035,124 +943,6 @@ create_ddc_typed_response_packet(
    return rc;
 }
 
-
-#ifdef UNUSED
-Status_DDC
-create_ddc_multi_part_read_response_packet(
-      Byte           response_type,
-      Byte *         i2c_response_bytes,
-      int            response_bytes_buffer_size,
-      const char *   tag,
-      DDC_Packet **  packet_ptr)
-{
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "response_type=0x%02x, tag=%s, packet_ptr=%p");
-
-   DDC_Packet * packet = NULL;
-   Status_DDC rc = create_ddc_response_packet(i2c_response_bytes,
-                                              response_bytes_buffer_size,
-                                              DDC_PACKET_TYPE_TABLE_READ_RESPONSE,
-                                              tag,
-                                              &packet);
-   if (rc != 0) {
-      // DBGMSG("create_ddc_response_packet() returned %s, packet=%p", ddcrc_description(rc), packet);
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "create_ddc_response_packet() returned %s, packet=%p",
-                                 psc_name_code(rc), packet);
-   }
-   if (rc == 0) {
-      // dump_packet(packet);
-      int min_data_len = 3;
-      int max_data_len = 35;
-      int data_len = get_data_len(packet);
-      if (data_len < min_data_len || data_len > max_data_len) {
-         DDCMSG(debug, "Invalid data fragment_length_wo_null: %d", data_len);
-         if (IS_REPORTING_DDC())
-            dbgrpt_packet(packet, 2);
-         rc = COUNT_STATUS_CODE(DDCRC_DDC_DATA);    // was DDCRC_INVALID_DATA
-      }
-      else {
-         Interpreted_Multi_Part_Read_Fragment * aux_data = calloc(1, sizeof(Interpreted_Multi_Part_Read_Fragment));
-         packet->parsed.multi_part_read_fragment = aux_data;
-
-         rc = interpret_multi_part_read_response(
-                 response_type,
-                 get_data_start(packet),
-                 get_data_len(packet),
-                 aux_data);
-      }
-   }
-   if (rc != 0 && packet) {
-      free_ddc_packet(packet);
-   }
-   if (rc == 0)
-      *packet_ptr = packet;
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "*packet_ptr=%p", *packet_ptr);
-   return rc;
-}
-#endif
-
-
-#ifdef UNUSED
-// VCP Feature response
-
-// 4/2017: used only in ddc_vcp_tests.c:
-Status_DDC
-create_ddc_getvcp_response_packet(
-       Byte *         i2c_response_bytes,
-       int            response_bytes_buffer_size,
-       Byte           expected_vcp_opcode,
-       const char *   tag,
-       DDC_Packet **  packet_ptr)
-{
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "expected_vcp_opcode=0x%02x, packet_ptr=%p",
-                              expected_vcp_opcode, packet_ptr);
-
-   DDC_Packet * packet = NULL;
-   Status_DDC rc = create_ddc_response_packet(
-               i2c_response_bytes,
-               response_bytes_buffer_size,
-               DDC_PACKET_TYPE_QUERY_VCP_RESPONSE,
-               tag,
-               &packet);
-   if (rc != 0) {
-      // DBGMSG("create_ddc_response_packet() returned %s, packet=%p", ddcrc_description(rc), packet);
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "create_ddc_response_packet() returned %s, packet=%p",
-                                 ddcrc_desc_t(rc), packet);
-   }
-   if (rc == 0) {
-      // dump_packet(packet);
-      int data_len = get_data_len(packet);
-      if (data_len != 8) {
-         // DBGMSG("Invalid data length: %d, should be 8", data_len);
-         // dump_packet(packet);
-         DDCMSG(debug, "Invalid data length: %d, should be 8", data_len);
-         if ( IS_REPORTING_DDC() )
-            dbgrpt_packet(packet, 2);
-         rc = COUNT_STATUS_CODE(DDCRC_DDC_DATA);     // was DDCRC_INVALID_DATA
-      }
-      else {
-         Parsed_Nontable_Vcp_Response * aux_data = calloc(1, sizeof(Parsed_Nontable_Vcp_Response));
-         packet->parsed.nontable_response = aux_data;
-
-         rc =  interpret_vcp_feature_response_std(
-                  get_data_start(packet),
-                  get_data_len(packet),
-                  expected_vcp_opcode,
-                  aux_data);
-      }
-   }
-   if (rc != 0 && packet) {
-      free_ddc_packet(packet);
-   }
-   if (rc == 0)
-      *packet_ptr = packet;
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "*packet_ptr=%p", *packet_ptr);
-   return rc;
-}
-#endif
-
-
 //
 // Operations on response packets
 // 
@@ -1166,7 +956,6 @@ create_ddc_getvcp_response_packet(
  *                     if false, just return a pointer to it
  * \param   interpreted_loc  where to return pointer to #Parsed_Nontable_Vcp_Response
  * \retval  0                    success
- * \retval  DDCRC_RESPONSE_TYPE  not a VCP response packet  (deprecated)
  * \retval  DDCRC_DDC_DATA       not a VCP response packet
  *
  * The value pointed to by **interpreted_loc** is non-null iff the returned status code is 0.
@@ -1182,7 +971,7 @@ get_interpreted_vcp_code(
 
    Status_DDC rc = DDCRC_OK;
    if (packet->type != DDC_PACKET_TYPE_QUERY_VCP_RESPONSE) {
-      rc = COUNT_STATUS_CODE(DDCRC_DDC_DATA);      // was DDCRC_RESPONSE_TYPE
+      rc = COUNT_STATUS_CODE(DDCRC_DDC_DATA);
       *interpreted_loc = NULL;
    }
    else {
@@ -1208,12 +997,9 @@ get_interpreted_vcp_code(
 void dbgrpt_packet(DDC_Packet * packet, int depth) {
    assert(packet);      // make clang analyzer happy
    int d0 = depth;
-   // printf("DDC_Packet dump.  Addr: %p, Type: 0x%02x, Tag: |%s|, buf: %p, aux_data: %p\n",
-   //        packet, packet->type, packet->tag, packet->raw_bytes, packet->aux_data);
    rpt_vstring(depth, "DDC_Packet dump.  Addr: %p, Type: 0x%02x, Tag: |%s|, buf: %p, parsed: %p",
           packet, packet->type, packet->tag, packet->raw_bytes, packet->parsed.raw_parsed);
    dbgrpt_buffer(packet->raw_bytes, d0);
-   // TODO show interpreted aux_data
    if (packet->parsed.raw_parsed) {
       switch(packet->type) {
       case (DDC_PACKET_TYPE_CAPABILITIES_RESPONSE):
@@ -1224,25 +1010,10 @@ void dbgrpt_packet(DDC_Packet * packet, int depth) {
          dbgrpt_interpreted_nontable_vcp_response(packet->parsed.nontable_response, d0);
          break;
       default:
-         // PROGRAM_LOGIC_ERROR("Unexpected packet type: -x%02x", packet->type);
          rpt_vstring(d0, "PROGRAM_LOGIC_ERROR: Unexpected packet type: -x%02x", packet->type);
       }
    }
 }
-
-
-#ifdef UNUSED
-// 12/23/2015: not currently used
-Status_DDC get_vcp_cur_value(DDC_Packet * packet, int * value_ptr) {
-   Parsed_Nontable_Vcp_Response * aux_ptr;
-   Status_DDC rc = get_interpreted_vcp_code(packet, false, &aux_ptr);
-   if (rc == 0) {
-      // *value_ptr = aux_ptr->sh<<8 | aux_ptr->sl;  // aux_ptr->cur_value;
-      *value_ptr = RESPONSE_CUR_VALUE(aux_ptr);
-   }
-   return rc;
-}
-#endif
 
 
 void init_ddc_packets() {
@@ -1250,11 +1021,6 @@ void init_ddc_packets() {
    RTTI_ADD_FUNC(update_ddc_multi_part_read_request_packet_offset);
    RTTI_ADD_FUNC(create_ddc_base_request_packet);
    RTTI_ADD_FUNC(create_ddc_base_response_packet);
-#ifdef UNUSED
-   RTTI_ADD_FUNC(create_ddc_getvcp_request_packet);
-   RTTI_ADD_FUNC(create_ddc_getvcp_response_packet);
-#endif
-// RTTI_ADD_FUNC(create_ddc_multi_part_read_response_packet);  // unused
    RTTI_ADD_FUNC(create_ddc_response_packet);
    RTTI_ADD_FUNC(create_ddc_setvcp_request_packet);
    RTTI_ADD_FUNC(create_ddc_typed_response_packet);
