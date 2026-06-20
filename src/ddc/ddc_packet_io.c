@@ -76,7 +76,7 @@ static GMutex open_displays_mutex;
 
 DDCA_Status
 ddc_validate_display_handle2(Display_Handle * dh) {
-   bool debug = false;
+   const bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%p", dh);
    
    // Validate input parameters
@@ -145,7 +145,7 @@ static bool is_drm_conformant_driver(const char * driver_name) {
 __thread GPtrArray * open_displays_for_thread;
 
 bool add_open_display_for_current_thread(Display_Handle * dh) {
-   bool debug = false;
+   const bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "open_displays_for_thread=%p, dh=%s",
          open_displays_for_thread, dh_repr_p(dh));
 
@@ -165,7 +165,7 @@ bool add_open_display_for_current_thread(Display_Handle * dh) {
 
 
 bool remove_open_display_for_current_thread(Display_Handle * dh) {
-   bool debug = false;
+   const bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%s", dh_repr_p(dh));
 
    bool found = false;
@@ -197,14 +197,14 @@ wait_for_drm_connector(Display_Ref *dref, bool debug)
    }
 
    possibly_write_detect_to_status_by_dref(dref);
-   uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
-   uint64_t elapsed_ms = (elapsed_ns == UINT64_MAX) ? UINT64_MAX : NANOS2MILLIS(elapsed_ns);
-   int max_tries = (elapsed_ms < post_resume_delay_millisec) ? 10 : 2;
+   const uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
+   const uint64_t elapsed_ms = (elapsed_ns == UINT64_MAX) ? UINT64_MAX : NANOS2MILLIS(elapsed_ns);
+   const int max_tries = (elapsed_ms < post_resume_delay_millisec) ? 10 : 2;
 
    for (int tryct = 0; tryct < max_tries; tryct++) {
       char *status = NULL;
       RPT_ATTR_TEXT(-1, &status, "/sys/class/drm", dref->drm_connector, "status");
-      bool disconnected = (status && streq(status, "disconnected"));
+      const bool disconnected = (status && streq(status, "disconnected"));
       free(status);
 
       if (!disconnected)
@@ -344,7 +344,7 @@ ddc_open_display(
       Call_Options     callopts,
       Display_Handle** dh_loc)
 {
-   bool debug = false;
+   const bool debug = false;
    assert(dref);
    TRACED_ASSERT(dh_loc);
    
@@ -368,7 +368,7 @@ ddc_open_display(
    }
 
    // Local copy ensures validity if structural mutation happens concurrently
-   void * dref_detail = dref->detail;   
+   void * const dref_detail = dref->detail;
    if (!dref_detail) {
       char * s = g_strdup_printf("Display_Ref.detail == NULL, but DREF_DISCONNECTED not set, dref=%s", dref_repr_t(dref));
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "%s", s);
@@ -430,10 +430,10 @@ bye:
  */
 Error_Info *
 ddc_close_display(Display_Handle * dh) {
-   bool debug = false;
+   const bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%s, dref=%s, fd=%d, dpath=%s",
               dh_repr_p(dh), dref_repr_t(dh->dref), dh->fd, dpath_short_name_t(&dh->dref->io_path));
-   Display_Ref * dref = dh->dref;
+   Display_Ref * const dref = dh->dref;
    Error_Info * err = NULL;
    Status_Errno rc = 0;
    if (dh->fd == -1) {
@@ -508,12 +508,12 @@ void ddc_close_display_wo_return(Display_Handle * dh) {
 
 /** Closes all open displays, ignoring any errors */
 void ddc_close_all_displays() {
-   bool debug = false;
+   const bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    assert(open_displays);
 
    g_mutex_lock(&open_displays_mutex);
-   int open_display_count = g_hash_table_size(open_displays);
+   const int open_display_count = g_hash_table_size(open_displays);
    GList * display_handles = g_hash_table_get_keys(open_displays);
    g_mutex_unlock(&open_displays_mutex);
 
@@ -528,7 +528,7 @@ void ddc_close_all_displays() {
    g_list_free(display_handles);
 
    g_mutex_lock(&open_displays_mutex);
-   bool all_closed = (g_hash_table_size(open_displays) == 0);
+   const bool all_closed = (g_hash_table_size(open_displays) == 0);
    g_mutex_unlock(&open_displays_mutex);
    TRACED_ASSERT(all_closed);
 
@@ -537,7 +537,7 @@ void ddc_close_all_displays() {
 
 
 void ddc_close_all_displays_for_current_thread(bool error_if_open) {
-   bool debug = false;
+   const bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
    int closed_ct = 0;
@@ -596,7 +596,7 @@ DDCA_Status ddc_i2c_write_read_raw(
          int *            pbytes_received
         )
 {
-   bool debug = false;
+   const bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%s, read_bytewise=%s, max_read_bytes=%d, readbuf=%p",
                               dh_repr(dh), SBOOL(read_bytewise), max_read_bytes, readbuf );
 
@@ -1104,7 +1104,7 @@ ddc_write_read(
       DDC_Packet **    response_packet_ptr_loc
      )
 {
-   bool debug = false;
+   const bool debug = false;
 
    if (!dh || !dh->dref || !request_packet_ptr || !response_packet_ptr_loc) {
       return ERRINFO_NEW(DDCRC_ARG, "Invalid arguments to ddc_write_read");
@@ -1301,7 +1301,7 @@ ddc_write_read_with_retry(
          int              explicit_max_tries
         )
 {
-   bool debug = false;
+   const bool debug = false;
 
    DBGTRC_STARTING(debug, TRACE_GROUP,
          "dh=%s, "
@@ -1316,7 +1316,7 @@ ddc_write_read_with_retry(
    TRACED_ASSERT(
          dh->dref->io_path.io_mode == DDCA_IO_I2C);
 
-   Per_Display_Data * pdd = dh->dref->pdd;
+   Per_Display_Data * const pdd = dh->dref->pdd;
 
    int max_tries =
       (explicit_max_tries > 0)
@@ -1353,7 +1353,7 @@ ddc_write_read_with_retry(
             ? master_error->status_code
             : retry_state->last_status;
 
-   bool unsupported_by_null_responses =
+   const bool unsupported_by_null_responses =
       (
          (
             (dh->dref->flags &
@@ -1469,7 +1469,7 @@ ddc_i2c_write_only(
          DDC_Packet *  request_packet_ptr
         )
 {
-   bool debug = false;
+   const bool debug = false;
    int fh = dh->fd;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    if (debug)
@@ -1479,7 +1479,7 @@ ddc_i2c_write_only(
                               hexstring3_t(request_packet_ptr->raw_bytes->bytes,
                                            request_packet_ptr->raw_bytes->len,
                                            " ", 1, false) );
-   Byte slave_address = 0x37;
+   const Byte slave_address = 0x37;
 
    CHECK_DEFERRED_SLEEP(dh);
    Status_Errno_DDC rc =
@@ -1516,7 +1516,7 @@ ddc_write_only(
       Display_Handle * dh,
       DDC_Packet *     request_packet_ptr)
 {
-   bool debug = false;
+   const bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
    TRACED_ASSERT(dh->dref->io_path.io_mode == DDCA_IO_I2C);
@@ -1543,12 +1543,12 @@ ddc_write_only_with_retry(
       Display_Handle * dh,
       DDC_Packet *     request_packet_ptr)
 {
-   bool debug = false;
+   const bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "" );
 
    TRACED_ASSERT(dh->dref->io_path.io_mode == DDCA_IO_I2C);
 
-   Per_Display_Data * pdd = dh->dref->pdd;
+   Per_Display_Data * const pdd = dh->dref->pdd;
 
    int max_tries = try_data_get_maxtries2(WRITE_ONLY_TRIES_OP);
    max_tries = clamp_max_tries(max_tries);
