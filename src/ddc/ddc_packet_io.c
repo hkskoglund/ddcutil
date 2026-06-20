@@ -827,6 +827,89 @@ typedef struct {
 
 static Error_Info *
 execute_with_retry(
+      Display_Handle *        dh,
+      Retryable_Operation     operation,
+      Retry_Callback_context *ctx,
+      int                     max_tries,
+      Retry_state *           retry_state,
+      Error_Info **           try_errors,
+      bool                    debug);
+
+typedef struct {
+   Retry_state state;
+   Error_Info * master_error;
+   Error_Info * try_errors[MAX_MAX_TRIES];
+} Retry_Execution_Result;
+
+static int
+clamp_max_tries(int max_tries)
+{
+   TRACED_ASSERT(max_tries >= 1);
+
+   if (max_tries > MAX_MAX_TRIES) {
+      max_tries = MAX_MAX_TRIES;
+   }
+
+   return max_tries;
+}
+
+static Retry_Execution_Result
+run_retry_operation(
+      Display_Handle *        dh,
+      Retryable_Operation     operation,
+      Retry_Callback_context *ctx,
+      int                     max_tries,
+      bool                    debug)
+{
+   Retry_Execution_Result result = {0};
+
+   result.state.last_status = DDCRC_OTHER;
+   result.state.retryable = true;
+   result.master_error =
+      execute_with_retry(
+            dh,
+            operation,
+            ctx,
+            max_tries,
+            &result.state,
+            result.try_errors,
+            debug);
+
+   return result;
+}
+
+static int
+collect_retry_errors(
+      Error_Info ** try_errors,
+      int           try_count,
+      Error_Info ** errors_found)
+{
+   int errct = 0;
+
+   for (int ndx = 0; ndx < try_count; ndx++) {
+      if (try_errors[ndx]) {
+         errors_found[errct++] = try_errors[ndx];
+      }
+   }
+
+   return errct;
+}
+
+static void
+free_completed_retry_errors(
+      Error_Info ** try_errors,
+      int           completed_tries,
+      bool          debug)
+{
+   for (int ndx = 0; ndx < completed_tries; ndx++) {
+      BASE_ERRINFO_FREE_WITH_REPORT(
+            try_errors[ndx],
+            IS_DBGTRC(debug, TRACE_GROUP));
+   }
+}
+
+static Error_Info *
+execute_with_retry(
       Display_Handle * dh,
       Retryable_Operation operation,
       Retry_Callback_context * ctx,
@@ -1240,22 +1323,7 @@ ddc_write_read_with_retry(
          ? explicit_max_tries
          : try_data_get_maxtries2(
                WRITE_READ_TRIES_OP);
-
-   TRACED_ASSERT(max_tries >= 1);
-
-   if (max_tries > MAX_MAX_TRIES) {
-      max_tries = MAX_MAX_TRIES;
-   }
-
-   Retry_state retry_state = {
-      .null_response_ct      = 0,
-      .all_zero_response_ct  = 0,
-      .actual_tries          = 0,
-      .last_status           = DDCRC_OTHER,
-      .retryable             = true
-   };
-
-   Error_Info * try_errors[MAX_MAX_TRIES] = { NULL };
+   max_tries = clamp_max_tries(max_tries);
 
    Retry_Callback_context retry_ctx = {
       .dh = dh,
@@ -1268,22 +1336,22 @@ ddc_write_read_with_retry(
       .read_bytewise = DDC_Read_Bytewise
    };
 
-   Error_Info * master_error =
-      execute_with_retry(
+   Retry_Execution_Result retry_result =
+      run_retry_operation(
             dh,
             write_read_retry_operation,
             &retry_ctx,
             max_tries,
-            &retry_state,
-            try_errors,
             debug);
+   Retry_state * retry_state = &retry_result.state;
+   Error_Info * master_error = retry_result.master_error;
 
    const int ddcrc_null_response_max = 3;
 
    DDCA_Status final_status =
          master_error
             ? master_error->status_code
-            : retry_state.last_status;
+            : retry_state->last_status;
 
    bool unsupported_by_null_responses =
       (
@@ -1297,17 +1365,17 @@ ddc_write_read_with_retry(
          &&
          !(flags & Write_Read_Flag_Capabilities)
          &&
-         retry_state.null_response_ct ==
-            retry_state.actual_tries
+         retry_state->null_response_ct ==
+            retry_state->actual_tries
       );
 
    if (!master_error &&
-       retry_state.last_status < 0)
+       retry_state->last_status < 0)
    {
-      if (retry_state.retryable) {
+      if (retry_state->retryable) {
          final_status = DDCRC_RETRIES;
       } else if (
-            retry_state.all_zero_response_ct ==
+            retry_state->all_zero_response_ct ==
             max_tries)
       {
          final_status = DDCRC_ALL_TRIES_ZERO;
@@ -1318,23 +1386,18 @@ ddc_write_read_with_retry(
                "to DDCRC_DETERMINED_UNSUPPORTED");
          final_status = DDCRC_DETERMINED_UNSUPPORTED;
       } else if (
-            retry_state.null_response_ct >
+            retry_state->null_response_ct >
             ddcrc_null_response_max)
       {
          final_status = DDCRC_ALL_RESPONSES_NULL;
       }
 
       Error_Info * errors_found[MAX_MAX_TRIES];
-      int errct = 0;
-
-      for (int ndx = 0;
-           ndx < MAX_MAX_TRIES;
-           ndx++)
-      {
-         if (try_errors[ndx]) {
-            errors_found[errct++] = try_errors[ndx];
-         }
-      }
+      int errct =
+         collect_retry_errors(
+               retry_result.try_errors,
+               retry_state->actual_tries,
+               errors_found);
 
       master_error =
          errinfo_new_with_causes(
@@ -1345,8 +1408,8 @@ ddc_write_read_with_retry(
                NULL);
 
       if (final_status !=
-            try_errors[
-               retry_state.actual_tries - 1]
+            retry_result.try_errors[
+               retry_state->actual_tries - 1]
                   ->status_code)
       {
          COUNT_STATUS_CODE(final_status);
@@ -1355,26 +1418,22 @@ ddc_write_read_with_retry(
 
    if (!master_error) {
       TRACED_ASSERT(
-            try_errors[
-               retry_state.actual_tries - 1]
+            retry_result.try_errors[
+               retry_state->actual_tries - 1]
                == NULL);
 
-      for (int ndx = 0;
-           ndx < retry_state.actual_tries - 1;
-           ndx++)
-      {
-         BASE_ERRINFO_FREE_WITH_REPORT(
-               try_errors[ndx],
-               IS_DBGTRC(debug, TRACE_GROUP));
-      }
+      free_completed_retry_errors(
+            retry_result.try_errors,
+            retry_state->actual_tries - 1,
+            debug);
    }
 
-   pdd_record_final(pdd, final_status, retry_state.actual_tries);
+   pdd_record_final(pdd, final_status, retry_state->actual_tries);
    try_data_record_tries2(
          dh,
          WRITE_READ_TRIES_OP,
          final_status,
-         retry_state.actual_tries);
+         retry_state->actual_tries);
 
    DBGTRC_DONE(debug, TRACE_GROUP,
          "Returning: "
@@ -1383,7 +1442,7 @@ ddc_write_read_with_retry(
          "response_packet=%p, "
          "master_error=%s",
          psc_name_code(final_status),
-         retry_state.actual_tries,
+         retry_state->actual_tries,
          *response_packet_ptr_loc,
          errinfo_summary(master_error));
 
@@ -1492,20 +1551,7 @@ ddc_write_only_with_retry(
    Per_Display_Data * pdd = dh->dref->pdd;
 
    int max_tries = try_data_get_maxtries2(WRITE_ONLY_TRIES_OP);
-   TRACED_ASSERT(max_tries > 0);
-   if (max_tries > MAX_MAX_TRIES) {
-      max_tries = MAX_MAX_TRIES;
-   }
-
-   Retry_state retry_state = {
-      .null_response_ct      = 0,
-      .all_zero_response_ct  = 0,
-      .actual_tries          = 0,
-      .last_status           = DDCRC_OTHER,
-      .retryable             = true
-   };
-
-   Error_Info * try_errors[MAX_MAX_TRIES] = { NULL };
+   max_tries = clamp_max_tries(max_tries);
 
    Retry_Callback_context retry_ctx = {
       .dh = dh,
@@ -1518,34 +1564,33 @@ ddc_write_only_with_retry(
       .read_bytewise = false
    };
 
-   Error_Info * ddc_excp =
-      execute_with_retry(
+   Retry_Execution_Result retry_result =
+      run_retry_operation(
             dh,
             write_only_retry_operation,
             &retry_ctx,
             max_tries,
-            &retry_state,
-            try_errors,
             debug);
+   Retry_state * retry_state = &retry_result.state;
+   Error_Info * ddc_excp = retry_result.master_error;
 
    DDCA_Status psc =
       ddc_excp
          ? ddc_excp->status_code
-         : retry_state.last_status;
+         : retry_state->last_status;
 
    if (!ddc_excp &&
-       retry_state.last_status < 0)
+       retry_state->last_status < 0)
    {
-      if (retry_state.retryable) {
+      if (retry_state->retryable) {
          psc = DDCRC_RETRIES;
       }
       Error_Info * errors_found[MAX_MAX_TRIES];
-      int errct = 0;
-      for (int i = 0; i < retry_state.actual_tries; i++) {
-         if (try_errors[i]) {
-            errors_found[errct++] = try_errors[i];
-         }
-      }
+      int errct =
+         collect_retry_errors(
+               retry_result.try_errors,
+               retry_state->actual_tries,
+               errors_found);
       ddc_excp =
          errinfo_new_with_causes(
                psc,
@@ -1553,27 +1598,23 @@ ddc_write_only_with_retry(
                errct,
                __func__,
                NULL);
-      if (psc != try_errors[retry_state.actual_tries - 1]->status_code)
+            if (psc != retry_result.try_errors[retry_state->actual_tries - 1]->status_code)
          COUNT_STATUS_CODE(psc);
    }
 
    if (!ddc_excp) {
-      for (int ndx = 0;
-           ndx < retry_state.actual_tries - 1;
-           ndx++)
-      {
-         BASE_ERRINFO_FREE_WITH_REPORT(
-               try_errors[ndx],
-               IS_DBGTRC(debug, TRACE_GROUP));
-      }
+            free_completed_retry_errors(
+               retry_result.try_errors,
+               retry_state->actual_tries - 1,
+               debug);
    }
 
-   pdd_record_final(pdd, psc, retry_state.actual_tries);
+            pdd_record_final(pdd, psc, retry_state->actual_tries);
    try_data_record_tries2(
          dh,
          WRITE_ONLY_TRIES_OP,
          psc,
-         retry_state.actual_tries);
+               retry_state->actual_tries);
    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
    return ddc_excp;
 }
