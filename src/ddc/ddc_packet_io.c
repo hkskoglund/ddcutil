@@ -431,6 +431,13 @@ bye:
 Error_Info *
 ddc_close_display(Display_Handle * dh) {
    const bool debug = false;
+   if (!dh) {
+      return ERRINFO_NEW(DDCRC_ARG, "Display handle is NULL");
+   }
+   if (!dh->dref) {
+      return ERRINFO_NEW(DDCRC_ARG, "Display handle has no display reference");
+   }
+
    DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%s, dref=%s, fd=%d, dpath=%s",
               dh_repr_p(dh), dref_repr_t(dh->dref), dh->fd, dpath_short_name_t(&dh->dref->io_path));
    Display_Ref * const dref = dh->dref;
@@ -452,7 +459,7 @@ ddc_close_display(Display_Handle * dh) {
                                             rc, psc_desc(errno) );
                SYSLOG2(DDCA_SYSLOG_ERROR, "%s", msg);
                err = errinfo_new(rc, __func__, msg);
-               free(msg);
+               g_free(msg);
                COUNT_STATUS_CODE(rc);
             }
             dh->fd = -1;    // indicate invalid, in case we try to continue using dh
@@ -477,6 +484,10 @@ ddc_close_display(Display_Handle * dh) {
 #else
          PROGRAM_LOGIC_ERROR("ddcutil not built with USB support");
 #endif
+   default:
+      rc = DDCRC_INVALID_OPERATION;
+      err = ERRINFO_NEW(rc, "Unsupported I/O mode for display close");
+      break;
       } //switch
    }
 
@@ -542,8 +553,8 @@ void ddc_close_all_displays_for_current_thread(bool error_if_open) {
 
    int closed_ct = 0;
    if (open_displays_for_thread) {
-      for (int ndx = 0; ndx < open_displays_for_thread->len; ndx++) {
-         Display_Handle * dh = g_ptr_array_index(open_displays_for_thread, ndx);
+      while (open_displays_for_thread && open_displays_for_thread->len > 0) {
+         Display_Handle * dh = g_ptr_array_index(open_displays_for_thread, 0);
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Closing %s...", dh_repr_p(dh));
          if (error_if_open) {
         	 SYSLOG2(DDCA_SYSLOG_ERROR,"Closing %s that should not be open", dh_repr_p(dh) );
