@@ -98,19 +98,16 @@ Status_Errno i2c_set_addr0(int fd, uint16_t op, int addr) {
    int ioctl_rc;
    int errsv;
 
-   // Retry loop for system interruptions (EINTR)
    do {
       RECORD_IO_EVENT(fd, IE_OTHER, (ioctl_rc = ioctl(fd, op, addr)));
       errsv = (ioctl_rc < 0) ? errno : 0;
    } while (ioctl_rc < 0 && errsv == EINTR);
 
-   // Success path: return early
    if (ioctl_rc >= 0) {
       DBGTRC_RET_DDCRC(debug, TRACE_GROUP, 0, "");
       return 0;
    }
 
-   // Error handling path
    if (errsv == EBUSY) {
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "ioctl(%s, %s, 0x%02x) returned EBUSY",
                       filename_for_fd_t(fd), op_name, addr);
@@ -119,8 +116,6 @@ Status_Errno i2c_set_addr0(int fd, uint16_t op, int addr) {
    }
 
    Status_Errno result = -(errsv ? errsv : EIO);
-   
-   assert(result < 0); // Guaranteed to be negative here
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "");
    return result;
 }
@@ -226,7 +221,6 @@ i2c_fileio_writer(
                    bytect, pbytes, hexstring_t(pbytes, bytect));
    int rc = 0;
 
-   // 1. Structural Sanity Validation (Fail-fast inputs)
    if (!pbytes) {
       return -EINVAL;
    }
@@ -286,10 +280,10 @@ i2c_fileio_writer(
       }
    }
 
-  bye:
-     DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "");
-     return rc;
-  }
+bye:
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "");
+   return rc;
+}
 
 
 /** Reads from I2C bus using read()
@@ -321,7 +315,6 @@ i2c_fileio_reader(
                    fd, filename_for_fd_t(fd),
                    bytect, slave_address, sbool(single_byte_reads));
 
-   // 1. Structural Sanity Validation (Fail-fast inputs)
    if (!readbuf) {
       return -EINVAL;
    }
@@ -402,7 +395,7 @@ i2c_fileio_reader(
             int busno = extract_number_after_hyphen(filename_for_fd_t(fd));
             DBGMSF(debug, "Short read: requested %d, actual %zd", bytect, total_read);
             SYSLOG2(DDCA_SYSLOG_NOTICE, "Short read from /dev/i2c-%d: requested %d, actual %zd", busno, bytect, total_read);
-            rc = DDCRC_DDC_DATA;    // was DDCRC_BAD_BYTECT
+            rc = DDCRC_DDC_DATA;
          }
       }
       else {
@@ -424,17 +417,15 @@ bye:
 
 STATIC void
 dbgrpt_i2c_msg(int depth, struct i2c_msg message) {
-   rpt_vstring(depth, "addr:    0x%04x", message.addr);   //      __u16 addr;
+   rpt_vstring(depth, "addr:    0x%04x", message.addr);
    rpt_vstring(depth, "flags:   0x%04x", message.flags);
-   rpt_vstring(depth, "len:     0x%04x (%d)", message.len, message.len);  // __u16
-   rpt_vstring(depth, "buf:     %p", message.buf); // __u8 *buf;
+   rpt_vstring(depth, "len:     0x%04x (%d)", message.len, message.len);
+   rpt_vstring(depth, "buf:     %p", message.buf);
 }
 
 
 STATIC void
 dbgrpt_i2c_rdwr_ioctl_data(int depth, struct i2c_rdwr_ioctl_data * data) {
-   bool debug = false;
-   DBGMSF(debug, "data=%p", data);
    rpt_structure_loc("i2c_rdwr_ioctl_data", data, depth);
    int d1 = depth+1;
    int d2 = depth+2;
@@ -472,7 +463,6 @@ i2c_ioctl_writer(
    int rc = 0;
    int errsv = 0;
    
-   // 1. Structural Sanity Validation
    if (!pbytes) {
       return -EINVAL;
    }
@@ -502,12 +492,6 @@ i2c_ioctl_writer(
       dbgrpt_i2c_rdwr_ioctl_data(1, &msgset);
    }
 
-   /* 
-    * Execution Step:
-    * Per ioctl() man page, returns 0 or a positive value on success, -1 on error.
-    * For I2C_RDWR, the Linux kernel returns the number of messages successfully 
-    * processed (which should be 1 in this case).
-    */
    do {
       RECORD_IO_EVENT(
             fd,
@@ -543,7 +527,7 @@ i2c_ioctl_writer(
       rc = -EIO;
    }
    else {
-      rc = 0; // Strict success path
+      rc = 0;
    }
 
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "fh=%d, filename=%s", fd, filename_for_fd_t(fd));
@@ -572,11 +556,9 @@ i2c_ioctl_reader1(
    DBGTRC_STARTING(debug, TRACE_GROUP, "fd=%d, fn=%s, slave_addr=0x%02x, bytect=%d, readbuf=%p",
                  fd, filename_for_fd_t(fd), slave_addr, bytect, readbuf);
 
-   // 1. Defensive Guard Clauses (Fail-fast inputs)
    if (!readbuf) {
       return -EINVAL;
    }
-   // Linux I2C msg len is __u16. Catch negative numbers or truncation risks.
    if (bytect <= 0 || bytect > 65535) {
       return -EINVAL;
    }
@@ -587,10 +569,8 @@ i2c_ioctl_reader1(
       return -EINVAL;
    }
 
-   // 2. Clear out buffer safely *after* validation passes
    memset(readbuf, 0x00, (size_t)bytect);
 
-   // 3. Setup message structures
    struct i2c_msg msg = {
       .addr  = slave_addr,
       .flags = I2C_M_RD,
@@ -607,7 +587,6 @@ i2c_ioctl_reader1(
       dbgrpt_i2c_rdwr_ioctl_data(1, &msgset);
    }
 
-   // 4. Execution loop with safely decoupled macro side-effects
    int sys_rc = 0;
    int errsv = 0;
    do {
@@ -619,7 +598,6 @@ i2c_ioctl_reader1(
       errsv = (sys_rc < 0) ? errno : 0;
    } while (sys_rc < 0 && errsv == EINTR);
 
-   // 5. Explicit, non-overlapping status determination
    Status_Errno_DDC final_status = 0;
 
    if (sys_rc < 0) {
@@ -649,10 +627,10 @@ i2c_ioctl_reader1(
          dbgrpt_traced_callstack_call_table(0);
       }
       
-      final_status = -EIO; // Return Input/Output error state
+      final_status = -EIO;
    }
    else {
-      final_status = 0; // Strict explicit success path
+      final_status = 0;
    }
    
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, final_status, "fh=%d, filename=%s, readbuf: %s",
@@ -688,9 +666,7 @@ i2c_ioctl_reader(
    int rc = 0;
 
    if (read_bytewise) {
-      if (IS_DBGTRC(debug, TRACE_GROUP)) {
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Performing bytewise read workaround for %s", filename_for_fd_t(fd));
-      }
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Performing bytewise read workaround for %s", filename_for_fd_t(fd));
 
       int ndx = 0;
       for (; ndx < bytect && rc == 0; ndx++) {
