@@ -73,89 +73,43 @@ bool simulate_null_msg_means_unsupported = false;
 static GHashTable * open_displays = NULL;
 static GMutex open_displays_mutex;
 
-#ifdef DEPRECATED
-// Deprecated - use all_bytes_zero() in string_util.c
-// Tests if a range of bytes is entirely 0
-bool all_zero(Byte * bytes, int bytect) {
-   bool result = true;
-   int ndx = 0;
-   for (; ndx < bytect; ndx++) {
-      if (bytes[ndx] != 0x00) {
-         result = false;
-         break;
-      }
-   }
-   return result;
-}
-#endif
-
-// Test for DDC null message
-#ifdef UNUSED
-bool is_ddc_null_message(Byte * packet) {
-   return (packet[0] == 0x6f &&
-           packet[1] == 0x6e &&
-           packet[2] == 0x80 &&
-           packet[3] == 0xbe
-          );
-}
-#endif
-
-#ifdef DEPRECATED
-bool
-ddc_is_valid_display_handle(Display_Handle * dh) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%p", dh);
-   assert(open_displays);
-   g_mutex_lock (&open_displays_mutex);
-   bool result = g_hash_table_contains(open_displays, dh);
-   g_mutex_unlock(&open_displays_mutex);
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "dh=%s", dh_repr(dh));
-   return result;
-}
-#endif
-
-#ifdef OLD
-DDCA_Status
-ddc_validate_display_handle(Display_Handle * dh) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%p", dh);
-   assert(open_displays);
-
-   // DDCA_Status result = ddc_validate_display_ref(dh->dref, /*basic_only*/ false, /*test_asleep*/ true);
-   DDCA_Status result = ddc_validate_display_ref2(dh->dref, DREF_VALIDATE_EDID|DREF_VALIDATE_AWAKE);
-   if (result == DDCRC_OK) {
-      g_mutex_lock (&open_displays_mutex);
-      if (!g_hash_table_contains(open_displays, dh) )
-         result = DDCRC_ARG;
-      g_mutex_unlock(&open_displays_mutex);
-   }
-
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "dh=%s", dh_repr(dh));
-   return result;
-}
-#endif
 
 DDCA_Status
 ddc_validate_display_handle2(Display_Handle * dh) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%p", dh);
-   assert(open_displays);
+   
+   // Validate input parameters
+   if (!dh) {
+      DBGTRC_RET_DDCRC(debug, TRACE_GROUP, DDCRC_ARG, "dh is NULL");
+      return DDCRC_ARG;
+   }
+   
+   if (!dh->dref) {
+      DBGTRC_RET_DDCRC(debug, TRACE_GROUP, DDCRC_ARG, "dh->dref is NULL");
+      return DDCRC_ARG;
+   }
+   
+   assert(open_displays);  // open_displays should always be initialized
 
    DDCA_Status result = DDCRC_OK;
-   // DDCA_Status result = ddc_validate_display_ref2(dh->dref,  DREF_VALIDATE_EDID|DREF_VALIDATE_AWAKE);
-   // DDCA_Status result = ddc_validate_display_ref2(dh->dref,  DREF_VALIDATE_BASIC_ONLY);
+   
+   // Lock order: disconnect_mutex -> open_displays_mutex
+   g_mutex_lock(&dh->dref->disconnect_mutex);
    if (dh->dref->disconnected) {
       result = DDCRC_DISCONNECTED;
    }
+   g_mutex_unlock(&dh->dref->disconnect_mutex);
 
    if (result == DDCRC_OK) {
-      g_mutex_lock (&open_displays_mutex);
-      if (!g_hash_table_contains(open_displays, dh) )
+      g_mutex_lock(&open_displays_mutex);
+      if (!g_hash_table_contains(open_displays, dh)) {
          result = DDCRC_ARG;
+      }
       g_mutex_unlock(&open_displays_mutex);
    }
 
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "dh=%s", dh_repr(dh));
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "dh=%s", dh_repr_p(dh));
    return result;
 }
 
@@ -165,7 +119,7 @@ void ddc_dbgrpt_valid_display_handles(int depth) {
    assert(open_displays);
    g_mutex_lock (&open_displays_mutex);
    GList * display_handles = g_hash_table_get_keys(open_displays);
-   if (g_list_length(display_handles) > 0) {
+   if (display_handles) {
       for (GList * cur = display_handles; cur; cur = cur->next) {
          Display_Handle * dh = cur->data;
          rpt_vstring(depth+1, "%p -> %s", dh, dh_repr(dh));
@@ -184,13 +138,11 @@ static bool is_drm_conformant_driver(const char * driver_name) {
    return streq(driver_name, "amdgpu") || streq(driver_name, "i915");
 }
 
-
 //
 // Open/Close Display
 //
 
 __thread GPtrArray * open_displays_for_thread;
-
 
 bool add_open_display_for_current_thread(Display_Handle * dh) {
    bool debug = false;
@@ -225,32 +177,9 @@ bool remove_open_display_for_current_thread(Display_Handle * dh) {
       }
    }
 
-
    DBGTRC_RET_BOOL(debug, TRACE_GROUP, found, "dh=%s", dh_repr_p(dh));
    return found;
 }
-
-
-#ifdef UNUSED
-bool in_ddci_open_display() {
-   bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "");
-   bool found = false;
-   GPtrArray* callers = get_current_traced_function_stack_contents(true);
-   for (int ndx = 0; ndx < callers->len; ndx++) {
-      char * cur = g_ptr_array_index(callers, ndx);
-      // rpt_vstring(0, "cur=|%s|", cur);
-      // drpt_vstring(0, "cur=|%s|", cur);
-      if (streq(cur, "ddci_open_display3")) {
-         found = true;
-         // drpt_vstring(0, "FOUND");
-         break;
-      }
-   }
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, found, "");
-   return found;
-}
-#endif
 
 
 // ----------------------------------------------------------------------
@@ -287,7 +216,7 @@ wait_for_drm_connector(Display_Ref *dref, bool debug)
                                               (elapsed_ms < post_resume_delay_millisec) ? "system recently resumed" : "standard check",
                                               tryct + 1, max_tries);
          SLEEP_MILLIS_WITH_SYSLOG(1000, "%s", patience_msg);
-         free(patience_msg);
+         g_free(patience_msg);
       } else {
          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "%s still disconnected", dref_reprx_t(dref));
          SYSLOG2(DDCA_SYSLOG_WARNING, "%s still disconnected", dref_reprx_t(dref));
@@ -319,7 +248,7 @@ open_i2c_display(Display_Ref *dref, void *dref_detail, Call_Options callopts, in
       published_dref_hash_to_syslog(LOG_ERR, "In ddc_open_display() (3)");
 
       Error_Info *err = ERRINFO_NEW(DDCRC_INTERNAL_ERROR, "%s", msg);
-      free(msg);
+      g_free(msg);
       return err;
    }
 
@@ -327,7 +256,7 @@ open_i2c_display(Display_Ref *dref, void *dref_detail, Call_Options callopts, in
       char * msg = g_strdup_printf("No EDID for device on bus /dev/" I2C "-%d", dref->io_path.path.i2c_busno);
       MSG_W_SYSLOG(DDCA_SYSLOG_ERROR, "%s", msg);
       Error_Info *err = ERRINFO_NEW(DDCRC_EDID, "%s", msg);
-      free(msg);
+      g_free(msg);
       return err;
    }
 
@@ -434,7 +363,7 @@ ddc_open_display(
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "%s", s);
       SYSLOG2(DDCA_SYSLOG_ERROR, "%s", s);
       err = ERRINFO_NEW(DDCRC_DISCONNECTED, "%s", s);
-      free(s);
+      g_free(s);
       goto bye;
    }
 
@@ -450,7 +379,7 @@ ddc_open_display(
       
       dref->disconnected = true;
       err = ERRINFO_NEW(DDCRC_DISCONNECTED, "%s", s);
-      free(s);
+      g_free(s);
       goto bye;
    }
 
@@ -539,7 +468,7 @@ ddc_close_display(Display_Handle * dh) {
                                             rc, psc_desc(errno) );
                MSG_W_SYSLOG(DDCA_SYSLOG_ERROR, "%s", msg);
                err = ERRINFO_NEW(rc, "%s", msg);
-               free(msg);
+               g_free(msg);
                COUNT_STATUS_CODE(rc);
             }
             dh->fd = -1;
@@ -552,16 +481,7 @@ ddc_close_display(Display_Handle * dh) {
    }
 
    dh->dref->flags &= (~DREF_OPEN);
-#ifdef NO
-   Error_Info * err2 = unlock_display_by_dref(dref);
-   if (err2) {
-      SYSLOG2(DDCA_SYSLOG_ERROR, "%s", err2->detail);
-      if (!err)
-         err = err2;
-      else
-         BASE_ERRINFO_FREE_WITH_REPORT(err2, true);
-   }
-#endif
+
    assert(open_displays);
    g_mutex_lock (&open_displays_mutex);
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Removing dh=%s from open_displays hash table of size %d",
@@ -591,16 +511,27 @@ void ddc_close_all_displays() {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    assert(open_displays);
-   // ddc_dbgrpt_valid_display_handles(2);
-   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Closing %d open displays",g_hash_table_size(open_displays));
+
+   g_mutex_lock(&open_displays_mutex);
+   int open_display_count = g_hash_table_size(open_displays);
    GList * display_handles = g_hash_table_get_keys(open_displays);
+   g_mutex_unlock(&open_displays_mutex);
+
+   DBGTRC_NOPREFIX(debug, TRACE_GROUP,
+                   "Closing %d open displays",
+                   open_display_count);
+
    for (GList * cur = display_handles; cur; cur = cur->next) {
       Display_Handle * dh = cur->data;
       ddc_close_display_wo_return(dh);
    }
-   g_free(display_handles);
-   // open_displays should be empty at this point
-   TRACED_ASSERT(g_hash_table_size(open_displays) == 0);
+   g_list_free(display_handles);
+
+   g_mutex_lock(&open_displays_mutex);
+   bool all_closed = (g_hash_table_size(open_displays) == 0);
+   g_mutex_unlock(&open_displays_mutex);
+   TRACED_ASSERT(all_closed);
+
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
@@ -624,10 +555,6 @@ void ddc_close_all_displays_for_current_thread(bool error_if_open) {
 
    DBGTRC_DONE(debug, TRACE_GROUP, "Closed %d open display handles", closed_ct);
 }
-
-
-// work in progress
-// typedef for ddc_i2c_write_read_raw, ddc_adl_write_read_raw, ddc_write_read_raw
 
 typedef
 DDCA_Status (*Write_Read_Raw_Function)(
@@ -672,8 +599,6 @@ DDCA_Status ddc_i2c_write_read_raw(
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%s, read_bytewise=%s, max_read_bytes=%d, readbuf=%p",
                               dh_repr(dh), SBOOL(read_bytewise), max_read_bytes, readbuf );
-   // DBGMSG("request_packet_ptr=%p", request_packet_ptr);
-   // dump_packet(request_packet_ptr);
 
    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "request_packet_ptr->raw_bytes: %s",
                               hexstring3_t(request_packet_ptr->raw_bytes->bytes,
@@ -684,9 +609,6 @@ DDCA_Status ddc_i2c_write_read_raw(
    TRACED_ASSERT(dh && dh->dref && dh->dref->io_path.io_mode == DDCA_IO_I2C);
    // This function should not be called for USB
 
-#ifdef TEST_THAT_DIDNT_WORK
-   bool single_byte_reads = false;   // doesn't work
-#endif
 
 #ifndef NDEBUG
    Byte slave_addr = request_packet_ptr->raw_bytes->bytes[0];      // 0x6e
@@ -704,16 +626,9 @@ DDCA_Status ddc_i2c_write_read_raw(
    if (rc == 0) {
       TUNED_SLEEP_WITH_TRACE(dh, SE_WRITE_TO_READ, "Called from ddc_i2c_write_read_raw");
 
-      // ALTERNATIVE_THAT_DIDNT_WORK:
-      // if (single_byte_reads)  // fails
-      //    rc = invoke_single_byte_i2c_reader(dh->fd, max_read_bytes, readbuf);
-      // else
-
       CHECK_DEFERRED_SLEEP(dh);
       rc = invoke_i2c_reader(dh->fd, 0x37, read_bytewise, max_read_bytes, readbuf);
 
-      // try adding sleep to see if improves capabilities read for P2411H
-      // tuned_sleep_i2c_with_trace(SE_POST_READ, __func__, NULL);
       if (rc == 0) {
          TUNED_SLEEP_WITH_TRACE(dh, SE_POST_READ, "Called from ddc_i2c_write_read_raw");
          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Response bytes: %s",
@@ -723,9 +638,6 @@ DDCA_Status ddc_i2c_write_read_raw(
       if (rc == 0 && all_bytes_zero(readbuf, max_read_bytes)) {
          DDCMSG(debug, "All zero response detected in %s", __func__);
          rc = DDCRC_READ_ALL_ZERO;
-         // printf("(%s) All zero response.", __func__ );
-         // DBGMSG("Request was: %s",
-         // hexstring(get_packet_start(request_packet_ptr)+1,get_packet_len(request_packet_ptr)-1));
       }
    }
    if (rc < 0) {
@@ -760,7 +672,7 @@ typedef struct {
    int         actual_tries;          ///< number of attempts performed
    DDCA_Status last_status;           ///< status from last attempt
    bool        retryable;             ///< final retryability state
-} Retry_State;
+} Retry_state;
 
 
 /**
@@ -900,6 +812,175 @@ evaluate_ddc_error(
    return result;
 }
 
+typedef Error_Info * (*Retryable_Operation)(void *);
+
+typedef struct {
+   Display_Handle * dh;
+   DDC_Packet *     request_packet_ptr;
+   int              max_read_bytes;
+   Byte             expected_response_type;
+   Byte             expected_subtype;
+   DDC_Write_Read_Flags flags;
+   DDC_Packet **    response_packet_ptr_loc;
+   bool             read_bytewise;
+} Retry_Callback_context;
+
+static Error_Info *
+execute_with_retry(
+      Display_Handle * dh,
+      Retryable_Operation operation,
+      Retry_Callback_context * ctx,
+      int max_tries,
+      Retry_state * retry_state,
+      Error_Info ** try_errors,
+      bool debug)
+{
+   Error_Info * master_error = NULL;
+   const int ddcrc_null_response_max = 3;
+
+   for (int tryctr = 1;
+        tryctr <= max_tries;
+        tryctr++)
+   {
+      retry_state->actual_tries = tryctr;
+
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP,
+            "Starting retry attempt %d/%d, "
+            "last_status=%s, "
+            "retryable=%s, "
+            "sleep_multiplier=%5.2f",
+            tryctr,
+            max_tries,
+            psc_name_code(retry_state->last_status),
+            sbool(retry_state->retryable),
+            pdd_get_adjusted_sleep_multiplier(dh->dref->pdd));
+
+      Error_Info * cur_excp = operation(ctx);
+      DDCA_Status psc =
+            cur_excp
+               ? cur_excp->status_code
+               : DDCRC_OK;
+
+      retry_state->last_status = psc;
+      try_errors[tryctr - 1] = cur_excp;
+
+      if (psc == DDCRC_OK) {
+         break;
+      }
+
+      Retry_Evaluation eval =
+            evaluate_ddc_error(
+                  psc,
+                  dh,
+                  ctx->expected_response_type,
+                  ctx->expected_subtype,
+                  ctx->flags,
+                  debug);
+
+      if (eval.counts_as_null_response) {
+         retry_state->null_response_ct++;
+
+         DBGTRC_NOPREFIX(debug, TRACE_GROUP,
+               "null_response_ct=%d",
+               retry_state->null_response_ct);
+
+         if (retry_state->null_response_ct >
+               ddcrc_null_response_max)
+         {
+            retry_state->retryable = false;
+
+            MSG_W_SYSLOG(
+                  DDCA_SYSLOG_WARNING,
+                  "Feature 0x%02x, "
+                  "maximum DDCRC_NULL_RESPONSE "
+                  "retries exceeded (%d)",
+                  ctx->expected_subtype,
+                  ddcrc_null_response_max);
+         }
+      }
+
+      if (eval.counts_as_all_zero) {
+         retry_state->all_zero_response_ct++;
+
+         DBGTRC_NOPREFIX(debug, TRACE_GROUP,
+               "all_zero_response_ct=%d",
+               retry_state->all_zero_response_ct);
+      }
+
+      retry_state->retryable = eval.retryable;
+
+      if ((psc == -EIO || psc == -ENXIO || psc == -EREMOTEIO) &&
+          execution_mode == MODE_LIBDDCUTIL)
+      {
+         Error_Info * err = i2c_check_open_bus_alive(dh);
+         if (err) {
+            if (err->status_code == DDCRC_DISCONNECTED)
+            {
+               dh->dref->disconnected = true;
+            }
+            master_error = err;
+            goto finalize;
+         }
+      }
+
+      if (!retry_state->retryable) {
+         break;
+      }
+
+      int remaining_tries = max_tries - tryctr;
+      if (remaining_tries > 0) {
+         int adjusted_remaining = remaining_tries;
+
+         if (psc == DDCRC_NULL_RESPONSE) {
+            adjusted_remaining =
+                  ddcrc_null_response_max -
+                  retry_state->null_response_ct;
+
+            if (adjusted_remaining < 0) {
+               adjusted_remaining = 0;
+            }
+         }
+
+         pdd_note_retryable_failure_by_dh(
+               dh,
+               psc,
+               adjusted_remaining);
+
+         if (eval.fatal_io_error || psc == -EBUSY) {
+            TUNED_SLEEP_WITH_TRACE(
+                  dh,
+                  SE_POST_WRITE,
+                  "Retry recovery delay");
+         }
+      }
+   }
+
+finalize:
+   return master_error;
+}
+
+static Error_Info *
+write_read_retry_operation(void * arg)
+{
+   Retry_Callback_context * ctx = arg;
+   return ddc_write_read(
+         ctx->dh,
+         ctx->request_packet_ptr,
+         ctx->read_bytewise,
+         ctx->max_read_bytes,
+         ctx->expected_response_type,
+         ctx->expected_subtype,
+         ctx->response_packet_ptr_loc);
+}
+
+static Error_Info *
+write_only_retry_operation(void * arg)
+{
+   Retry_Callback_context * ctx = arg;
+   return ddc_write_only(
+         ctx->dh,
+         ctx->request_packet_ptr);
+}
 
 /**
  * Performs a single DDC write/read transaction without retry logic.
@@ -942,6 +1023,10 @@ ddc_write_read(
 {
    bool debug = false;
 
+   if (!dh || !dh->dref || !request_packet_ptr || !response_packet_ptr_loc) {
+      return ERRINFO_NEW(DDCRC_ARG, "Invalid arguments to ddc_write_read");
+   }
+
    DBGTRC_STARTING(debug, TRACE_GROUP,
          "dh=%s, "
          "read_bytewise=%s, "
@@ -961,6 +1046,10 @@ ddc_write_read(
    max_read_bytes++;
 
    Byte * readbuf = calloc(1, max_read_bytes);
+   if (!readbuf) {
+      return ERRINFO_NEW(DDCRC_OTHER,
+                        "Unable to allocate response buffer for ddc_write_read");
+   }
 
    int bytes_received = max_read_bytes;
 
@@ -1146,8 +1235,6 @@ ddc_write_read_with_retry(
 
    Per_Display_Data * pdd = dh->dref->pdd;
 
-   bool read_bytewise = DDC_Read_Bytewise;
-
    int max_tries =
       (explicit_max_tries > 0)
          ? explicit_max_tries
@@ -1156,221 +1243,47 @@ ddc_write_read_with_retry(
 
    TRACED_ASSERT(max_tries >= 1);
 
-   const int ddcrc_null_response_max = 3;
+   if (max_tries > MAX_MAX_TRIES) {
+      max_tries = MAX_MAX_TRIES;
+   }
 
-   Retry_State retry_state = {
+   Retry_state retry_state = {
       .null_response_ct      = 0,
       .all_zero_response_ct  = 0,
       .actual_tries          = 0,
-      .last_status           = -999,
+      .last_status           = DDCRC_OTHER,
       .retryable             = true
    };
 
-   Error_Info * master_error = NULL;
-
    Error_Info * try_errors[MAX_MAX_TRIES] = { NULL };
 
-   for (int tryctr = 1;
-        tryctr <= max_tries;
-        tryctr++)
-   {
-      retry_state.actual_tries = tryctr;
+   Retry_Callback_context retry_ctx = {
+      .dh = dh,
+      .request_packet_ptr = request_packet_ptr,
+      .max_read_bytes = max_read_bytes,
+      .expected_response_type = expected_response_type,
+      .expected_subtype = expected_subtype,
+      .flags = flags,
+      .response_packet_ptr_loc = response_packet_ptr_loc,
+      .read_bytewise = DDC_Read_Bytewise
+   };
 
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-            "Starting retry attempt %d/%d, "
-            "last_status=%s, "
-            "retryable=%s, "
-            "sleep_multiplier=%5.2f",
-            tryctr,
+   Error_Info * master_error =
+      execute_with_retry(
+            dh,
+            write_read_retry_operation,
+            &retry_ctx,
             max_tries,
-            psc_name_code(retry_state.last_status),
-            sbool(retry_state.retryable),
-            pdd_get_adjusted_sleep_multiplier(pdd));
+            &retry_state,
+            try_errors,
+            debug);
 
-      Error_Info * cur_excp =
-            ddc_write_read(
-                  dh,
-                  request_packet_ptr,
-                  read_bytewise,
-                  max_read_bytes,
-                  expected_response_type,
-                  expected_subtype,
-                  response_packet_ptr_loc);
-
-      TRACED_ASSERT_IFF(
-            !cur_excp,
-            *response_packet_ptr_loc);
-
-      DDCA_Status psc =
-            cur_excp
-               ? cur_excp->status_code
-               : DDCRC_OK;
-
-      retry_state.last_status = psc;
-
-      try_errors[tryctr - 1] = cur_excp;
-
-      if (psc == DDCRC_OK) {
-
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-               "DDC write/read succeeded "
-               "on try %d",
-               tryctr);
-
-         if (retry_state.null_response_ct > 0) {
-
-            SYSLOG2(
-                  DDCA_SYSLOG_DEBUG,
-                  "%s, succeeded after %d "
-                  "DDCRC_NULL_RESPONSE retries",
-                  dh_repr(dh),
-                  retry_state.null_response_ct);
-         }
-
-         break;
-      }
-
-      Retry_Evaluation eval =
-            evaluate_ddc_error(
-                  psc,
-                  dh,
-                  expected_response_type,
-                  expected_subtype,
-                  flags,
-                  debug);
-
-      if (eval.counts_as_null_response) {
-
-         retry_state.null_response_ct++;
-
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-               "null_response_ct=%d",
-               retry_state.null_response_ct);
-
-         if (retry_state.null_response_ct >
-               ddcrc_null_response_max)
-         {
-            retry_state.retryable = false;
-
-            MSG_W_SYSLOG(
-                  DDCA_SYSLOG_WARNING,
-                  "Feature 0x%02x, "
-                  "maximum DDCRC_NULL_RESPONSE "
-                  "retries exceeded (%d)",
-                  expected_subtype,
-                  ddcrc_null_response_max);
-         }
-      }
-
-      if (eval.counts_as_all_zero) {
-
-         retry_state.all_zero_response_ct++;
-
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-               "all_zero_response_ct=%d",
-               retry_state.all_zero_response_ct);
-      }
-
-      retry_state.retryable =
-            eval.retryable;
-
-      /*
-       * Detect probable monitor disconnect after
-       * fatal transport-level failures.
-       */
-      if ((psc == -EIO || psc == -ENXIO || psc == -EREMOTEIO) &&
-          execution_mode == MODE_LIBDDCUTIL)
-      {
-         Error_Info * err =
-            i2c_check_open_bus_alive(dh);
-
-         if (err) {
-
-            if (err->status_code ==
-                  DDCRC_DISCONNECTED)
-            {
-               dh->dref->disconnected = true;
-            }
-
-            DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-                  "Detected disconnected display");
-
-            master_error = err;
-
-            goto finalize;
-         }
-      }
-
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-            "Retry evaluation: retryable=%s",
-            sbool(retry_state.retryable));
-
-      if (!retry_state.retryable) {
-
-         SYSLOG2(
-               DDCA_SYSLOG_DEBUG,
-               "%s, terminating retry loop "
-               "after try %d due to %s",
-               dh_repr(dh),
-               tryctr,
-               psc_name_code(psc));
-
-         break;
-      }
-
-      int remaining_tries =
-            max_tries - tryctr;
-
-      if (remaining_tries > 0) {
-
-         int adjusted_remaining =
-               remaining_tries;
-
-         if (psc == DDCRC_NULL_RESPONSE) {
-
-            adjusted_remaining =
-                  ddcrc_null_response_max -
-                  retry_state.null_response_ct;
-
-            if (adjusted_remaining < 0) {
-
-               DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-                     "Clamping adjusted_remaining "
-                     "from %d to 0",
-                     adjusted_remaining);
-
-               adjusted_remaining = 0;
-            }
-         }
-
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-               "remaining_tries=%d, "
-               "adjusted_remaining=%d",
-               remaining_tries,
-               adjusted_remaining);
-
-         pdd_note_retryable_failure_by_dh(
-               dh,
-               psc,
-               adjusted_remaining);
-
-         /*
-          * If the error was a transport-level failure (Linux errno), it likely
-          * bypassed the internal DDC spec timeouts. Add a recovery delay.
-          */
-         if (eval.fatal_io_error || psc == -EBUSY) {
-            TUNED_SLEEP_WITH_TRACE(dh, SE_POST_WRITE, "Retry recovery delay");
-         }
-      }
-   }
-
-finalize:
-
-   TRACED_ASSERT(retry_state.actual_tries >= 1);
-   TRACED_ASSERT(retry_state.actual_tries <= max_tries);
+   const int ddcrc_null_response_max = 3;
 
    DDCA_Status final_status =
-         retry_state.last_status;
+         master_error
+            ? master_error->status_code
+            : retry_state.last_status;
 
    bool unsupported_by_null_responses =
       (
@@ -1389,40 +1302,29 @@ finalize:
       );
 
    if (!master_error &&
-       final_status < 0)
+       retry_state.last_status < 0)
    {
       if (retry_state.retryable) {
-
          final_status = DDCRC_RETRIES;
-
       } else if (
             retry_state.all_zero_response_ct ==
             max_tries)
       {
-         final_status =
-            DDCRC_ALL_TRIES_ZERO;
-
-      } else if (
-            unsupported_by_null_responses)
-      {
+         final_status = DDCRC_ALL_TRIES_ZERO;
+      } else if (unsupported_by_null_responses) {
          DBGTRC_NOPREFIX(debug, TRACE_GROUP,
                "Converting repeated "
                "DDCRC_NULL_RESPONSE "
                "to DDCRC_DETERMINED_UNSUPPORTED");
-
-         final_status =
-            DDCRC_DETERMINED_UNSUPPORTED;
-
+         final_status = DDCRC_DETERMINED_UNSUPPORTED;
       } else if (
             retry_state.null_response_ct >
             ddcrc_null_response_max)
       {
-         final_status =
-            DDCRC_ALL_RESPONSES_NULL;
+         final_status = DDCRC_ALL_RESPONSES_NULL;
       }
 
       Error_Info * errors_found[MAX_MAX_TRIES];
-
       int errct = 0;
 
       for (int ndx = 0;
@@ -1430,8 +1332,7 @@ finalize:
            ndx++)
       {
          if (try_errors[ndx]) {
-            errors_found[errct++] =
-                  try_errors[ndx];
+            errors_found[errct++] = try_errors[ndx];
          }
       }
 
@@ -1443,10 +1344,6 @@ finalize:
                __func__,
                NULL);
 
-      TRACED_ASSERT(
-            try_errors[
-               retry_state.actual_tries - 1]);
-
       if (final_status !=
             try_errors[
                retry_state.actual_tries - 1]
@@ -1457,7 +1354,6 @@ finalize:
    }
 
    if (!master_error) {
-
       TRACED_ASSERT(
             try_errors[
                retry_state.actual_tries - 1]
@@ -1595,75 +1491,89 @@ ddc_write_only_with_retry(
 
    Per_Display_Data * pdd = dh->dref->pdd;
 
-   DDCA_Status        psc = -999;
-   int                actual_tries = 0;
-   bool               retryable = true;
-   Error_Info *       try_errors[MAX_MAX_TRIES] = { NULL };
-   Error_Info *       ddc_excp = NULL;
-
    int max_tries = try_data_get_maxtries2(WRITE_ONLY_TRIES_OP);
    TRACED_ASSERT(max_tries > 0);
-
-   for (int tryctr = 1; tryctr <= max_tries; tryctr++)
-   {
-      actual_tries = tryctr;
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Starting retry attempt %d/%d, last_status=%s",
-                      tryctr, max_tries, psc_name_code(psc));
-
-      Error_Info * cur_excp = ddc_write_only(dh, request_packet_ptr);
-      psc = (cur_excp) ? cur_excp->status_code : DDCRC_OK;
-      try_errors[tryctr - 1] = cur_excp;
-
-      if (psc == DDCRC_OK)
-         break;
-
-      Retry_Evaluation eval = evaluate_ddc_error(psc, dh, DDC_PACKET_TYPE_NONE, 0, Write_Read_Flags_None, debug);
-      retryable = eval.retryable;
-
-      if (!retryable)
-         break;
-
-      int remaining_tries = max_tries - tryctr;
-      if (remaining_tries > 0) {
-         pdd_note_retryable_failure_by_dh(dh, psc, remaining_tries);
-
-         if (eval.fatal_io_error || psc == -EBUSY) {
-            TUNED_SLEEP_WITH_TRACE(dh, SE_POST_WRITE, "Retry recovery delay");
-         }
-      }
-
-      if ((psc == -EIO || psc == -ENXIO || psc == -EREMOTEIO) && execution_mode == MODE_LIBDDCUTIL) {
-         Error_Info * err = i2c_check_open_bus_alive(dh);
-         if (err) {
-            if (err->status_code == DDCRC_DISCONNECTED)
-               dh->dref->disconnected = true;
-            ddc_excp = err;
-            goto bye;
-         }
-      }
+   if (max_tries > MAX_MAX_TRIES) {
+      max_tries = MAX_MAX_TRIES;
    }
 
-   if (psc != DDCRC_OK) {
-      if (retryable) {
+   Retry_state retry_state = {
+      .null_response_ct      = 0,
+      .all_zero_response_ct  = 0,
+      .actual_tries          = 0,
+      .last_status           = DDCRC_OTHER,
+      .retryable             = true
+   };
+
+   Error_Info * try_errors[MAX_MAX_TRIES] = { NULL };
+
+   Retry_Callback_context retry_ctx = {
+      .dh = dh,
+      .request_packet_ptr = request_packet_ptr,
+      .max_read_bytes = 0,
+      .expected_response_type = DDC_PACKET_TYPE_NONE,
+      .expected_subtype = 0,
+      .flags = Write_Read_Flags_None,
+      .response_packet_ptr_loc = NULL,
+      .read_bytewise = false
+   };
+
+   Error_Info * ddc_excp =
+      execute_with_retry(
+            dh,
+            write_only_retry_operation,
+            &retry_ctx,
+            max_tries,
+            &retry_state,
+            try_errors,
+            debug);
+
+   DDCA_Status psc =
+      ddc_excp
+         ? ddc_excp->status_code
+         : retry_state.last_status;
+
+   if (!ddc_excp &&
+       retry_state.last_status < 0)
+   {
+      if (retry_state.retryable) {
          psc = DDCRC_RETRIES;
       }
       Error_Info * errors_found[MAX_MAX_TRIES];
       int errct = 0;
-      for (int i = 0; i < actual_tries; i++) {
-         if (try_errors[i]) errors_found[errct++] = try_errors[i];
+      for (int i = 0; i < retry_state.actual_tries; i++) {
+         if (try_errors[i]) {
+            errors_found[errct++] = try_errors[i];
+         }
       }
-      ddc_excp = errinfo_new_with_causes(psc, errors_found, errct, __func__, NULL);
-      if (psc != try_errors[actual_tries - 1]->status_code)
+      ddc_excp =
+         errinfo_new_with_causes(
+               psc,
+               errors_found,
+               errct,
+               __func__,
+               NULL);
+      if (psc != try_errors[retry_state.actual_tries - 1]->status_code)
          COUNT_STATUS_CODE(psc);
-   } else {
-      for (int ndx = 0; ndx < actual_tries - 1; ndx++) {
-         BASE_ERRINFO_FREE_WITH_REPORT(try_errors[ndx], IS_DBGTRC(debug, TRACE_GROUP));
+   }
+
+   if (!ddc_excp) {
+      for (int ndx = 0;
+           ndx < retry_state.actual_tries - 1;
+           ndx++)
+      {
+         BASE_ERRINFO_FREE_WITH_REPORT(
+               try_errors[ndx],
+               IS_DBGTRC(debug, TRACE_GROUP));
       }
    }
 
-bye:
-   pdd_record_final(pdd, psc, actual_tries);
-   try_data_record_tries2(dh, WRITE_ONLY_TRIES_OP, psc, actual_tries);
+   pdd_record_final(pdd, psc, retry_state.actual_tries);
+   try_data_record_tries2(
+         dh,
+         WRITE_ONLY_TRIES_OP,
+         psc,
+         retry_state.actual_tries);
    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
    return ddc_excp;
 }
@@ -1675,7 +1585,6 @@ init_ddc_packet_io_func_name_table() {
    RTTI_ADD_FUNC(ddc_close_display);
    RTTI_ADD_FUNC(ddc_i2c_write_read_raw);
    RTTI_ADD_FUNC(ddc_i2c_write_only);
-// RTTI_ADD_FUNC(ddc_write_read_raw);
    RTTI_ADD_FUNC(ddc_write_read);
    RTTI_ADD_FUNC(ddc_write_read_with_retry);
    RTTI_ADD_FUNC(ddc_write_only);
@@ -1690,15 +1599,16 @@ init_ddc_packet_io_func_name_table() {
 void
 init_ddc_packet_io() {
    init_ddc_packet_io_func_name_table();
+   g_mutex_init(&open_displays_mutex);
 
    open_displays = g_hash_table_new(g_direct_hash, NULL);
 }
 
 void
 terminate_ddc_packet_io(bool wait) {
-   // ddc_close_all_displays();
    if (wait && open_displays) {
       g_hash_table_destroy(open_displays);
       open_displays = NULL;
+      g_mutex_clear(&open_displays_mutex);
    }
 }
