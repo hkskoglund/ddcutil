@@ -596,7 +596,7 @@ ddc_get_formatted_value_for_dfm(
 #endif
    DDCA_Output_Level output_level = get_output_level();
    if (output_level >= DDCA_OL_VERBOSE) {
-      fprintf(msg_fh, "\nGetting data for %s VCP code 0x%02x - %s:\n",
+      fprintf(msg_fh, "Getting data for %s VCP code 0x%02x - %s:\n",
                             (is_table_feature) ? "table" : "non-table",
                             feature_code,
                             feature_name);

@@ -93,7 +93,7 @@ file_get_last_lines(
    if (!fp) {
       rc = -errno;
       if (verbose)
-         fprintf(stderr, "Error opening file %s: %s\n", fn, strerror(errno));
+         stderr_printf_color("Error opening file %s: %s\n", fn, strerror(errno));
    }
    else {
       Circular_String_Buffer* csb = csb_new(maxlines);
@@ -115,7 +115,7 @@ file_get_last_lines(
       if (errsv != 0)  {   // getline error?
          rc = -errsv;
          if (verbose)
-            fprintf(stderr, "Error reading file %s: %s\n", fn, strerror(errsv));
+            stderr_printf_color("Error reading file %s: %s\n", fn, strerror(errsv));
       }
       else {
          rc = linectr;
@@ -172,7 +172,7 @@ file_get_first_line(
    if (!fp) {
       int errsv = errno; // Capture errno immediately before any other calls
       if (verbose) {
-         fprintf(stderr, "Error opening %s: %s\n", fn, strerror(errsv));
+         stderr_printf_color("Error opening %s: %s\n", fn, strerror(errsv));
       }
    }
    else {
@@ -181,7 +181,7 @@ file_get_first_line(
       if (bytes_read == -1) {
          int errsv = errno; // Capture errno immediately
          if (verbose) {
-            fprintf(stderr, "%s reading from %s: %s\n", 
+                stderr_printf_color("%s reading from %s: %s\n", 
                     (errsv != 0) ? "Error" : "Nothing", fn, strerror(errsv));
          }
          free(single_line); // Free buffer allocated by getline on failure/EOF
@@ -231,7 +231,7 @@ read_binary_file(
    if (!(fp = fopen(fn, "r"))) {
       int errsv = errno;
       if (verbose){
-         fprintf(stderr, "Error opening \"%s\", %s\n", fn, strerror(errsv));
+         stderr_printf_color("Error opening \"%s\", %s\n", fn, strerror(errsv));
       }
       goto bye;
    }
@@ -277,7 +277,7 @@ read_file_single_string(const char * filename, bool verbose) {
    FILE * fp = fopen (filename, "rb");
    if (!fp) {
       if (verbose)
-         fprintf(stderr, "Error opening \"%s\", %s\n", filename, strerror(errno));
+         stderr_printf_color("Error opening \"%s\", %s\n", filename, strerror(errno));
       goto bye;
    }
 
@@ -286,7 +286,7 @@ read_file_single_string(const char * filename, bool verbose) {
      length = ftell (fp);
      if (length < 0) {       // make coverity happy
         if (verbose) {
-           fprintf(stderr, "ftell() error on file \"%s\", %s\n", filename, strerror(errno));
+           stderr_printf_color("ftell() error on file \"%s\", %s\n", filename, strerror(errno));
         }
         fclose(fp);
         goto bye;
@@ -382,7 +382,7 @@ get_filenames_by_filter(
       int count = scandir(dirnames[i], &filelist, filter_func, alphasort);
       if (count < 0) {
          assert(count == -1);
-         fprintf(stderr, "(%s) scandir() error: %s\n", __func__, strerror(errno));
+         stderr_printf_color("(%s) scandir() error: %s\n", __func__, strerror(errno));
          continue;
       }
       for (int j = 0; j < count; j++) {

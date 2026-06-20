@@ -234,7 +234,7 @@ validate_environment_using_libkmod()
       int module_status = module_status_using_libkmod("i2c-dev");
       if (module_status == 0) {   // MODULE_STATUS_NOT_FOUND
          ok = false;
-         fprintf(stderr, "Module i2c-dev is not loaded and not built into the kernel.\n");
+         emit_terminal_error("Module i2c-dev is not loaded and not built into the kernel.");
       }
       else if (module_status == KERNEL_MODULE_BUILTIN) {   // 1
          ok = true;
@@ -243,7 +243,7 @@ validate_environment_using_libkmod()
 
          int rc = is_module_loaded_using_libkmod("i2c_dev");
          if (rc == 0) {
-            fprintf(stderr, "Loadable module i2c-dev exists but is not loaded.\n");
+            emit_terminal_error("Loadable module i2c-dev exists but is not loaded.");
             ok = false;
          }
          else if (rc == 1) {
@@ -251,17 +251,17 @@ validate_environment_using_libkmod()
          }
          else {
             assert(rc < 0);
-            fprintf(stderr, "ddcutil cannot determine if loadable module i2c-dev is loaded.\n");
+            emit_terminal_error("ddcutil cannot determine if loadable module i2c-dev is loaded.");
             ok = true;  // make this just a warning, we'll fail later if not in kernel
-            fprintf(stderr, "Execution may fail.\n");
+            emit_terminal_error("Execution may fail.");
          }
       }
 
       else {
          assert(module_status < 0);
-         fprintf(stderr, "ddcutil cannot determine if module i2c-dev is loaded or built into the kernel.\n");
+         emit_terminal_error("ddcutil cannot determine if module i2c-dev is loaded or built into the kernel.");
          ok = true;  // make this just a warning, we'll fail later if not in kernel
-         fprintf(stderr, "Execution may fail.\n");
+         emit_terminal_error("Execution may fail.");
       }
    }
 
@@ -281,7 +281,7 @@ validate_environment()
 
    ok = dev_i2c_devices_exist();
    if (!ok)
-      fprintf(stderr, "No /dev/i2c devices exist.\n");
+      emit_terminal_error("No /dev/i2c devices exist.");
 
 #ifdef OLD
 #ifdef TARGET_LINUX
@@ -297,7 +297,7 @@ validate_environment()
 #endif
 
    if (!ok) {
-      fprintf(stderr, "ddcutil requires module i2c-dev.\n");
+      emit_terminal_error("ddcutil requires module i2c-dev.");
       // DBGMSF(debug, "Forcing ok = true");
       // ok = true;  // make it just a warning in case we're wrong
    }
@@ -329,8 +329,8 @@ verify_i2c_access() {
    DBGTRC(debug, TRACE_GROUP, "/sys/bus/i2c/devices to check: %s",
                               bs256_to_string_decimal_t(buses, "i2c-", ", "));
    if (buses_ct == 0) {
-      fprintf(stderr, "No /sys/bus/i2c buses that might be used for DDC/CI communication found.\n");
-      fprintf(stderr, "No display adapters with i2c buses appear to exist.\n");
+      emit_terminal_error("No /sys/bus/i2c buses that might be used for DDC/CI communication found.");
+      emit_terminal_error("No display adapters with i2c buses appear to exist.");
    }
    else {
       Bit_Set_256_Iterator iter = bs256_iter_new(buses);
@@ -343,8 +343,8 @@ verify_i2c_access() {
             int rc = stat(fnbuf, &stat_buf);
             if (rc != 0) {
                buses_without_devices = bs256_insert(buses_without_devices, busno);
-               fprintf(stderr, "Device %s does not exist. Error = %s\n",
-                               fnbuf, linux_errno_desc(-ENOENT));
+               emit_terminal_error("Device %s does not exist. Error = %s",
+                                  fnbuf, linux_errno_desc(-ENOENT));
              }
          }
          else {
@@ -352,14 +352,14 @@ verify_i2c_access() {
                int errsv = errno;   // EACCESS if lack permissions, ENOENT if file doesn't exist
                if (errsv == ENOENT) {
                   buses_without_devices = bs256_insert(buses_without_devices, busno);
-                  fprintf(stderr, "Device %s does not exist. Error = %s\n",
-                                 fnbuf, linux_errno_desc(errsv));
+                  emit_terminal_error("Device %s does not exist. Error = %s",
+                                     fnbuf, linux_errno_desc(errsv));
                }
                else {
                   inaccessible_devices = bs256_insert(inaccessible_devices, busno);
-                  char * msg = g_strdup_printf("Device %s is not readable and writable.  Error = %s\n",
+                  char * msg = g_strdup_printf("Device %s is not readable and writable.  Error = %s",
                         fnbuf, linux_errno_desc(errsv) );
-                  fprintf(stderr, "%s", msg);
+                  emit_terminal_error("%s", msg);
                   if (errsv == EACCES) {
                      diagnose_open_failure_to_syslog(fnbuf, msg);
                   }
@@ -376,15 +376,15 @@ verify_i2c_access() {
    inaccessible_devices_ct = bs256_count(inaccessible_devices);
 
    if (buses_without_devices_ct > 0) {
-      fprintf(stderr, "/sys/bus/i2c buses without /dev/i2c-N devices: %s\n",
-             bs256_to_string_decimal_t(buses_without_devices, "/sys/bus/i2c/devices/i2c-", " ") );
-      fprintf(stderr, "Driver i2c_dev must be loaded or builtin\n");
-      fprintf(stderr, "See https://www.ddcutil.com/kernel_module\n");
+      emit_terminal_error("/sys/bus/i2c buses without /dev/i2c-N devices: %s",
+            bs256_to_string_decimal_t(buses_without_devices, "/sys/bus/i2c/devices/i2c-", " ") );
+      emit_terminal_error("Driver i2c_dev must be loaded or builtin");
+      emit_terminal_error("See https://www.ddcutil.com/kernel_module");
    }
    if (inaccessible_devices_ct > 0) {
-      fprintf(stderr, "Devices possibly used for DDC/CI communication cannot be opened: %s\n",
-             bs256_to_string_decimal_t(inaccessible_devices, "/dev/i2c-", " "));
-      fprintf(stderr, "See https://www.ddcutil.com/i2c_permissions\n");
+      emit_terminal_error("Devices possibly used for DDC/CI communication cannot be opened: %s",
+            bs256_to_string_decimal_t(inaccessible_devices, "/dev/i2c-", " "));
+      emit_terminal_error("See https://www.ddcutil.com/i2c_permissions");
    }
 
    int result = buses_ct - (buses_without_devices_ct + inaccessible_devices_ct);
@@ -407,13 +407,13 @@ int verify_i2c_access_for_single_bus(int busno) {
    int result = 0;
 
    if (i2c_bus_is_excluded(busno)) {
-      fprintf(stderr, "Bus /dev/i2c-%d is being ignored.\n", busno);
+      emit_terminal_error("Bus /dev/i2c-%d is being ignored.", busno);
    }
    else if (!i2c_device_exists(busno)) {
-      fprintf(stderr, "Bus /dev/i2c-%d does not exist.\n", busno);
+      emit_terminal_error("Bus /dev/i2c-%d does not exist.", busno);
    }
    else if (sysfs_is_ignorable_i2c_device(busno)) {
-      fprintf(stderr, "Bus /dev/i2c-%d cannot be used for DDC/CI communication.\n", busno);
+      emit_terminal_error("Bus /dev/i2c-%d cannot be used for DDC/CI communication.", busno);
    }
    else {
        char fnbuf[20];   // oversize to avoid -Wformat-truncation error
@@ -429,12 +429,12 @@ int verify_i2c_access_for_single_bus(int busno) {
           if ( access(fnbuf, R_OK|W_OK) < 0 ) {
              int errsv = errno;   // EACCESS if lack permissions, ENOENT if file doesn't exist
              if (errsv == ENOENT) {
-                fprintf(stderr, "Device %s does not exist. Error = %s\n",
-                                  fnbuf, linux_errno_desc(errsv));
+                emit_terminal_error("Device %s does not exist. Error = %s",
+                                   fnbuf, linux_errno_desc(errsv));
              }
              else {
-                fprintf(stderr, "Device %s is not readable and writable.  Error = %s\n",
-                               fnbuf, linux_errno_desc(errsv) );
+                emit_terminal_error("Device %s is not readable and writable.  Error = %s",
+                                   fnbuf, linux_errno_desc(errsv) );
                 i2c_include_open_failures_reported(busno);
              }
           }
@@ -608,10 +608,10 @@ find_dref_by_dsel(
          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "display detection complete");
          dref = ddc_find_display_ref_by_selector(dsel);
          if (!dref)
-            f0printf(ferr(),
+            emit_terminal_error(
             		(ddc_get_display_count(/*include_invalid_displays*/ false) > 0)
-					    ? "Display not found\n"
-					    : "No displays implementing DDC/CI found\n");
+                   ? "Display not found"
+                   : "No displays implementing DDC/CI found");
          final_result = (dref) ? DDCRC_OK : DDCRC_INVALID_DISPLAY;
       }
    }  // !DISP_ID_BUSNO
@@ -940,12 +940,12 @@ main(int argc, char *argv[]) {
             DBGF(main_debug, "openlog() executed for config file errors,  explicit syslog level");
          }
          // Write error msgs to stderr and (if opened) the system log
-         f0printf(ferr(), "Error(s) reading ddcutil configuration from file %s:\n", configure_fn);
+         emit_terminal_error("Error(s) reading ddcutil configuration from file %s:", configure_fn);
          if (syslog_opened)
             syslog(LOG_ERR, "Error(s) reading ddcutil configuration from file %s:\n", configure_fn);
          for (int ndx = 0; ndx < config_file_errs->len; ndx++) {
-            char * s = g_strdup_printf("   %s\n", (char *) g_ptr_array_index(config_file_errs, ndx));
-            f0printf(ferr(), s);
+            char * s = g_strdup_printf("   %s", (char *) g_ptr_array_index(config_file_errs, ndx));
+            emit_terminal_error("%s", s);
             if (syslog_opened)
                syslog(LOG_ERR, "%s", s);
             free(s);
@@ -1008,8 +1008,8 @@ main(int argc, char *argv[]) {
       // if (syslog_opened)
       //    syslog(LOG_ERR, "Error(s) in ddcutil command:\n");
       for (int ndx = 0; ndx < parser_errmsgs->len; ndx++) {
-         char * s = g_strdup_printf("   %s\n", (char *) g_ptr_array_index(parser_errmsgs, ndx));
-         f0printf(ferr(), s);
+         char * s = g_strdup_printf("   %s", (char *) g_ptr_array_index(parser_errmsgs, ndx));
+         emit_terminal_error("%s", s);
          if (syslog_opened)
             syslog(LOG_ERR, "%s", s);
          free(s);
@@ -1037,7 +1037,7 @@ main(int argc, char *argv[]) {
    if (errs) {
       for (int ndx = 0; ndx < errs->cause_ct; ndx++) {
          Error_Info * cur = errs->causes[ndx];
-         fprintf(stderr, "%s\n", cur->detail);
+         emit_terminal_error("%s", cur->detail);
          if (syslog_opened)
             syslog(LOG_ERR, "%s\n", cur->detail);
       }
@@ -1348,7 +1348,7 @@ main(int argc, char *argv[]) {
                Error_Info* err = ddc_open_display(dref, callopts, &dh);
                ASSERT_IFF( !err, dh);
                if (!dh) {
-                  f0printf(ferr(), "Error opening %s: %s\n", dref_repr_t(dref), psc_name(err->status_code));
+                  emit_terminal_error("Error opening %s: %s", dref_repr_t(dref), psc_name(err->status_code));
                   errinfo_free(err);
                   main_rc = EXIT_FAILURE;
                }

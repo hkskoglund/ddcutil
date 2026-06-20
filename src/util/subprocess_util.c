@@ -91,10 +91,6 @@ bool execute_shell_cmd_rpt(const char * shell_cmd, int depth) {
              fputs(a_line, stdout);
              fputs("\n", stdout);
           }
-          else {
-             // n. output will be sent to current rpt_ dest !
-             rpt_title(a_line, depth);
-          }
 
           free(a_line);   // 1/2018 was commented out, why?
           a_line = NULL;
@@ -149,58 +145,57 @@ GPtrArray * execute_shell_cmd_collect1(
    // printf("(%s) cmdbuf=|%s|\n", __func__, cmdbuf);
    fp = popen(cmdbuf, "r");
    // printf("(%s) open. errno=%d\n", __func__, errno);
-    if (!fp) {
-       // int errsv = errno;
-       char * emsg = g_strdup_printf("Unable to execute command \"%s\": %s", shell_cmd, strerror(errno));
-       if (emsg_loc)
-          *emsg_loc = g_strdup(emsg);
-       else
-          fprintf(stderr, "%s", emsg);
-       free(emsg);
-       ok = false;
-    }
-    else {
-       char * a_line = NULL;
-       size_t len = 0;
-       bool first_line = true;
-       while ( getline(&a_line, &len, fp) >= 0) {
-          if (strlen(a_line) > 0)
-             a_line[strlen(a_line)-1] = '\0';
-          DBGF(debug, "a_line = |%s|\n", a_line);
-          if (first_line) {
-             if (str_ends_with(a_line, "not found")) {
-                // printf("(%s) found \"not found\"\n", __func__);
-                ok = false;
-                if (emsg_loc) // g_strdup is safer here as a_line might be freed by getline's internal logic
-                   *emsg_loc = g_strdup(a_line);
-                else
-                   fprintf(stderr, "%s\n", a_line);
-                break;
-             }
-             first_line = false;
-          }
-          g_ptr_array_add(result, g_strdup(a_line));
-          free(a_line);
-          a_line = NULL;
-          len = 0;
-       }
-       free(a_line);
-       int pclose_rc = pclose(fp);
-       DBGF(debug, "pclose() rc = %d", pclose_rc);
-    }
-    if (!ok) {
-       // g_ptr_array_free(result, true);
-       result = NULL;
-    }
-    free(cmdbuf);
-    return result;
- }
+   if (!fp) {
+      // int errsv = errno;
+      char * emsg = g_strdup_printf("Unable to execute command \"%s\": %s", shell_cmd, strerror(errno));
+      if (emsg_loc)
+         *emsg_loc = g_strdup(emsg);
+      else
+         stderr_printf_color("%s", emsg);
+      free(emsg);
+      ok = false;
+   }
+   else {
+      char * a_line = NULL;
+      size_t len = 0;
+      bool first_line = true;
+      while ( getline(&a_line, &len, fp) >= 0) {
+         if (strlen(a_line) > 0)
+            a_line[strlen(a_line)-1] = '\0';
+         DBGF(debug, "a_line = |%s|\n", a_line);
+         if (first_line) {
+            if (str_ends_with(a_line, "not found")) {
+               // printf("(%s) found \"not found\"\n", __func__);
+               ok = false;
+               if (emsg_loc) // g_strdup is safer here as a_line might be freed by getline's internal logic
+                  *emsg_loc = g_strdup(a_line);
+               else
+                  stderr_printf_color("%s\n", a_line);
+               break;
+            }
+            first_line = false;
+         }
+         g_ptr_array_add(result, g_strdup(a_line));
+         free(a_line);
+         a_line = NULL;
+         len = 0;
+      }
+      free(a_line);
+      int pclose_rc = pclose(fp);
+      DBGF(debug, "pclose() rc = %d", pclose_rc);
+   }
+   if (!ok) {
+      // g_ptr_array_free(result, true);
+      result = NULL;
+   }
+   free(cmdbuf);
+   return result;
+}
 
 
 /** Executes a shell command and returns the output as an array of strings.
  *
  *  @param shell_cmd      command to execute
- *  @param collector      if non-null, use it instead of allocating new GPtrArray
  *
  *  @return :GPtrArray of response lines if command succeeded
  *           NULL                        if command failed, e.g. command not found

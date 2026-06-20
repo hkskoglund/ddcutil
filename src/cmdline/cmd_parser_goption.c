@@ -257,7 +257,7 @@ static void emit_parser_error(GPtrArray* errmsgs, const char * func, const char 
       g_ptr_array_add(errmsgs, g_strdup(buffer));
    }
    else{
-      fprintf(stderr, "%s\n", buffer);
+      emit_terminal_error("%s", buffer);
    }
    free(buffer);
 }
@@ -609,7 +609,7 @@ static bool parse_trace_classes(gchar** trace_classes, Parsed_Cmd* parsed_cmd, G
                 traceClasses |= tg;
              }
              else {
-                fprintf(stderr, "Invalid trace group: %s\n", token);
+                emit_terminal_error("Invalid trace group: %s", token);
                 parsing_ok = false;
              }
           }

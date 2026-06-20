@@ -147,6 +147,48 @@ print_simple_title_value(int          offset_start_to_title,
    }
 }
 
+static bool
+error_color_enabled(FILE *stream)
+{
+   if (!stream)
+      return false;
+
+   if (getenv("NO_COLOR"))
+      return false;
+
+   const char *term = getenv("TERM");
+   if (term && streq(term, "dumb"))
+      return false;
+
+   int fd = fileno(stream);
+   return (fd >= 0) && isatty(fd);
+}
+
+static void
+print_error_line(FILE *stream, const char *msg)
+{
+   if (!stream)
+      return;
+
+   if (error_color_enabled(stream))
+      f0printf(stream, "\x1b[31m%s\x1b[0m\n", msg);
+   else
+      f0printf(stream, "%s\n", msg);
+}
+
+void
+emit_terminal_error(char * format, ...)
+{
+   va_list args;
+   va_start(args, format);
+   char * buffer = g_strdup_vprintf(format, args);
+   va_end(args);
+
+   print_error_line(ferr(), buffer);
+   fflush(ferr());
+   g_free(buffer);
+}
+
 
 /** Reports the output level for the current thread
  *  The report is written to the current **FOUT** device.
@@ -303,12 +345,33 @@ bool ddcmsg(DDCA_Trace_Group  trace_group,
       va_list args;
       va_start(args, format);
       char * buffer = g_strdup_vprintf(format, args);
+
+      double rx_delta_ms = -1.0;
+      char * delta_marker = strstr(buffer, " __DDCDELTA_MS=");
+      if (delta_marker) {
+         rx_delta_ms = g_ascii_strtod(delta_marker + strlen(" __DDCDELTA_MS="), NULL);
+         *delta_marker = '\0';
+      }
+
       if (debug_or_trace) {
          // use dbgtrc() for consistent handling of timestamp and thread id prefixes
          dbgtrc(0xff, DBGTRC_OPTIONS_NONE, funcname, lineno, filename, "DDC: %s", buffer);
       }
       else {
-         f0printf(fout(), "DDC: %s\n", buffer);
+         char elapsed_prefix[64]  = "";
+         char walltime_prefix[20] = "";
+         if (dbgtrc_show_time) {
+            if (rx_delta_ms >= 0.0) {
+               g_snprintf(elapsed_prefix, 64, "[%s,+%.3fms] ", formatted_elapsed_time_t(6), rx_delta_ms);
+            }
+            else {
+               g_snprintf(elapsed_prefix, 64, "[%s] ", formatted_elapsed_time_t(6));
+            }
+         }
+         if (dbgtrc_show_wall_time) {
+            g_snprintf(walltime_prefix, 20, "[%s] ", formatted_wall_time());
+         }
+         f0printf(fout(), "DDC: %s%s%s\n", walltime_prefix, elapsed_prefix, buffer);
 
          // printf("trace_to_syslog = %s\n", sbool(trace_to_syslog));
          if (test_emit_syslog(DDCA_SYSLOG_WARNING)) {
@@ -338,7 +401,10 @@ bool logable_msg(DDCA_Syslog_Level log_level,
        syslog(LOG_NOTICE, "%s", buffer);
     }
     else {
-      f0printf(fout(), "%s\n", buffer);
+      if (log_level >= DDCA_SYSLOG_ERROR)
+         print_error_line(fout(), buffer);
+      else
+         f0printf(fout(), "%s\n", buffer);
       if (test_emit_syslog(log_level)) {
          int importance = syslog_importance_from_ddcutil_syslog_level(log_level);
          syslog(importance, "%s", buffer);
@@ -664,9 +730,20 @@ static bool vdbgtrc(
             FILE * where = (options & DBGTRC_OPTIONS_SEVERE)
                               ? thread_settings->ferr
                               : thread_settings->fout;
-            f0printf(where, "%s%s%s\n",
-                  (tag_output) ? "&&" : "",
-                  decorated_msg, (tag_output) ? " (M)" : ""  );
+            if (options & DBGTRC_OPTIONS_SEVERE) {
+               char *terminal_msg = g_strdup_printf(
+                     "%s%s%s",
+                     (tag_output) ? "&&" : "",
+                     decorated_msg,
+                     (tag_output) ? " (M)" : "");
+               print_error_line(where, terminal_msg);
+               g_free(terminal_msg);
+            }
+            else {
+               f0printf(where, "%s%s%s\n",
+                     (tag_output) ? "&&" : "",
+                     decorated_msg, (tag_output) ? " (M)" : ""  );
+            }
             // f0puts(decorated_msg, where);
             // f0putc('\n', where);
             fflush(where);
@@ -987,8 +1064,8 @@ void program_logic_error(
 
    // don't combine into 1 line, might be very long.  just output 2 lines:
    FILE * f = ferr();
-   f0printf(f, "%s\n", buf2);
-   f0printf(f, "%s\n", buffer);
+   print_error_line(f, buf2);
+   print_error_line(f, buffer);
    fflush(f);
 
    SYSLOG2(DDCA_SYSLOG_ERROR, "%s", buf2);

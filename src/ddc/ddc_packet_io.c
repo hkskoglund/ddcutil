@@ -17,6 +17,7 @@
 #include <base/display_lock.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,9 +30,11 @@
 #include "util/debug_util.h"
 #include "util/edid.h"
 #include "util/file_util.h"
+#include "util/msg_util.h"
 #include "util/report_util.h"
 #include "util/string_util.h"
 #include "util/sysfs_util.h"
+#include "util/timestamp.h"
 #include "util/utilrpt.h"
 /** \endcond */
 
@@ -139,6 +142,92 @@ void ddc_dbgrpt_valid_display_handles(int depth) {
 // TODO: generalize, move to more appropriate location
 static bool is_drm_conformant_driver(const char * driver_name) {
    return streq(driver_name, "amdgpu") || streq(driver_name, "i915");
+}
+
+static const char * ddc_transport_tag(Display_Handle * dh) {
+   if (!dh || !dh->dref) {
+      return "unknown";
+   }
+
+   if (dh->dref->io_path.io_mode == DDCA_IO_USB) {
+      return "usb";
+   }
+
+   if (dh->dref->io_path.io_mode != DDCA_IO_I2C) {
+      return "unknown";
+   }
+
+   I2C_Bus_Info * businfo = (I2C_Bus_Info *) dh->dref->detail;
+   bool is_dp_mst = false;
+   bool is_dp_aux = false;
+
+   if (businfo && memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0) {
+      if (businfo->flags & I2C_BUS_MST) {
+         is_dp_mst = true;
+      }
+
+      if (!is_dp_mst && businfo->drm_connector_name) {
+         if (strstr(businfo->drm_connector_name, "DPMST")) {
+            is_dp_mst = true;
+         }
+         else if (ascii_strcasestr(businfo->drm_connector_name, "aux")) {
+            is_dp_aux = true;
+         }
+      }
+
+      if (businfo->flags & I2C_BUS_DPAUX) {
+         is_dp_aux = true;
+      }
+   }
+
+   if (!is_dp_mst) {
+      int busno = dh->dref->io_path.path.i2c_busno;
+      char fn[64];
+      g_snprintf(fn, sizeof(fn), "/sys/bus/i2c/devices/i2c-%d/name", busno);
+      char * name = file_get_first_line(fn, false);
+      if (name) {
+         if (strstr(name, "DPMST")) {
+            is_dp_mst = true;
+         }
+         else if (ascii_strcasestr(name, "aux")) {
+            is_dp_aux = true;
+         }
+         free(name);
+      }
+   }
+
+   if (is_dp_mst) {
+      return "dp-mst";
+   }
+   if (is_dp_aux) {
+      return "dp-aux";
+   }
+   return "i2c";
+}
+
+static bool
+is_verbose_output_enabled(void)
+{
+   return get_output_level() >= DDCA_OL_VERBOSE;
+}
+
+static void
+log_verbose_event(bool enabled, const char *format, ...)
+{
+   if (!enabled)
+      return;
+
+   va_list args;
+   va_start(args, format);
+   char *message = g_strdup_vprintf(format, args);
+   va_end(args);
+
+   bool saved_suspended = msg_decoration_suspended;
+   msg_decoration_suspended = true;
+   rpt_vstring(0, "%s", message);
+   msg_decoration_suspended = saved_suspended;
+
+   g_free(message);
 }
 
 //
@@ -353,6 +442,14 @@ ddc_open_display(
    Display_Handle * dh = NULL;
    Error_Info * err = NULL;
    int fd = -1;
+   const bool log_events = debug || is_verbose_output_enabled();
+
+      log_verbose_event(
+         log_events,
+         "Opening display: %s, io_mode=%d, callopts=%s",
+         dref_reprx_t(dref),
+         dref->io_path.io_mode,
+         interpret_call_options_t(callopts));
 
    g_mutex_lock(&dref->disconnect_mutex);
 
@@ -389,9 +486,17 @@ ddc_open_display(
    // 3. I/O Medium Bus Initialization
    switch (dref->io_path.io_mode) {
       case DDCA_IO_I2C:
+         log_verbose_event(
+            log_events,
+            "Open step: preparing I2C device /dev/" I2C "-%d",
+            dref->io_path.path.i2c_busno);
          err = open_i2c_display(dref, dref_detail, callopts, &fd, debug);
          break;
       case DDCA_IO_USB:
+         log_verbose_event(
+            log_events,
+            "Open step: preparing USB device %s",
+            dref->usb_hiddev_name ? dref->usb_hiddev_name : "(unknown)");
          err = open_usb_display(dref, callopts, &fd, debug);
          break;
       default:
@@ -409,6 +514,17 @@ bye:
    
    if (err) {
       COUNT_STATUS_CODE(err->status_code);
+      log_verbose_event(
+         log_events,
+         "Open failed: %s",
+         psc_name_code(err->status_code));
+   }
+   else {
+      log_verbose_event(
+         log_events,
+         "Open succeeded: fd=%d, handle=%s",
+         fd,
+         dh_repr_p(dh));
    }
 
    *dh_loc = dh;
@@ -934,6 +1050,9 @@ execute_with_retry(
 {
    Error_Info * master_error = NULL;
    const int ddcrc_null_response_max = 3;
+   const bool log_events = debug || is_verbose_output_enabled();
+   const bool is_write_read = (ctx->response_packet_ptr_loc != NULL);
+   const char * op_name = is_write_read ? "write-read" : "write-only";
 
    for (int tryctr = 1;
         tryctr <= max_tries;
@@ -952,6 +1071,14 @@ execute_with_retry(
             sbool(retry_state->retryable),
             pdd_get_adjusted_sleep_multiplier(dh->dref->pdd));
 
+         log_verbose_event(
+            log_events,
+            "DDC %s attempt %d/%d starting (feature=0x%02x)",
+            op_name,
+            tryctr,
+            max_tries,
+            ctx->expected_subtype);
+
       Error_Info * cur_excp = operation(ctx);
       DDCA_Status psc =
             cur_excp
@@ -962,8 +1089,22 @@ execute_with_retry(
       try_errors[tryctr - 1] = cur_excp;
 
       if (psc == DDCRC_OK) {
+         log_verbose_event(
+            log_events,
+            "DDC %s attempt %d/%d succeeded",
+            op_name,
+            tryctr,
+            max_tries);
          break;
       }
+
+      log_verbose_event(
+         log_events,
+         "DDC %s attempt %d/%d failed: %s",
+         op_name,
+         tryctr,
+         max_tries,
+         psc_name_code(psc));
 
       Retry_Evaluation eval =
             evaluate_ddc_error(
@@ -1013,6 +1154,12 @@ execute_with_retry(
       }
 
       if (!retry_state->retryable) {
+         log_verbose_event(
+               log_events,
+               "DDC %s stopping retries at attempt %d: non-retryable status %s",
+               op_name,
+               tryctr,
+               psc_name_code(psc));
          break;
       }
 
@@ -1036,6 +1183,11 @@ execute_with_retry(
                adjusted_remaining);
 
          if (eval.fatal_io_error || psc == -EBUSY) {
+            log_verbose_event(
+               log_events,
+               "DDC %s recovery delay before retry (status=%s)",
+               op_name,
+               psc_name_code(psc));
             TUNED_SLEEP_WITH_TRACE(
                   dh,
                   SE_POST_WRITE,
@@ -1145,8 +1297,16 @@ ddc_write_read(
    *response_packet_ptr_loc = NULL;
 
    char * feature_name = get_feature_name_by_id_only(expected_subtype);
-   DDCMSG(debug, "TX %s: type=0x%02x, feature=0x%02x (%s), len=%d, bytes=%s",
+   const char * connector_name =
+         (dh->dref && dh->dref->drm_connector && dh->dref->drm_connector[0])
+            ? dh->dref->drm_connector
+            : "unknown";
+   const char * transport_name = ddc_transport_tag(dh);
+   uint64_t tx_time_nanos = cur_monotonic_nanosec();
+   DDCMSG(debug, "TX %s (%s,%s): type=0x%02x, feature=0x%02x (%s), len=%d, bytes=%s",
                  filename_for_fd_t(dh->fd),
+                 connector_name,
+                 transport_name,
                  request_packet_ptr->type,
                  expected_subtype,
                  feature_name ? feature_name : "Unknown",
@@ -1199,24 +1359,33 @@ ddc_write_read(
          ddcrc_desc_t(psc),
          *response_packet_ptr_loc);
 
+   uint64_t rx_delta_us = NANOS2MICROS(cur_monotonic_nanosec() - tx_time_nanos);
+   double rx_delta_ms = rx_delta_us / 1000.0;
+
    if (psc == DDCRC_OK && *response_packet_ptr_loc) {
       DDC_Packet * pkt = *response_packet_ptr_loc;
-      DDCMSG(debug, "RX %s: type=0x%02x, feature=0x%02x (%s), len=%d, bytes=%s",
+      DDCMSG(debug, "RX %s (%s,%s): type=0x%02x, feature=0x%02x (%s), len=%d, bytes=%s __DDCDELTA_MS=%.3f",
                     filename_for_fd_t(dh->fd),
+              connector_name,
+              transport_name,
                     pkt->type,
                     expected_subtype,
                     feature_name ? feature_name : "Unknown",
                     pkt->raw_bytes->len,
-                    hexstring_t(pkt->raw_bytes->bytes,
-                                pkt->raw_bytes->len));
+              hexstring_t(pkt->raw_bytes->bytes,
+                    pkt->raw_bytes->len),
+              rx_delta_ms);
    }
    else if (psc != DDCRC_OK) {
-      DDCMSG(debug, "RX error %s: feature=0x%02x (%s): %s, bytes=%s",
+      DDCMSG(debug, "RX error %s (%s,%s): feature=0x%02x (%s): %s, bytes=%s __DDCDELTA_MS=%.3f",
                     filename_for_fd_t(dh->fd),
+              connector_name,
+              transport_name,
                     expected_subtype,
                     feature_name ? feature_name : "Unknown",
                     psc_desc(psc),
-                    hexstring_t(readbuf, bytes_received));
+              hexstring_t(readbuf, bytes_received),
+              rx_delta_ms);
    }
 
    /*
@@ -1338,6 +1507,7 @@ ddc_write_read_with_retry(
         )
 {
    const bool debug = false;
+   const bool log_events = debug || is_verbose_output_enabled();
 
    DBGTRC_STARTING(debug, TRACE_GROUP,
          "dh=%s, "
@@ -1360,6 +1530,13 @@ ddc_write_read_with_retry(
          : try_data_get_maxtries2(
                WRITE_READ_TRIES_OP);
    max_tries = clamp_max_tries(max_tries);
+
+      log_verbose_event(
+         log_events,
+         "DDC write-read starting: feature=0x%02x, expected_type=0x%02x, max_tries=%d",
+         expected_subtype,
+         expected_response_type,
+         max_tries);
 
    Retry_Callback_context retry_ctx = {
       .dh = dh,
@@ -1469,6 +1646,12 @@ ddc_write_read_with_retry(
          dh,
          WRITE_READ_TRIES_OP,
          final_status,
+         retry_state->actual_tries);
+
+      log_verbose_event(
+         log_events,
+         "DDC write-read completed: status=%s, tries=%d",
+         psc_name_code(final_status),
          retry_state->actual_tries);
 
    DBGTRC_DONE(debug, TRACE_GROUP,
@@ -1582,6 +1765,7 @@ ddc_write_only_with_retry(
       DDC_Packet *     request_packet_ptr)
 {
    const bool debug = false;
+   const bool log_events = debug || is_verbose_output_enabled();
    DBGTRC_STARTING(debug, TRACE_GROUP, "" );
 
    TRACED_ASSERT(dh->dref->io_path.io_mode == DDCA_IO_I2C);
@@ -1590,6 +1774,12 @@ ddc_write_only_with_retry(
 
    int max_tries = try_data_get_maxtries2(WRITE_ONLY_TRIES_OP);
    max_tries = clamp_max_tries(max_tries);
+
+      log_verbose_event(
+         log_events,
+         "DDC write-only starting: type=0x%02x, max_tries=%d",
+         request_packet_ptr ? request_packet_ptr->type : 0,
+         max_tries);
 
    Retry_Callback_context retry_ctx = {
       .dh = dh,
@@ -1653,6 +1843,12 @@ ddc_write_only_with_retry(
          WRITE_ONLY_TRIES_OP,
          psc,
                retry_state->actual_tries);
+
+      log_verbose_event(
+         log_events,
+         "DDC write-only completed: status=%s, tries=%d",
+         psc_name_code(psc),
+         retry_state->actual_tries);
    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
    return ddc_excp;
 }

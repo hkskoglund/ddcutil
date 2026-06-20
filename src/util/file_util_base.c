@@ -58,7 +58,7 @@ int file_getlines(
       int errsv = errno;
       rc = -errno;
       if (verbose || debug)
-         fprintf(stderr, "Error opening file %s: %s\n", fn, strerror(errsv));
+         stderr_printf_color("Error opening file %s: %s\n", fn, strerror(errsv));
    }
    else {
       // if line == NULL && len == 0, then getline allocates buffer for line
@@ -89,7 +89,7 @@ int file_getlines(
       if (errno != 0) {   // was it an error or eof?
          rc = -errno;
          if (verbose || debug)
-            fprintf(stderr, "Error reading file %s: %s\n", fn, strerror(-rc));
+            stderr_printf_color("Error reading file %s: %s\n", fn, strerror(-rc));
          }
       else
          rc = linectr;

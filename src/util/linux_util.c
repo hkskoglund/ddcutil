@@ -215,7 +215,7 @@ bool is_module_built_in(const char * module_name) {
    bool found = false;
 #ifdef ALT
    if ( !regular_file_exists(builtin_fn) ) {
-      fprintf(stderr, "File not found: %s\n", builtin_fn);
+      stderr_printf_color("File not found: %s\n", builtin_fn);
    }
    else {
       char cmd[200];
@@ -240,8 +240,8 @@ bool is_module_built_in(const char * module_name) {
     terms[2] = NULL;
     int unfiltered_ct = read_file_with_filter(lines, builtin_fn, terms, false, 0, false);
     if (unfiltered_ct < 0) {   //  = -errno
-       fprintf(stderr, "Error reading file %s: %s\n", builtin_fn, strerror(-unfiltered_ct));
-       fprintf(stderr, "Assuming module %s is not built in to kernel\n", module_name);
+      stderr_printf_color("Error reading file %s: %s\n", builtin_fn, strerror(-unfiltered_ct));
+      stderr_printf_color("Assuming module %s is not built in to kernel\n", module_name);
     }
     else {
        found = (lines->len == 1);
@@ -306,7 +306,7 @@ char i2c_dev_status_by_boot_config_file() {
 
    char status = 'X';
    if ( !regular_file_exists(config_fn) ) {
-      fprintf(stderr, "Kernel configuration file not found: %s\n", config_fn);
+      stderr_printf_color("Kernel configuration file not found: %s\n", config_fn);
    }
    else {
       char cmd[100];
@@ -315,7 +315,7 @@ char i2c_dev_status_by_boot_config_file() {
 
       char * cmd_result = execute_shell_cmd_one_line_result(cmd);
       if (!cmd_result) {
-         fprintf(stderr, "CONFIG_I2C_CHARDEV not found in %s\n", config_fn);
+         stderr_printf_color("CONFIG_I2C_CHARDEV not found in %s\n", config_fn);
       }
       else {
          status = cmd_result[pos];
@@ -673,7 +673,7 @@ GPtrArray* diagnose_open_failure_collect(const char * fqfn,
    execute_shell_cmd_collect1(cmd, collector, &errmsg);
    if (errmsg) {
       g_ptr_array_add(collector, errmsg);
-      fprintf(stderr, "%s   (A)\n", errmsg);
+      stderr_printf_color("%s   (A)\n", errmsg);
    }
 
    g_ptr_array_add(collector, strdup( "Using acl api:"));

@@ -190,6 +190,8 @@ bool logable_msg(DDCA_Syslog_Level log_level,
             char *       format,
             ...);
 
+void emit_terminal_error(char * format, ...);
+
 #define LOGABLE_MSG(importance, format, ...) \
    logable_msg(importance, __func__, __LINE__, __FILE__, format, ##__VA_ARGS__)
 

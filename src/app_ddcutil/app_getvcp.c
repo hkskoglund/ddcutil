@@ -130,7 +130,7 @@ app_show_single_vcp_value_by_feature_id(
                                        true,    // check_udf
                                        force || feature_id >= 0xe0);  // with_default
    if (!dfm) {
-      printf("Unrecognized VCP feature code: x%02X\n", feature_id);
+      emit_terminal_error("Unrecognized VCP feature code: x%02X", feature_id);
       psc = DDCRC_UNKNOWN_FEATURE;
    }
    else {

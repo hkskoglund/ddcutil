@@ -142,6 +142,7 @@ int f0putc(int c, FILE * stream);
 int f0puts(const char * s, FILE * stream);
 int f0printf( FILE * stream, const char * format, ...);
 int vf0printf(FILE * stream, const char * format, va_list ap);
+int stderr_printf_color(const char * format, ...);
 
 
 //

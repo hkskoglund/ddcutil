@@ -101,7 +101,7 @@ GPtrArray * get_current_boot_messages(char ** filter_terms, bool ignore_case, in
    sd_journal * j;
    int r = sd_journal_open(&j, SD_JOURNAL_LOCAL_ONLY);
    if (r < 0) {
-      fprintf(stderr, "Failed to open journal: %s\n", strerror(-r));
+      stderr_printf_color("Failed to open journal: %s\n", strerror(-r));
       return NULL;
    }
    char * cur_boot_id = get_current_boot_id();
@@ -120,7 +120,7 @@ GPtrArray * get_current_boot_messages(char ** filter_terms, bool ignore_case, in
 
       r = sd_journal_get_data(j, "MESSAGE", (const void **)&d, &l);
       if (r < 0) {
-         fprintf(stderr, "Failed to read message field: %s\n", strerror(-r));
+         stderr_printf_color("Failed to read message field: %s\n", strerror(-r));
          continue;
       }
 

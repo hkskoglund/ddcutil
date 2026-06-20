@@ -229,19 +229,19 @@ app_setvcp(Parsed_Cmd * parsed_cmd, Display_Handle * dh)
             cur->feature_value,
             parsed_cmd->flags & CMD_FLAG_FORCE_UNRECOGNIZED_VCP_CODE);
       if (ddc_excp) {
-         f0printf(ferr(), "%s\n", ddc_excp->detail);
+          emit_terminal_error("%s", ddc_excp->detail);
          if (ddc_excp->status_code == DDCRC_RETRIES &&
              ddc_excp->cause_ct == 1 &&
              ddc_excp->causes[0]->status_code == DDCRC_RETRIES &&
              ddc_excp->causes[0]->cause_ct > 0)
          {
             char * s =  errinfo_causes_string(ddc_excp->causes[0]);
-             f0printf(ferr(), "   Try errors: DDCRC_RETRIES(%s)\n", s);
+             emit_terminal_error("   Try errors: DDCRC_RETRIES(%s)", s);
              free(s);
          }
          else {
             char * s = errinfo_causes_string(ddc_excp);
-            f0printf(ferr(), "    Try errors: %s\n", s);
+            emit_terminal_error("    Try errors: %s", s);
             free(s);
          }
          ddcrc = ERRINFO_STATUS(ddc_excp);

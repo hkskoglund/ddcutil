@@ -22,6 +22,7 @@
 #include <string.h>
 #include <strings.h>
 #include <syslog.h>
+#include <unistd.h>
 /** \endcond */
 
 #include "glib_util.h"
@@ -1748,6 +1749,38 @@ int vf0printf(FILE * stream, const char * format, va_list ap)
    int rc = 0;
    if (stream)
       rc = vfprintf(stream, format, ap);
+   return rc;
+}
+
+static bool
+stderr_color_enabled(void)
+{
+   if (getenv("NO_COLOR"))
+      return false;
+
+   const char * term = getenv("TERM");
+   if (term && streq(term, "dumb"))
+      return false;
+
+   return isatty(fileno(stderr));
+}
+
+int
+stderr_printf_color(const char * format, ...)
+{
+   int rc = 0;
+
+   va_list args;
+   va_start(args, format);
+   char * buffer = g_strdup_vprintf(format, args);
+   va_end(args);
+
+   if (stderr_color_enabled())
+      rc = f0printf(stderr, "\x1b[31m%s\x1b[0m", buffer);
+   else
+      rc = f0printf(stderr, "%s", buffer);
+
+   g_free(buffer);
    return rc;
 }
 

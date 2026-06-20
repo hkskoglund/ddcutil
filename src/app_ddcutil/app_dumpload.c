@@ -251,7 +251,7 @@ app_loadvcp_by_file(const char * fn, Display_Handle * dh) {
       ddc_excp = loadvcp_by_dumpload_data(pdata, dh);
       if (ddc_excp) {
          ddcrc = ddc_excp->status_code;
-         f0printf(ferr(),  "%s\n", ddc_excp->detail);
+         emit_terminal_error("%s", ddc_excp->detail);
          ERRINFO_FREE_WITH_REPORT(ddc_excp, IS_DBGTRC(debug, TRACE_GROUP));
       }
       free_dumpload_data(pdata);
