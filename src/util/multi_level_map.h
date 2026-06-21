@@ -9,7 +9,7 @@
 #define MULTI_LEVEL_MAP_H_
 
 /** \cond */
-#include <glib-2.0/glib.h>
+#include <glib.h>
 /** \endcond */
 
 #define MLT_MAX_LEVELS 4

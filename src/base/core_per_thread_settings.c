@@ -6,7 +6,7 @@
 #include "config.h"
 
 /** \cond */
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <inttypes.h>
 #include <stdbool.h>
 #include <stdio.h>

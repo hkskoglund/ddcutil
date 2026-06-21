@@ -20,7 +20,7 @@
 extern "C" {
 #endif
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stdbool.h>
 
 #define ERRINFO_STATUS(_erec)  ( (_erec) ? _erec->status_code : 0 )

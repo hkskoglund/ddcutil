@@ -12,7 +12,7 @@
 #ifndef CMD_PARSER_H_
 #define CMD_PARSER_H_
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 
 #include "public/ddcutil_types.h"
 

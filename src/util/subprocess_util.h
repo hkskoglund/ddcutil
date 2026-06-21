@@ -10,7 +10,7 @@
 #define SUBPROCESS_UTIL_H_
 
 /** \cond */
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stdbool.h>
 /** \endcond */
 

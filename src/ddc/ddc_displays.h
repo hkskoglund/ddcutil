@@ -12,7 +12,7 @@
 #include "public/ddcutil_types.h"
 #include "public/ddcutil_c_api.h"
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stdbool.h>
 
 #include "base/ddcutil_types_internal.h"

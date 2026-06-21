@@ -6,7 +6,7 @@
 #ifndef DDC_SERIALIZE_H_
 #define DDC_SERIALIZE_H_
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stdbool.h>
 
 #include "base/displays.h"

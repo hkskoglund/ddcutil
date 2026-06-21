@@ -7,7 +7,7 @@
 #ifndef LIBUSB_UTIL_H_
 #define LIBUSB_UTIL_H_
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <libusb-1.0/libusb.h>
 
 #include "usb_util/libusb_reports.h"

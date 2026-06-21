@@ -13,7 +13,7 @@
 
 #include <assert.h>
 #include <stdbool.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <syslog.h>

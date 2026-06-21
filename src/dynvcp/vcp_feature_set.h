@@ -12,7 +12,7 @@
 #include "public/ddcutil_types.h"
 
 /** \cond */
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stdbool.h>
 
 #include "util/coredefs.h"

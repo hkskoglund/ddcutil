@@ -6,7 +6,7 @@
 #ifndef USB_BASE_H_
 #define USB_BASE_H_
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <linux/hiddev.h>
 #include <stdint.h>
 

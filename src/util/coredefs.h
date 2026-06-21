@@ -9,7 +9,7 @@
 #ifndef COREDEFS_H_
 #define COREDEFS_H_
 
-#include <glib-2.0/glib.h>   // for MIN()
+#include <glib.h>   // for MIN()
 #include <string.h>          // for memcpy(), strlen()
 
 #include "coredefs_base.h"   // shared with ddcui

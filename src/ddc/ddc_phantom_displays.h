@@ -7,7 +7,7 @@
 #define DDC_PHANTOM_DISPLAYS_H_
 
 #include <stdbool.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 
 extern bool  detect_phantom_displays;
 

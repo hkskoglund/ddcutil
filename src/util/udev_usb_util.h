@@ -10,7 +10,7 @@
 #define UDEV_USB_UTIL_H_
 
 /** \cond */
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <libudev.h>
 #include <stdint.h>
 /** \endcond */

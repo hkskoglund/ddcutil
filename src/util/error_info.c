@@ -16,7 +16,7 @@
 /** \cond */
 
 #include <assert.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stdlib.h>
 #include <string.h>
 #include <syslog.h>
@@ -689,12 +689,8 @@ errinfo_array_summary(
       int                   error_ct)
 {
    GString * gs = g_string_new(NULL);
-   // printf("(%s) errors=%p\n", __func__, errors);
    errinfo_array_summary_gs(errors, error_ct, gs);
-   char * result = gs->str;
-   g_string_free(gs, false);
-
-   // DBGMSF(debug, "Done.  Returning: |%s|", result);
+   char * result = g_string_free(gs, false);
    return result;
 }
 
@@ -740,8 +736,7 @@ errinfo_causes_string(Error_Info * erec) {
 #endif
          errinfo_array_summary_gs(erec->causes, erec->cause_ct, gs);
    }
-   char * result = gs->str;
-   g_string_free(gs, false);
+   char * result =    g_string_free(gs, false);
 
    DBGF(debug, "Done.  Returning: |%s|", result);
    return result;

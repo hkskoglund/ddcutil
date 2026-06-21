@@ -14,7 +14,7 @@
 #include <assert.h>
 #include <ctype.h>
 #include <errno.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>

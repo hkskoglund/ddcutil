@@ -6,7 +6,7 @@
 #ifndef DRM_CARD_CONNECTOR_UTIL_H_
 #define DRM_CARD_CONNECTOR_UTIL_H_
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stdbool.h>
 
 bool   check_video_adapters_list_implements_drm(GPtrArray * adapter_devices);

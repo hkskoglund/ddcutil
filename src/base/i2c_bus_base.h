@@ -9,7 +9,7 @@
 #define I2C_BUS_BASE_H_
 
 #include <stdbool.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 
 #include "util/data_structures.h"
 #include "util/edid.h"

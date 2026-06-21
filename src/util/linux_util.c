@@ -13,7 +13,7 @@
 #include <errno.h>
 #include <execinfo.h>      // for segv handler
 #include <fcntl.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <grp.h>
 #include <inttypes.h>
 #include <pwd.h>

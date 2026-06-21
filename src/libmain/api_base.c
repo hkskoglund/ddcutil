@@ -10,7 +10,7 @@
 
 #include <dlfcn.h> // _GNU_SOURCE for dladdr()
 #include <errno.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stdatomic.h>
 #include <string.h>
 #include <syslog.h>

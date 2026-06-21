@@ -6,7 +6,7 @@
 
 /** \cond */
 #include <assert.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stdlib.h>
 #include <string.h>
 /** \endcond */

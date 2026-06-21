@@ -5,7 +5,7 @@
 
  
 #include <assert.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <fcntl.h>    // for all_displays_drm2()
 #include <inttypes.h>
 #include <linux/limits.h>

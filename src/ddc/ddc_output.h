@@ -7,7 +7,7 @@
 #ifndef DDC_OUTPUT_H_
 #define DDC_OUTPUT_H_
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stdio.h>
 #include <time.h>
 

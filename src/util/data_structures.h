@@ -14,7 +14,7 @@ extern "C" {
 #endif
 
 /** \cond */
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stdbool.h>
 #include <stdint.h>
 /** \endcond */

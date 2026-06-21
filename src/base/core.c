@@ -20,7 +20,7 @@
 
 /** \cond */
 #include <errno.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <limits.h>
 #include "rtti.h"
 #include <stdio.h>

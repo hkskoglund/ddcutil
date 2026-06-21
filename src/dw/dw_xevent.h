@@ -8,7 +8,7 @@
 
 #include <stdbool.h>
 #include <X11/Xlib.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 
 /** Forward declaration of the internal context struct. */
 typedef struct dw_context_s DW_Context;

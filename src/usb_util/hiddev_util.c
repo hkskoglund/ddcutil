@@ -10,7 +10,7 @@
 #include <assert.h>
 #include <dirent.h>
 #include <errno.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <libudev.h>
 #include <linux/hiddev.h>
 #include <linux/limits.h>

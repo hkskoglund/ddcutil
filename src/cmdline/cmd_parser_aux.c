@@ -283,8 +283,7 @@ char * assemble_command_argument_help() {
    "    <new-value>: a decimal number in the range 0..255, or a single byte hex value,\n"
    "       e.g. 0x80\n");
 
-   char * result = buf->str;
-   g_string_free(buf, false);
+   char * result = g_string_free(buf, false);
    // DBGMSG("Returning: |%s|", result);
    return result;
 }

@@ -9,7 +9,7 @@
 #define UDEV_UTIL_H_
 
 /** \cond */
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <libudev.h>
 #include <stdbool.h>
 #include <stdint.h>

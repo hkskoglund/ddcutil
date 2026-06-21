@@ -11,7 +11,7 @@
 /** \cond */
 #include <assert.h>
 #include <errno.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #ifdef TARGET_BSD
 // what goes here?
 #else

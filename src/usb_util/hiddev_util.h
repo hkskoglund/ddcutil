@@ -8,7 +8,7 @@
 #ifndef HIDDEV_UTIL_H_
 #define HIDDEV_UTIL_H_
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <linux/hiddev.h>
 // so callers will have definition of strerror() used in REPORT_IOCTL_ERROR macro:
 #include <string.h>

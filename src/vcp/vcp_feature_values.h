@@ -6,7 +6,7 @@
 #ifndef VCP_FEATURE_VALUES_H_
 #define VCP_FEATURE_VALUES_H_
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 
 #include "ddcutil_types.h"
 

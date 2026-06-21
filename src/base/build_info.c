@@ -14,7 +14,7 @@
 #include "config.h"
 
 #include "build_details.h"
-#include <glib-2.0/glib.h>
+#include <glib.h>
 
 #include "util/report_util.h"
 #include "base/build_info.h"

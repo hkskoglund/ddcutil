@@ -14,7 +14,7 @@ extern "C" {
 #endif
 
 #include <stdbool.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 
 #include "error_info.h"
 #include "string_util.h"

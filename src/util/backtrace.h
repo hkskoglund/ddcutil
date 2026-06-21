@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 
 GPtrArray * get_backtrace(int stack_adjust);
 void backtrace_to_syslog(int priority, int stack_adjust);

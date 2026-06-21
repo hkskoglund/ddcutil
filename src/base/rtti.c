@@ -6,7 +6,7 @@
 // Copyright (C) 2018-2026 Sanford Rockowitz <rockowitz@minsoft.com>
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stdbool.h>
 #include <string.h>
 

@@ -11,7 +11,7 @@
 #define FILE_UTIL_BASE_H_
 
 #include <stdbool.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 
 #ifdef __cplusplus
 extern "C" {

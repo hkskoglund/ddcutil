@@ -11,7 +11,7 @@
 /** \cond */
 #include <assert.h>
 #include <errno.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #ifdef TEST_EDID_SMBUG
 #include <i2c/smbus.h>
 #endif

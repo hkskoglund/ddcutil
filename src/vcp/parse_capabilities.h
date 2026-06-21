@@ -8,7 +8,7 @@
 #define PARSE_CAPABILITIES_H_
 
 /** \cond */
-#include <glib-2.0/glib.h>
+#include <glib.h>
 
 #include "util/data_structures.h"
 /** \endcond */

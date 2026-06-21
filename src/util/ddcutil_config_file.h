@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 
 #include "error_info.h"
 

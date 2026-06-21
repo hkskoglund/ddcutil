@@ -11,7 +11,7 @@
 
 #include <assert.h>
 #include <stddef.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <string.h>
 #include <wordexp.h>
 #include <unistd.h>

@@ -8,7 +8,7 @@
 #ifndef DBUS_UTIL_H_
 #define DBUS_UTIL_H_
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <inttypes.h>
 #include <stdbool.h>
 

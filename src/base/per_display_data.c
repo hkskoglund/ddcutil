@@ -7,7 +7,7 @@
 #include "config.h"
 
 #include <assert.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <string.h>
 #include <sys/types.h>
 

@@ -19,7 +19,7 @@
 #include <syslog.h>
 /** \endcond */
 
-#include <glib-2.0/glib.h> // Keep glib-2.0/glib.h after _GNU_SOURCE for getline
+#include <glib.h> // Keep glib-2.0/glib.h after _GNU_SOURCE for getline
 #include "config.h"
 
 #include "debug_util.h"

@@ -8,7 +8,7 @@
 
 /** \cond */
 #include <assert.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stddef.h>
 
 #include "util/data_structures.h"
@@ -99,8 +99,7 @@ char * feature_subset_names(VCP_Feature_Subset subset_ids) {
       }
    }
 
-   char * result = buf->str;
-   g_string_free(buf, false);
+   char * result =  g_string_free(buf, false);
    return result;
 }
 

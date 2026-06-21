@@ -33,7 +33,7 @@
 
 #include <assert.h>
 #include <base/display_lock.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <string.h>
 
 #include "util/debug_util.h"

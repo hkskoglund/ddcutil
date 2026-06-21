@@ -8,7 +8,7 @@
 #ifndef PARSED_CAPABILITIES_FEATURE_H_
 #define PARSED_CAPABILITIES_FEATURE_H_
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 
 #include "util/data_structures.h"
 

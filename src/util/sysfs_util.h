@@ -11,7 +11,7 @@
 #include "config.h"
 
 #include <stdbool.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 
 
 char *

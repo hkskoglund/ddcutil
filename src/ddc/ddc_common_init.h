@@ -8,7 +8,7 @@
 #ifndef DDC_COMMON_INIT_H_
 #define DDC_COMMON_INIT_H_
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 
 #include "util/error_info.h"
 #include "cmdline/parsed_cmd.h"

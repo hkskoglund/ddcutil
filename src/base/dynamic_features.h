@@ -10,7 +10,7 @@
 #define BASE_DYNAMIC_FEATURES_H_
 
 /** \cond */
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <inttypes.h>
 /** \endcond */
 

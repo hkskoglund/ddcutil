@@ -8,7 +8,7 @@
 #define USB_DISPLAYS_H_
 
 /** \cond */
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <linux/hiddev.h>     // for __u32
 /** \endcond */
 

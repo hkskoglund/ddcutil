@@ -7,7 +7,7 @@
 #ifndef SYSTEMD_UTIL_H_
 #define SYSTEMD_UTIL_H_
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stdbool.h>
 
 char *      get_current_boot_id();

@@ -5,7 +5,7 @@
 
 #include <assert.h>
 #include <ctype.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <regex.h>
 #include <stdbool.h>
 #include <stdio.h>

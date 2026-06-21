@@ -13,7 +13,7 @@
 #define PER_THREAD_DATA_H_
 
 #include <stdbool.h>
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <sys/types.h>
 #include <inttypes.h>
 

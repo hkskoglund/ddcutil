@@ -9,7 +9,7 @@
 #define DW_UDEV2_H_
 
 /** \cond */
-#include <glib-2.0/glib.h>
+#include <glib.h>
 #include <stdbool.h>
 #include "public/ddcutil_types.h"
 #include "dw_common.h"
