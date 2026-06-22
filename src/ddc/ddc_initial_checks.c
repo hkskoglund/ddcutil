@@ -70,6 +70,21 @@ struct UnsupportedProbeResult {
     Error_Info *raw_error;
 };
 
+typedef enum UnsupportedProbeStep UnsupportedProbeStep;
+
+enum UnsupportedProbeStep {
+    PROBE_VCP_DD,   // 0xDD (invalid MCCS feature)
+    PROBE_VCP_CRT,  // 0x41 (CRT-only feature)
+    PROBE_VCP_ZERO, // 0x00 (edge-case probe)
+    PROBE_DONE
+};
+
+typedef struct ProbeResult ProbeResult;
+struct ProbeResult{
+    Public_Status_Code psc;
+    uint8_t vcp_code;
+};
+
 //
 // Utility Functions
 //
@@ -93,6 +108,67 @@ static inline bool dref_io_mode_is_i2c(Display_Ref *dref) {
 //
 // Monitor Checks
 //
+
+static void apply_unsupported_classification(Display_Handle *dh, Public_Status_Code psc)
+{
+    Display_Ref *dref = dh->dref;
+    I2C_Bus_Info *businfo = (I2C_Bus_Info *) dref->detail;
+
+    switch (psc) {
+
+        case 0:
+            dref->flags |= DREF_DDC_DOES_NOT_INDICATE_UNSUPPORTED;
+
+            SYSLOG2(DDCA_SYSLOG_ERROR,
+                "busno=%d: monitor does NOT indicate unsupported features",
+                businfo->busno);
+            break;
+
+        case DDCRC_RETRIES:
+            dref->flags |= DREF_DDC_USES_DDC_FLAG_FOR_UNSUPPORTED;
+
+            SYSLOG2(DDCA_SYSLOG_ERROR,
+                "busno=%d: retries only -> assuming DDC flag unsupported mode",
+                businfo->busno);
+            break;
+
+        case DDCRC_REPORTED_UNSUPPORTED:
+            dref->flags |= DREF_DDC_USES_DDC_FLAG_FOR_UNSUPPORTED;
+            break;
+
+        case DDCRC_NULL_RESPONSE:
+        case DDCRC_ALL_RESPONSES_NULL:
+            if (!ddc_never_uses_null_response_for_unsupported)
+                dref->flags |= DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED;
+            break;
+
+        case DDCRC_DETERMINED_UNSUPPORTED:
+            break;
+
+        case -EIO:
+            MSG_W_SYSLOG(DDCA_SYSLOG_WARNING,
+                "busno=%d: -EIO used for unsupported features (unreliable)",
+                businfo->busno);
+            break;
+
+        default:
+            break;
+    }
+}
+
+static ProbeResult run_probe(Display_Handle *dh, uint8_t vcp)
+{
+    ProbeResult r;
+    Error_Info *erec = read_unsupported_feature(dh, vcp);
+
+    r.vcp_code = vcp;
+    r.psc = erec ? ERRINFO_STATUS(erec) : DDCRC_RETRIES;
+
+    ERRINFO_FREE(erec);
+
+    return r;
+}
+
 STATIC UnsupportedProbeResult
 probe_unsupported_feature(Display_Handle *dh,
                           DDCA_Vcp_Feature_Code feature_code)
@@ -267,72 +343,42 @@ read_unsupported_feature(Display_Handle *dh,
  *     DREF_DDC_USES_MH_ML_SHL_SL_ZERO_FOR_UNSUPPORTED
  *     DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED
  */
-STATIC void check_how_unsupported_reported(Display_Handle *dh) {
-  bool debug = false;
-  DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%s", dh_repr(dh));
-  Display_Ref *dref = dh->dref;
-  I2C_Bus_Info *businfo = (I2C_Bus_Info *)dref->detail;
-  assert(dref_io_mode_is_i2c(dref));
+STATIC void check_how_unsupported_reported(Display_Handle *dh)
+{
+    bool debug = false;
+    DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%s", dh_repr(dh));
 
-  // Try features that should never exist
-  Error_Info *erec = read_unsupported_feature(dh, 0xdd); // not defined in MCCS
-  if ((!erec || ERRINFO_STATUS(erec) == DDCRC_RETRIES) &&
-      is_input_digital(dh->dref->pedid)) {
-    ERRINFO_FREE(erec);
-    erec = read_unsupported_feature(dh, 0x41); // CRT only feature
-  }
-  if (!erec || ERRINFO_STATUS(erec) == DDCRC_RETRIES) {
-    ERRINFO_FREE(erec);
-    erec = read_unsupported_feature(dh, 0x00);
-  }
+    Display_Ref *dref = dh->dref;
+    assert(dref_io_mode_is_i2c(dref));
 
-  Public_Status_Code psc = ERRINFO_STATUS(erec);
+    static const uint8_t probe_sequence[] = {
+        0xdd,  // invalid MCCS feature
+        0x41,  // CRT-only feature
+        0x00   // fallback probe
+    };
 
-  if (psc == 0) {
-    dh->dref->flags |= DREF_DDC_DOES_NOT_INDICATE_UNSUPPORTED;
-    SYSLOG2(DDCA_SYSLOG_ERROR,
-            "busno=%d, All features that should not exist detected. "
-            "Monitor does not indicate unsupported",
-            businfo->busno);
-  } else {
-    if (psc == DDCRC_RETRIES) {
-      dref->flags |= DREF_DDC_USES_DDC_FLAG_FOR_UNSUPPORTED; // our best guess
-      SYSLOG2(
-          DDCA_SYSLOG_ERROR,
-          "busno=%d, DDCRC_RETRIES failure reading all unsupported features. "
-          "Setting DREF_DDC_USES_DDC_FLAG_FOR_UNSUPPORTED",
-          businfo->busno);
+    Public_Status_Code final_psc = DDCRC_RETRIES;
+
+    for (size_t i = 0; i < sizeof(probe_sequence); i++) {
+
+        // Optional early exit: stop once we get meaningful signal
+        ProbeResult r = run_probe(dh, probe_sequence[i]);
+
+        if (r.psc != DDCRC_RETRIES) {
+            final_psc = r.psc;
+            break;
+        }
+
+        final_psc = r.psc;
     }
 
-    else if (psc == DDCRC_DETERMINED_UNSUPPORTED) {
-      // already handled in read_unsupported_feature()
-    }
+    apply_unsupported_classification(dh, final_psc);
 
-    else if (psc == DDCRC_REPORTED_UNSUPPORTED) { // the monitor is well-behaved
-      dref->flags |= DREF_DDC_USES_DDC_FLAG_FOR_UNSUPPORTED;
-    }
+    dref->flags |= DREF_UNSUPPORTED_CHECKED;
 
-    else if ((psc == DDCRC_NULL_RESPONSE || psc == DDCRC_ALL_RESPONSES_NULL) &&
-             !ddc_never_uses_null_response_for_unsupported) { // for testing
-      // Null Msg really means unsupported
-      dref->flags |= DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED;
-    }
-
-    // What if returns -EIO?  Dell AW3418D returns -EIO for unsupported features
-    // EXCEPT that it returns mh=ml=sh=sl=0 for feature 0x00  (2/2019)
-    // Too dangerous to always treat -EIO as unsupported
-    else if (psc == -EIO) {
-      MSG_W_SYSLOG(DDCA_SYSLOG_WARNING,
-                   "busno=%d. Monitor apparently returns -EIO for unsupported "
-                   "features. This cannot be relied on.",
-                   businfo->busno);
-    }
-  }
-  errinfo_free(erec);
-  dh->dref->flags |= DREF_UNSUPPORTED_CHECKED;
-
-  DBGTRC_DONE(debug, TRACE_GROUP, "dref->flags=%s",
-              interpret_dref_flags_t(dref->flags));
+    DBGTRC_DONE(debug, TRACE_GROUP,
+        "dref->flags=%s",
+        interpret_dref_flags_t(dref->flags));
 }
 
 /** Checks that feature is supported
