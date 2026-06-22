@@ -124,7 +124,7 @@ static void apply_unsupported_classification(Display_Handle *dh, Public_Status_C
                 businfo->busno);
             break;
 
-        case DDCRC_RETRIES:
+        case DDCRC_RETRIES_EXCEEDED:
             dref->flags |= DREF_DDC_USES_DDC_FLAG_FOR_UNSUPPORTED;
 
             SYSLOG2(DDCA_SYSLOG_ERROR,
@@ -162,7 +162,7 @@ static ProbeResult run_probe(Display_Handle *dh, uint8_t vcp)
     Error_Info *erec = read_unsupported_feature(dh, vcp);
 
     r.vcp_code = vcp;
-    r.psc = erec ? ERRINFO_STATUS(erec) : DDCRC_RETRIES;
+    r.psc = erec ? ERRINFO_STATUS(erec) : DDCRC_RETRIES_EXCEEDED;
 
     ERRINFO_FREE(erec);
 
@@ -192,7 +192,7 @@ probe_unsupported_feature(Display_Handle *dh,
 
     r.raw_error = err;
 
-    if (ERRINFO_STATUS(err) == DDCRC_RETRIES) {
+    if (ERRINFO_STATUS(err) == DDCRC_RETRIES_EXCEEDED) {
 
         r.retries_encountered = true;
 
@@ -304,7 +304,7 @@ classify_unsupported_probe(Display_Handle *dh,
  *  Error_Info.status = DDCRC_DETERMINED_UNSUPPORTED, set
  * DREF_DDC_USES_MH_ML_SHL_SL_ZERO_FOR_UNSUPPORTED Error_Info.status =
  * DDCRC_ALL_RESPONSES_NULL, set DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED
- *  Error_Info.status = DDCRC_RETRIES
+ *  Error_Info.status = DDCRC_RETRIES_EXCEEDED
  *
  */
 STATIC Error_Info *
@@ -357,14 +357,14 @@ STATIC void check_how_unsupported_reported(Display_Handle *dh)
         0x00   // fallback probe
     };
 
-    Public_Status_Code final_psc = DDCRC_RETRIES;
+    Public_Status_Code final_psc = DDCRC_RETRIES_EXCEEDED;
 
     for (size_t i = 0; i < sizeof(probe_sequence); i++) {
 
         // Optional early exit: stop once we get meaningful signal
         ProbeResult r = run_probe(dh, probe_sequence[i]);
 
-        if (r.psc != DDCRC_RETRIES) {
+        if (r.psc != DDCRC_RETRIES_EXCEEDED) {
             final_psc = r.psc;
             break;
         }
@@ -430,7 +430,7 @@ STATIC Error_Info *check_supported_feature(Display_Handle *dh, bool newly_added,
 
     if (ddc_excp->status_code != DDCRC_DISCONNECTED || newly_added) {
       bool dynamic_sleep_active = pdd_is_dynamic_sleep_active(pdd);
-      if (newly_added || (ERRINFO_STATUS(ddc_excp) == DDCRC_RETRIES &&
+      if (newly_added || (ERRINFO_STATUS(ddc_excp) == DDCRC_RETRIES_EXCEEDED &&
                           dynamic_sleep_active && initial_multiplier < 1.0f)) {
         if (newly_added) {
           // If the display was just added, it might be slow to respond even if
@@ -575,7 +575,7 @@ static Error_Info *run_initial_supported_feature_check(Display_Handle *dh,
   if (dref_ddc_communication_working(dref) && dref_io_mode_is_i2c(dref)) {
     check_how_unsupported_reported(dh);
 
-    if (i2c_force_bus /* && psc == DDCRC_RETRIES */) { // used only when
+    if (i2c_force_bus /* && psc == DDCRC_RETRIES_EXCEEDED */) { // used only when
                                                        // testing
       DBGTRC_NOPREFIX(true, TRACE_GROUP,
                       "dh=%s, Forcing DDC communication success.",

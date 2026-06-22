@@ -388,7 +388,7 @@ ddc_set_multiple(
       if (ddc_excp) {
          SYSLOG2(DDCA_SYSLOG_ERROR, "Error setting value for VCP feature code 0x%02x: %s",
                          feature_code, psc_desc(psc) );
-         if (psc == DDCRC_RETRIES)
+         if (psc == DDCRC_RETRIES_EXCEEDED)
             SYSLOG2(DDCA_SYSLOG_ERROR, "    Try errors: %s", errinfo_causes_string(ddc_excp));
          if (ndx < value_ct-1)
             SYSLOG2(DDCA_SYSLOG_ERROR, "Not attempt to set additional values.");

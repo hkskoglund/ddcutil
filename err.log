@@ -50,8 +50,8 @@ Mar 03 14:43:45 tracey-solus-aura org_kde_powerdevil[2651]: [  2651] Quiesce lib
 Mar 03 14:43:45 tracey-solus-aura org_kde_powerdevil[2651]: [  2651] Display redetection starting.
 Mar 03 14:43:45 tracey-solus-aura org_kde_powerdevil[2651]: [  2870] recheck thread terminating because watch thread terminated
 Mar 03 14:43:46 tracey-solus-aura org_kde_powerdevil[2651]: [  2651] Watch thread terminated.
-Mar 03 14:43:46 tracey-solus-aura org_kde_powerdevil[2651]: Error detecting VCP version using VCP feature xDF: Error_Info[DDCRC_RETRIES in ddc_write_read_wi>
-Mar 03 14:43:46 tracey-solus-aura org_kde_powerdevil[2651]: [  2651] Error detecting VCP version using VCP feature xDF: Error_Info[DDCRC_RETRIES in ddc_writ>
+Mar 03 14:43:46 tracey-solus-aura org_kde_powerdevil[2651]: Error detecting VCP version using VCP feature xDF: Error_Info[DDCRC_RETRIES_EXCEEDED in ddc_write_read_wi>
+Mar 03 14:43:46 tracey-solus-aura org_kde_powerdevil[2651]: [  2651] Error detecting VCP version using VCP feature xDF: Error_Info[DDCRC_RETRIES_EXCEEDED in ddc_writ>
 Mar 03 14:43:46 tracey-solus-aura org_kde_powerdevil[2651]: [  2651] Watching for display connection changes, resolved watch mode = Watch_Mode_Udev, poll lo>
 Mar 03 14:43:46 tracey-solus-aura org_kde_powerdevil[2651]: [  2651]               extra_stabilization_millisec: 0,  stabilizatio>
 Mar 03 14:43:46 tracey-solus-aura org_kde_powerdevil[2651]: [  2651] libddcutil recheck thread 0x5613d3d9c790 started

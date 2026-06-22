@@ -38,7 +38,7 @@ static Status_Code_Info ddcrc_info[] = {
       EDENTRY(DDCRC_ALL_TRIES_ZERO           , "every try all response bytes 0x00" ),
       EDENTRY(DDCRC_REPORTED_UNSUPPORTED     , "DDC reports facility unsupported" ),
       EDENTRY(DDCRC_READ_ALL_ZERO            , "packet contents entirely 0x00"    ),
-      EDENTRY(DDCRC_RETRIES                  , "maximum retries exceeded"         ),
+      EDENTRY(DDCRC_RETRIES_EXCEEDED                  , "maximum retries exceeded"         ),
       EDENTRY(DDCRC_EDID                     , "invalid EDID"                     ),
       EDENTRY(DDCRC_READ_EDID                , "unable to read EDID"              ),
       EDENTRY(DDCRC_INVALID_EDID             , "unable to parse EDID"             ),
@@ -109,7 +109,7 @@ Status_Code_Info * ddcrc_find_status_code_info(int rc) {
  Do not count as DDC errors.
  Derived:
  DDCRC_ALL_TRIES_ZERO
- DDCRC_RETRIES
+ DDCRC_RETRIES_EXCEEDED
  DDCRC_DETERMINED_UNSUPPORTED
 
  DDCRC NULL_RESPONSE is ambiguous
@@ -136,7 +136,7 @@ Status_Code_Info * ddcrc_find_status_code_info(int rc) {
  */
 bool ddcrc_is_derived_status_code(Public_Status_Code gsc) {
    return (gsc == DDCRC_ALL_TRIES_ZERO         ||
-           gsc == DDCRC_RETRIES                ||
+           gsc == DDCRC_RETRIES_EXCEEDED                ||
            gsc == DDCRC_DETERMINED_UNSUPPORTED
           );
 }

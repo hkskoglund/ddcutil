@@ -230,13 +230,13 @@ app_setvcp(Parsed_Cmd * parsed_cmd, Display_Handle * dh)
             parsed_cmd->flags & CMD_FLAG_FORCE_UNRECOGNIZED_VCP_CODE);
       if (ddc_excp) {
           emit_terminal_error("%s", ddc_excp->detail);
-         if (ddc_excp->status_code == DDCRC_RETRIES &&
+         if (ddc_excp->status_code == DDCRC_RETRIES_EXCEEDED &&
              ddc_excp->cause_ct == 1 &&
-             ddc_excp->causes[0]->status_code == DDCRC_RETRIES &&
+             ddc_excp->causes[0]->status_code == DDCRC_RETRIES_EXCEEDED &&
              ddc_excp->causes[0]->cause_ct > 0)
          {
             char * s =  errinfo_causes_string(ddc_excp->causes[0]);
-             emit_terminal_error("   Try errors: DDCRC_RETRIES(%s)", s);
+             emit_terminal_error("   Try errors: DDCRC_RETRIES_EXCEEDED(%s)", s);
              free(s);
          }
          else {

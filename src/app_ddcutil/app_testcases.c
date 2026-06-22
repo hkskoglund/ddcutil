@@ -34,7 +34,7 @@ app_testcases(Parsed_Cmd* parsed_cmd)
       Error_Info * ddc_excp = ddc_save_current_settings(dh);
       if (ddc_excp)  {
          f0printf(fout(), "Save current settings failed. rc=%s\n", psc_desc(ddc_excp->status_code));
-         if (ddc_excp->status_code == DDCRC_RETRIES)
+         if (ddc_excp->status_code == DDCRC_RETRIES_EXCEEDED)
             f0printf(fout(), "    Try errors: %s", errinfo_causes_string(ddc_excp) );
          errinfo_report(ddc_excp, 0);   // ** ALTERNATIVE **/
          errinfo_free(ddc_excp);

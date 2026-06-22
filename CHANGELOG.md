@@ -358,7 +358,7 @@ file is libddcutil.so.5.4.0.
 - Command **environment**: report if running as root, with sudo, or setuid bit set
 - Command **environment --verbose**: eliminate some unneeded edid read tests
 - Command **setvcp**: Emit more more useful messages when the cause of a 
-  DDCRC_RETRIES error is itself a DDCRC_RETRIES error.
+  DDCRC_RETRIES_EXCEEDED error is itself a DDCRC_RETRIES_EXCEEDED error.
 - Add option ***--disable-traced-function-stack***
   The default traced-function-stack option value (disabled) is set in parms.h. 
 

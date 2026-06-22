@@ -262,7 +262,7 @@ get_raw_value_for_feature_metadata(
          break;
 #endif
 
-      case DDCRC_RETRIES:
+      case DDCRC_RETRIES_EXCEEDED:
          f0printf(msg_fh, FMT_CODE_NAME_DETAIL_W_NL,
                          feature_code, feature_name, "Maximum retries exceeded");
          break;
@@ -382,7 +382,7 @@ get_raw_value_for_feature_metadata_dfm(
       COUNT_STATUS_CODE(DDCRC_DETERMINED_UNSUPPORTED);
       break;
 
-   case DDCRC_RETRIES:
+   case DDCRC_RETRIES_EXCEEDED:
       f0printf(msg_fh, FMT_CODE_NAME_DETAIL_W_NL,
                       feature_code, feature_name, "Maximum retries exceeded");
       break;

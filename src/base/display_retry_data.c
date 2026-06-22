@@ -160,7 +160,7 @@ void drd_record_display_tries(Per_Display_Data * pdd, Retry_Operation type_id, i
       index = tryct+1;
    }
    // fragile, but eliminates testing for max_tries:
-   else if (rc == DDCRC_RETRIES || rc == DDCRC_ALL_TRIES_ZERO) {
+   else if (rc == DDCRC_RETRIES_EXCEEDED || rc == DDCRC_ALL_TRIES_ZERO) {
       index = 1;
    }
    else {  // failed fatally

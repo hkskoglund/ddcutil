@@ -1471,7 +1471,7 @@ ddc_write_read(
  *
  * Final retry status normalization:
  *
- * DDCRC_RETRIES
+ * DDCRC_RETRIES_EXCEEDED
  *    Retries exhausted while failures remained retryable.
  *
  * DDCRC_ALL_TRIES_ZERO
@@ -1586,7 +1586,7 @@ ddc_write_read_with_retry(
        retry_state->last_status < 0)
    {
       if (retry_state->retryable) {
-         final_status = DDCRC_RETRIES;
+         final_status = DDCRC_RETRIES_EXCEEDED;
       } else if (
             retry_state->all_zero_response_ct ==
             max_tries)
@@ -1811,7 +1811,7 @@ ddc_write_only_with_retry(
        retry_state->last_status < 0)
    {
       if (retry_state->retryable) {
-         psc = DDCRC_RETRIES;
+         psc = DDCRC_RETRIES_EXCEEDED;
       }
       Error_Info * errors_found[MAX_MAX_TRIES];
       int errct =

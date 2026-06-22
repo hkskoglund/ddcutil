@@ -288,7 +288,7 @@ void try_data_record_tries2(Display_Handle * dh, Retry_Operation retry_type, DDC
       stats_rec->counters[tryct+1] += 1;
    }
    // fragile, but eliminates testing for max_tries:
-   else if (ddcrc == DDCRC_RETRIES || ddcrc == DDCRC_ALL_TRIES_ZERO) {
+   else if (ddcrc == DDCRC_RETRIES_EXCEEDED || ddcrc == DDCRC_ALL_TRIES_ZERO) {
       // failed for max tries exceeded
       stats_rec->counters[1] += 1;
    }

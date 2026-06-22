@@ -68,7 +68,7 @@ app_get_capabilities_string(Display_Handle * dh, char ** capabilities_string_loc
       case DDCRC_DETERMINED_UNSUPPORTED:
          f0printf(ferr, "Unsupported request\n");
          break;
-      case DDCRC_RETRIES:
+      case DDCRC_RETRIES_EXCEEDED:
          f0printf(ferr,
                   "Unable to get capabilities for monitor on %s.  Maximum DDC retries exceeded.\n",
                   dh_repr(dh));

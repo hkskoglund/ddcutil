@@ -739,7 +739,7 @@ set_table_vcp_value(
       buffer_free(new_value, __func__);
    }
 
-   if ( psc == DDCRC_RETRIES )
+   if ( psc == DDCRC_RETRIES_EXCEEDED )
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Try errors: %s", errinfo_causes_string(ddc_excp));
    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
    return ddc_excp;
@@ -807,7 +807,7 @@ ddc_set_vcp_value(
             f0printf(verbose_msg_dest,
                   "(%s) Read after write failed. get_vcp_value() returned: %s\n",
                   __func__, psc_desc(ERRINFO_STATUS(ddc_excp)));
-            if (ERRINFO_STATUS(ddc_excp) == DDCRC_RETRIES)
+            if (ERRINFO_STATUS(ddc_excp) == DDCRC_RETRIES_EXCEEDED)
                f0printf(verbose_msg_dest,
                      "(%s)    Try errors: %s\n", __func__, errinfo_causes_string(ddc_excp));
             // psc = DDCRC_VERIFY;
