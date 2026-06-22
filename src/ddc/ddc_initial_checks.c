@@ -156,18 +156,7 @@ static void apply_unsupported_classification(Display_Handle *dh, Public_Status_C
     }
 }
 
-static ProbeResult run_probe(Display_Handle *dh, uint8_t vcp)
-{
-    ProbeResult r;
-    Error_Info *erec = read_unsupported_feature(dh, vcp);
 
-    r.vcp_code = vcp;
-    r.psc = erec ? ERRINFO_STATUS(erec) : DDCRC_RETRIES_EXCEEDED;
-
-    ERRINFO_FREE(erec);
-
-    return r;
-}
 
 STATIC UnsupportedProbeResult
 probe_unsupported_feature(Display_Handle *dh,
@@ -329,6 +318,19 @@ read_unsupported_feature(Display_Handle *dh,
 
     DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "");
     return result;
+}
+
+static ProbeResult run_probe(Display_Handle *dh, uint8_t vcp)
+{
+    ProbeResult r;
+    Error_Info *erec = read_unsupported_feature(dh, vcp);
+
+    r.vcp_code = vcp;
+    r.psc = erec ? ERRINFO_STATUS(erec) : DDCRC_RETRIES_EXCEEDED;
+
+    ERRINFO_FREE(erec);
+
+    return r;
 }
 
 /** Determines how an unsupported non-table feature is reported.

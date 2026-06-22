@@ -103,6 +103,18 @@ DW_Context dw_ctx = {
    .active_threads = NULL,
 };
 
+typedef enum {
+   PROBE_REQUIRED,
+   PROBE_ASSUME_PRESENT,
+   PROBE_ASSUME_ABSENT,
+} Probe_Mode;
+
+typedef struct {
+    Probe_Mode mode;
+    bool refresh_businfo;
+    bool hardware_responsive;
+} Probe_Result;
+
 #define DW_STABILIZATION_MS_DP_AUX 3000    // for unstable/slow buses
 #define DW_STABILIZATION_MS_STANDARD 1500  // for typical buses
 
@@ -211,83 +223,178 @@ static bool is_unstable_i2c_bus(int busno, I2C_Bus_Info *businfo)
    return result;
 }
 
+static bool in_post_resume_window(void)
+{
+   uint64_t elapsed_resume_ns =
+      ldbus_elapsed_since_resume_from_sleep_ns();
+
+   return (elapsed_resume_ns != UINT64_MAX &&
+           NANOS2MILLIS(elapsed_resume_ns) < post_resume_delay_millisec);
+}
+
+
+static Probe_Mode determine_probe_mode(
+      const I2C_Bus_Info *businfo,
+      Bus_Status_State current_state,
+      bool force_ddc_probe,
+      Bus_Snapshot *snapshot)
+{
+   if (!businfo || !businfo->drm_connector_name)
+      return PROBE_REQUIRED;
+
+   if (force_ddc_probe)
+      possibly_write_detect_to_status_by_businfo((I2C_Bus_Info*) businfo);
+
+   snapshot->drm_status = I2C_GET_DRM_STATUS(businfo);
+   snapshot->drm_dpms   = I2C_GET_DRM_DPMS(businfo);
+
+   const char *status = snapshot->drm_status;
+   if (!status)
+      return PROBE_REQUIRED;
+
+   if (streq(status, "disconnected") &&
+       !force_ddc_probe &&
+       current_state != BUS_ST_ATTACHING &&
+       !in_post_resume_window())
+   {
+      return PROBE_ASSUME_ABSENT;
+   }
+
+   if (streq(status, "connected") &&
+       current_state == BUS_ST_READY &&
+       !force_ddc_probe)
+   {
+      return PROBE_ASSUME_PRESENT;
+   }
+
+   return PROBE_REQUIRED;
+}
+
+
+static bool perform_probe(
+      DW_Context *ctx,
+      int busno,
+      I2C_Bus_Info *businfo)
+{
+   if (!ctx->enable_laptop_watch &&
+       businfo &&
+       (businfo->flags & I2C_BUS_LAPTOP))
+   {
+      return false;
+   }
+
+   return i2c_edid_exists(busno);
+}
+
+static Probe_Result evaluate_probe(
+    DW_Context *ctx,
+    I2C_Bus_Info *businfo,
+    Bus_Status_State current_state,
+    Bus_Snapshot *snapshot,
+    int busno,
+    bool force_ddc_probe)
+{
+    Probe_Result r = {
+        .mode = PROBE_REQUIRED,
+        .refresh_businfo = false,
+        .hardware_responsive = false
+    };
+
+    Probe_Mode mode =
+        determine_probe_mode(
+            businfo,
+            current_state,
+            force_ddc_probe,
+            snapshot);
+
+    r.mode = mode;
+
+    switch (mode) {
+
+    case PROBE_ASSUME_PRESENT:
+        r.hardware_responsive = true;
+        break;
+
+    case PROBE_ASSUME_ABSENT:
+        r.hardware_responsive = false;
+        break;
+
+    case PROBE_REQUIRED:
+        r.hardware_responsive =
+            perform_probe(ctx, busno, businfo);
+
+        r.refresh_businfo = r.hardware_responsive;
+        break;
+    }
+
+    return r;
+}
+
 /** Captures the current hardware state for a specific I2C bus.
  * * @param  busno     The bus to check.
  * @param  snapshot  Output structure to fill with hardware details.
  * @param  force_ddc_probe If true, bypass sysfs status optimizations.
  */
-void dw_snapshot_hardware(DW_Context *ctx, int busno, Bus_Snapshot *snapshot, Bus_Status_State current_state, bool force_ddc_probe)
+void dw_snapshot_hardware(
+    DW_Context *ctx,
+    int busno,
+    Bus_Snapshot *snapshot,
+    Bus_Status_State current_state,
+    bool force_ddc_probe)
 {
-   memset(snapshot, 0, sizeof(Bus_Snapshot));
-   bool hardware_exists = i2c_device_exists(busno);
-   bool hardware_responsive = false;
-   bool skip_ddc_probe = false;
+    memset(snapshot, 0, sizeof(Bus_Snapshot));
 
-   if (hardware_exists) {
-      I2C_Bus_Info *cached_businfo = i2c_find_bus_info_by_busno(busno);
+    bool hardware_exists = i2c_device_exists(busno);
 
-      if (cached_businfo && cached_businfo->drm_connector_name) {
-         if (force_ddc_probe) {
-            possibly_write_detect_to_status_by_businfo(cached_businfo);
-         }
-         snapshot->drm_status = I2C_GET_DRM_STATUS(cached_businfo);
-         snapshot->drm_dpms = I2C_GET_DRM_DPMS(cached_businfo);
+    I2C_Bus_Info *businfo = NULL;
 
-         bool is_nvidia = (cached_businfo->driver && streq(cached_businfo->driver, "nvidia"));
-         if (!is_nvidia) {
-            const char *status = snapshot->drm_status;
-            if (status) {
-               uint64_t elapsed_resume_ns = ldbus_elapsed_since_resume_from_sleep_ns();
-               bool in_resume_window = (elapsed_resume_ns != UINT64_MAX && 
-                                        NANOS2MILLIS(elapsed_resume_ns) < post_resume_delay_millisec);
+    if (hardware_exists) {
 
-               if (streq(status, "disconnected") && !in_resume_window && !force_ddc_probe && 
-                   current_state != BUS_ST_ATTACHING) {
-                   skip_ddc_probe = true;
-               }
-               else if (streq(status, "connected") && current_state == BUS_ST_READY && !force_ddc_probe &&
-                        snapshot->drm_dpms && !streq(snapshot->drm_dpms, "On")) {
-                  hardware_responsive = true;
-                  skip_ddc_probe = true;
-               }
-               else if (streq(status, "connected") && current_state == BUS_ST_READY && !force_ddc_probe) {
-                  // Stable monitor: trust sysfs status and skip expensive physical I2C/EDID probes
-                  hardware_responsive = true;
-                  skip_ddc_probe = true;
-               }
+        businfo = i2c_find_bus_info_by_busno(busno);
+
+        Probe_Result result =
+            evaluate_probe(
+                ctx,
+                businfo,
+                current_state,
+                snapshot,
+                busno,
+                force_ddc_probe);
+
+        if (!hardware_exists || !result.hardware_responsive) {
+
+            snapshot->businfo = NULL;
+            snapshot->hardware_present = false;
+
+        } else {
+
+            if (result.refresh_businfo) {
+                businfo = i2c_get_and_check_bus_info(busno);
             }
-         }
-      }
 
-      if (!skip_ddc_probe) {
-         bool skip_laptop_probe = false;
-         if (!ctx->enable_laptop_watch && cached_businfo && (cached_businfo->flags & I2C_BUS_LAPTOP)) {
-            skip_laptop_probe = true;
-         }
-         if (!skip_laptop_probe)
-            hardware_responsive = i2c_edid_exists(busno);
-      }
-   }
+            snapshot->businfo = businfo;
 
-   if (hardware_exists && hardware_responsive) {
-      if (skip_ddc_probe && current_state == BUS_ST_READY) {
-         // Skip physical probe (ioctl) or sysfs EDID read for stable monitors
-         snapshot->businfo = i2c_find_bus_info_by_busno(busno);
-         snapshot->hardware_present = (snapshot->businfo && snapshot->businfo->edid != NULL);
-      } else {
-         snapshot->businfo = i2c_get_and_check_bus_info(busno);
-         snapshot->hardware_present = (snapshot->businfo && snapshot->businfo->edid != NULL);
-      }
-   } else {
-      snapshot->businfo = i2c_find_bus_info_by_busno(busno);
-      snapshot->hardware_present = false;
-   }
-   snapshot->is_laptop = (snapshot->businfo && (snapshot->businfo->flags & I2C_BUS_LAPTOP));
+            snapshot->hardware_present =
+                (businfo && businfo->edid != NULL);
+        }
+    }
 
-   Display_Ref * dref = GET_DREF_BY_BUSNO(busno, false);
-   snapshot->dref_exists = (dref && !dref->disconnected);
-   snapshot->ddc_working = (dref && (dref->flags & DREF_DDC_COMMUNICATION_WORKING));
-   if (dref) dref_unref(dref);
+    snapshot->is_laptop =
+        (snapshot->businfo &&
+         (snapshot->businfo->flags & I2C_BUS_LAPTOP));
+
+    Display_Ref *dref =
+        GET_DREF_BY_BUSNO(busno, false);
+
+    snapshot->dref_exists =
+        (dref && !dref->disconnected);
+
+    snapshot->ddc_working =
+        (dref &&
+         (dref->flags & DREF_DDC_COMMUNICATION_WORKING));
+
+    if (dref)
+        dref_unref(dref);
 }
 
 /* ============================================================
