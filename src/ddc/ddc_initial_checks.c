@@ -57,6 +57,19 @@ bool monitor_state_tests = false;
 
 #define VCP_CODE_BRIGHTNESS 0x10
 
+typedef struct UnsupportedProbeResult UnsupportedProbeResult;
+
+struct UnsupportedProbeResult {
+    bool success;
+    bool all_zero_response;
+    bool all_null_response;
+    bool retries_encountered;
+    bool dynamic_sleep_used_and_disabled;
+
+    Parsed_Nontable_Vcp_Response *response;
+    Error_Info *raw_error;
+};
+
 //
 // Utility Functions
 //
@@ -80,6 +93,128 @@ static inline bool dref_io_mode_is_i2c(Display_Ref *dref) {
 //
 // Monitor Checks
 //
+STATIC UnsupportedProbeResult
+probe_unsupported_feature(Display_Handle *dh,
+                          DDCA_Vcp_Feature_Code feature_code)
+{
+    UnsupportedProbeResult r = {0};
+
+    Per_Display_Data *pdd = dh->dref->pdd;
+
+    dh->testing_unsupported_feature_active = true;
+
+    Parsed_Nontable_Vcp_Response *resp = NULL;
+
+    Error_Info *err =
+        ddc_get_nontable_vcp_value(dh, feature_code, &resp);
+
+    if (!err) {
+        r.success = true;
+        r.response = resp;
+        return r;
+    }
+
+    r.raw_error = err;
+
+    if (ERRINFO_STATUS(err) == DDCRC_RETRIES) {
+
+        r.retries_encountered = true;
+
+        if (errinfo_all_causes_same_status(err, DDCRC_NULL_RESPONSE)) {
+            r.all_null_response = true;
+            return r;
+        }
+
+        if (pdd_is_dynamic_sleep_active(pdd)) {
+
+            pdd_set_dynamic_sleep_active(pdd, false);
+
+            r.dynamic_sleep_used_and_disabled = true;
+
+            ERRINFO_FREE(err);
+
+            free(resp);
+            resp = NULL;
+
+            err =
+                ddc_get_nontable_vcp_value(dh, feature_code, &resp);
+
+            r.raw_error = err;
+
+            if (!err) {
+                r.success = true;
+                r.response = resp;
+                return r;
+            }
+
+            if (value_bytes_zero_for_nontable_value(resp)) {
+                r.success = true;
+                r.all_zero_response = true;
+                r.response = resp;
+                return r;
+            }
+        }
+    }
+
+    r.response = resp;
+    return r;
+}
+
+static void
+cleanup_probe(Display_Handle *dh,
+              Per_Display_Data *pdd,
+              UnsupportedProbeResult *r)
+{
+    if (r->dynamic_sleep_used_and_disabled)
+        pdd_set_dynamic_sleep_active(pdd, true);
+
+    dh->testing_unsupported_feature_active = false;
+
+    free(r->response);
+}
+
+STATIC Error_Info *
+classify_unsupported_probe(Display_Handle *dh,
+                           DDCA_Vcp_Feature_Code feature_code,
+                           UnsupportedProbeResult *r)
+{
+    I2C_Bus_Info *businfo = (I2C_Bus_Info *)dh->dref->detail;
+
+    /* Case 1: clean unsupported detection */
+    if (r->success && r->all_zero_response) {
+
+        dh->dref->flags |=
+            DREF_DDC_USES_MH_ML_SH_SL_ZERO_FOR_UNSUPPORTED;
+
+        return ERRINFO_NEW(
+            DDCRC_DETERMINED_UNSUPPORTED,
+            "Unsupported feature (zero response)");
+    }
+
+    /* Case 2: NULL-response model */
+    if (r->all_null_response) {
+
+        dh->dref->flags |=
+            DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED;
+
+        return ERRINFO_NEW(
+            DDCRC_ALL_RESPONSES_NULL,
+            "Unsupported feature (NULL response)");
+    }
+
+    /* Case 3: success but feature exists (unexpected) */
+    if (r->success) {
+
+        SYSLOG2(DDCA_SYSLOG_WARNING,
+                "bus=%d feature=0x%02x exists but expected unsupported",
+                businfo->busno, feature_code);
+
+        return NULL;
+    }
+
+    /* Case 4: real error path */
+    return r->raw_error;
+}
 
 /** Attempt to read a non-table feature code that should never be valid.
  *  Check that it is in fact reported as unsupported.
@@ -98,92 +233,26 @@ static inline bool dref_io_mode_is_i2c(Display_Ref *dref) {
  */
 STATIC Error_Info *
 read_unsupported_feature(Display_Handle *dh,
-                         DDCA_Vcp_Feature_Code feature_code) {
-  bool debug = false;
-  DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%s. feature_code=0x%02x", dh_repr(dh),
-                  feature_code);
-  I2C_Bus_Info *businfo = (I2C_Bus_Info *)dh->dref->detail;
-  Per_Display_Data *pdd = dh->dref->pdd;
-  Parsed_Nontable_Vcp_Response *parsed_response_loc = NULL;
-  // turns off possible abbreviated NULL msg handling in
-  // ddc_write_read_with_retry()
-  dh->testing_unsupported_feature_active = true;
-  bool dynamic_sleep_was_active = false;
+                         DDCA_Vcp_Feature_Code feature_code)
+{
+    bool debug = false;
 
-  Error_Info *ddc_excp =
-      ddc_get_nontable_vcp_value(dh, feature_code, &parsed_response_loc);
+    DBGTRC_STARTING(debug, TRACE_GROUP,
+                    "dh=%s feature=0x%02x",
+                    dh_repr(dh), feature_code);
 
-  DBGTRC_NOPREFIX(
-      debug, TRACE_GROUP,
-      "busno=%d,  sleep-multiplier=%5.2f, ddc_get_nontable_vcp_value() for "
-      "feature 0x%02x returned: %s",
-      businfo->busno, pdd_get_adjusted_sleep_multiplier(pdd), feature_code,
-      errinfo_summary(ddc_excp));
-retry:
-  if (!ddc_excp) {
-    if (value_bytes_zero_for_nontable_value(parsed_response_loc)) {
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-                      "Setting DREF_DDC_USES_MH_ML_SH_SL_ZERO_FOR_UNSUPPORTED");
-      dh->dref->flags |= DREF_DDC_USES_MH_ML_SH_SL_ZERO_FOR_UNSUPPORTED;
-      ddc_excp = ERRINFO_NEW(DDCRC_DETERMINED_UNSUPPORTED,
-                             "Set DREF_DDC_USES_MH_ML_SH_SL for unsupported");
-    } else {
-      if (get_output_level() >= DDCA_OL_VERBOSE)
-        rpt_vstring(0,
-                    "/dev/i2c-%d, Feature 0x%02x should not exist, but the "
-                    "monitor reports it as valid",
-                    businfo->busno, feature_code);
-      SYSLOG2(DDCA_SYSLOG_WARNING,
-              "busno=%d, Feature 0x%02x should not exist but "
-              "ddc_get_nontable_vcp_value() succeeds,"
-              " returning mh=0x%02x ml=0x%02x sh=0x%02x sl=0x%02x",
-              businfo->busno, feature_code, parsed_response_loc->mh,
-              parsed_response_loc->ml, parsed_response_loc->sh,
-              parsed_response_loc->sl);
-    }
-  } else if (ERRINFO_STATUS(ddc_excp) == DDCRC_RETRIES) {
-    if (errinfo_all_causes_same_status(ddc_excp, DDCRC_NULL_RESPONSE)) {
-      errinfo_free(ddc_excp);
-      ddc_excp = ERRINFO_NEW(DDCRC_ALL_RESPONSES_NULL, "");
-      dh->dref->flags |= DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED;
-    } else {
-      if (!dynamic_sleep_was_active) {
-        char *msg = g_strdup_printf(
-            "busno=%d, sleep-multiplier=%5.2f,"
-            " Testing for unsupported feature 0x%02x returned %s",
-            businfo->busno, pdd_get_adjusted_sleep_multiplier(pdd),
-            feature_code, errinfo_summary(ddc_excp));
-        DBGTRC_NOPREFIX(debug, TRACE_GROUP, "%s", msg);
-        SYSLOG2(DDCA_SYSLOG_ERROR, "%s", msg);
-        free(msg);
-      }
-      if (pdd_is_dynamic_sleep_active(pdd)) {
-        dynamic_sleep_was_active = true;
-        ERRINFO_FREE(ddc_excp);
-        DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-                        "Turning off dynamic sleep and retrying");
-        SYSLOG2(DDCA_SYSLOG_ERROR, "Turning off dynamic sleep and retrying");
-        pdd_set_dynamic_sleep_active(pdd, false);
-        ddc_excp =
-            ddc_get_nontable_vcp_value(dh, feature_code, &parsed_response_loc);
-        char *msg = g_strdup_printf(
-            "busno=%d, sleep-multiplier=%5.2f,"
-            " Retesting for unsupported feature 0x%02x returned %s",
-            businfo->busno, pdd_get_adjusted_sleep_multiplier(pdd),
-            feature_code, errinfo_summary(ddc_excp));
-        DBGTRC_NOPREFIX(debug, TRACE_GROUP, "%s", msg);
-        SYSLOG2(DDCA_SYSLOG_ERROR, "%s", msg);
-        free(msg);
-        goto retry;
-      }
-    }
-  }
-  if (dynamic_sleep_was_active)
-    pdd_set_dynamic_sleep_active(pdd, true);
-  dh->testing_unsupported_feature_active = false;
-  free(parsed_response_loc);
-  DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
-  return ddc_excp;
+    UnsupportedProbeResult r =
+        probe_unsupported_feature(dh, feature_code);
+
+    Per_Display_Data *pdd = dh->dref->pdd;
+
+    cleanup_probe(dh, pdd, &r);
+
+    Error_Info *result =
+        classify_unsupported_probe(dh, feature_code, &r);
+
+    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "");
+    return result;
 }
 
 /** Determines how an unsupported non-table feature is reported.
