@@ -115,6 +115,12 @@ typedef struct {
     bool hardware_responsive;
 } Probe_Result;
 
+typedef struct {
+    Bus_Transition transition;
+    bool perform_recheck;
+    uint32_t elapsed_ms;
+} Bus_Pipeline_Result;
+
 #define DW_STABILIZATION_MS_DP_AUX 3000    // for unstable/slow buses
 #define DW_STABILIZATION_MS_STANDARD 1500  // for typical buses
 
@@ -584,6 +590,120 @@ static void execute_bus_actions(int busno,
    }
 }
 
+static bool filter_bus(
+    DW_Context *ctx,
+    int bus,
+    int target_bus,
+    Bit_Set_256 existing)
+{
+    Bus_Machine_Context *m = &ctx->machines[bus];
+
+    if ((target_bus == -1 &&
+         !bs256_contains(existing, bus) &&
+         m->state == BUS_ST_EMPTY))
+        return false;
+
+    if (i2c_bus_is_excluded(bus))
+        return false;
+
+    I2C_Bus_Info *info = i2c_find_bus_info_by_busno(bus);
+
+    if (!ctx->enable_laptop_watch &&
+        info &&
+        (info->flags & I2C_BUS_LAPTOP))
+        return false;
+
+    return true;
+}
+
+static bool capture_snapshot(
+    DW_Context *ctx,
+    int bus,
+    bool force,
+    Bus_Snapshot *out)
+{
+    memset(out, 0, sizeof(*out));
+
+    Bus_Status_State state;
+
+    g_mutex_lock(&ctx->mutex);
+    state = ctx->machines[bus].state;
+    g_mutex_unlock(&ctx->mutex);
+
+    dw_snapshot_hardware(ctx, bus, out, state, force);
+
+    return true;
+}
+
+static void free_snapshot(Bus_Snapshot *snapshot)
+{
+    if (!snapshot)
+        return;
+
+    g_free(snapshot->drm_status);
+    g_free(snapshot->drm_dpms);
+
+    snapshot->drm_status = NULL;
+    snapshot->drm_dpms = NULL;
+}
+
+static Bus_Pipeline_Result compute_transition(
+    DW_Context *ctx,
+    int bus,
+    uint64_t now,
+    const Bus_Snapshot *snap)
+{
+    Bus_Pipeline_Result r = {0};
+
+    Bus_Machine_Context *m = &ctx->machines[bus];
+
+    if (snap->hardware_present &&
+        m->state == BUS_ST_EMPTY &&
+        m->state_start_nanos == 0)
+    {
+        m->unstable_bus =
+            is_unstable_i2c_bus(bus, snap->businfo);
+    }
+
+    r.elapsed_ms =
+        NANOS2MILLIS(now - m->state_start_nanos);
+
+    r.transition =
+        dw_step_bus_machine(ctx, m->state, r.elapsed_ms,
+                            snap, m->unstable_bus);
+
+    /* recheck logic moved here (no side effects yet) */
+    r.perform_recheck =
+        (r.transition.next_state == BUS_ST_RECHECKING) &&
+        !snap->ddc_working &&
+        (now - m->last_recheck_nanos >= MILLIS2NANOS(1000));
+
+    return r;
+}
+
+static void apply_and_emit(
+    DW_Context *dw,
+    int bus,
+    const Bus_Snapshot *snap,
+    const Bus_Pipeline_Result *r)
+{
+    Bus_Machine_Context *m = &dw->machines[bus];
+
+    g_mutex_lock(&dw->mutex);
+
+    if (r->perform_recheck)
+        m->last_recheck_nanos = cur_monotonic_nanosec();
+
+    update_bus_state(bus, m, &r->transition, snap);
+
+    g_mutex_unlock(&dw->mutex);
+
+    execute_bus_actions(bus, dw, m,
+                        &r->transition,
+                        snap,
+                        r->perform_recheck);
+}
+
 /* ============================================================
  * MAIN ENTRY (Flattened & Optimized Orchestration Loop)
  * ============================================================ */
@@ -594,105 +714,41 @@ static void execute_bus_actions(int busno,
  */
 void dw_update_bus_state_machine(DW_Context *ctx, int target_bus, bool force)
 {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "target_bus=%d, thread_id="PRItid, target_bus, TID());
-   uint64_t now = cur_monotonic_nanosec();
+    uint64_t scan_now = cur_monotonic_nanosec();
 
-   if (target_bus == -1) {
-      SLEEP_MILLIS_SIMPLE(100);
-      ctx->last_scan_nanos = cur_monotonic_nanosec();
-   }
+    if (target_bus == -1) {
+        SLEEP_MILLIS_SIMPLE(100);
+        ctx->last_scan_nanos = scan_now;
+    }
 
-   Bit_Set_256 existing_buses = EMPTY_BIT_SET_256;
-   if (target_bus == -1) {
-      existing_buses = dw_get_present_i2c_buses();
-   }
+    Bit_Set_256 existing =
+        (target_bus == -1)
+        ? dw_get_present_i2c_buses()
+        : EMPTY_BIT_SET_256;
 
-   int start = (target_bus >= 0) ? target_bus : 0;
-   int end   = (target_bus >= 0) ? target_bus + 1 : I2C_BUS_MAX;
+    int start = (target_bus >= 0) ? target_bus : 0;
+    int end   = (target_bus >= 0) ? target_bus + 1 : I2C_BUS_MAX;
 
-   for (int i = start; i < end; i++) {
-      if (g_cancellable_is_cancelled(ctx->watch_cancellable))
-         break;
+    for (int bus = start; bus < end; bus++) {
 
-      // If performing a full scan, skip buses that don't exist and aren't being tracked.
-      if (target_bus == -1 && !bs256_contains(existing_buses, i) && 
-          ctx->machines[i].state == BUS_ST_EMPTY) {
-          continue;
-      }
+        if (g_cancellable_is_cancelled(ctx->watch_cancellable))
+            break;
 
-      // Skip buses explicitly excluded by the user via --ignore-bus
-      if (i2c_bus_is_excluded(i))
-         continue;
+        if (!filter_bus(ctx, bus, target_bus, existing))
+            continue;
 
-      Bus_Machine_Context *m_ctx = &ctx->machines[i];
+        Bus_Snapshot snap;
+        if (!capture_snapshot(ctx, bus, force, &snap))
+            continue;
 
-      // Ensure laptop displays are skipped before snapshotting to save syscalls
-      I2C_Bus_Info * cached_businfo = i2c_find_bus_info_by_busno(i);
-      if (!ctx->enable_laptop_watch && cached_businfo && (cached_businfo->flags & I2C_BUS_LAPTOP)) {
-         continue;
-      }
+        scan_now = cur_monotonic_nanosec();
 
+        Bus_Pipeline_Result r =
+            compute_transition(ctx, bus, scan_now, &snap);
 
-      Bus_Status_State current_state;
-
-      g_mutex_lock(&ctx->mutex);
-      current_state = m_ctx->state;
-      g_mutex_unlock(&ctx->mutex);
-
-      // Optimization: Avoid redundant existence check here.
-      // snapshot_hardware(i, ...) performs its own check and handles EMPTY vs READY 
-      // logic efficiently outside of the global lock.
-
-      // Layer 1: Perform hardware queries (Slow I/O happens safely outside global lock)
-      Bus_Snapshot snapshot;
-      dw_snapshot_hardware(ctx, i, &snapshot, current_state, force);
-
-      if (g_cancellable_is_cancelled(ctx->watch_cancellable)) {
-         g_free(snapshot.drm_status);
-         g_free(snapshot.drm_dpms);
-         break;
-      }
-
-      g_mutex_lock(&ctx->mutex);
-      
-      // Lazy-evaluation initialization of bus stability constraints
-      if (snapshot.hardware_present && m_ctx->state == BUS_ST_EMPTY && m_ctx->state_start_nanos == 0) {
-         m_ctx->unstable_bus = is_unstable_i2c_bus(i, snapshot.businfo);
-         if (m_ctx->unstable_bus) {
-            SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d: Identified as unstable/slow (connector: %s)", 
-                    i, (snapshot.businfo && snapshot.businfo->drm_connector_name) ? 
-                       snapshot.businfo->drm_connector_name : "unknown");
-         }
-      }
-
-      uint32_t elapsed_ms = NANOS2MILLIS(now - m_ctx->state_start_nanos);
-
-      // Layer 3: Calculate deterministic pure transitions
-      Bus_Transition transition = dw_step_bus_machine(ctx, m_ctx->state, elapsed_ms, &snapshot, m_ctx->unstable_bus);
-
-      // Determine if a recheck probe is needed based on state and timer.
-      // Must be evaluated while holding the lock to update last_recheck_nanos.
-      bool perform_recheck = false;
-      if (transition.next_state == BUS_ST_RECHECKING) {
-          uint64_t last_recheck = (transition.next_state != m_ctx->state) ? 0 : m_ctx->last_recheck_nanos;
-          if (now - last_recheck >= MILLIS2NANOS(1000)) {
-              perform_recheck = !snapshot.ddc_working;
-              if (perform_recheck) m_ctx->last_recheck_nanos = now;
-          }
-      }
-
-      // Layer 4: Apply state machine context updates (Locked, fast)
-      update_bus_state(i, m_ctx, &transition, &snapshot);
-      g_mutex_unlock(&ctx->mutex);
-
-      // Layer 5: Execute bus actions and events (Unlocked, may block)
-      execute_bus_actions(i, ctx, m_ctx, &transition, &snapshot, perform_recheck);
-
-      g_free(snapshot.drm_status);
-      g_free(snapshot.drm_dpms);
-   }
-   DBGTRC_DONE(debug, TRACE_GROUP, "");
+        apply_and_emit(ctx, bus, &snap, &r);
+        free_snapshot(&snap);
+    }
 }
 
 /* ============================================================
@@ -775,9 +831,6 @@ int active_callback_thread_ct(DW_Context *ctx) {
  * ========================= */
 
 void init_dw_common() {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "");
-
    RTTI_ADD_FUNC(bus_status_state_name);
    RTTI_ADD_FUNC(dw_calc_watch_loop_millisec);
    RTTI_ADD_FUNC(dw_split_sleep);
@@ -795,8 +848,6 @@ void init_dw_common() {
    g_mutex_init(&dw_ctx.active_threads_mutex);
 
    dw_clear_bus_state_machine(&dw_ctx);
-
-   DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
 bool dw_has_any_transitional_bus_machines(DW_Context *ctx)
