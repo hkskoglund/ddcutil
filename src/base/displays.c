@@ -46,6 +46,28 @@
 GPtrArray * all_display_refs = NULL;         // all detected displays, array of Display_Ref *
 GMutex      all_display_refs_mutex;
 bool        debug_locks = false;
+bool ddc_never_uses_null_response_for_unsupported = false;
+
+static uint max_dref_id = 0;
+static GMutex max_dref_id_mutex;
+static GHashTable * published_dref_hash = NULL;
+static GMutex dref_hash_mutex;
+
+static char * IO_Mode_Names[] = {
+      "DDCA_IO_I2C",
+      "DDCA_IO_USB"
+};
+
+static GPtrArray  * ignored_mmk_table = NULL;
+
+static char * Display_Id_Type_Names[] = {
+      "DISP_ID_BUSNO",
+      "DISP_ID_MONSER",
+      "DISP_ID_EDID",
+      "DISP_ID_DISPNO",
+      "DISP_ID_USB",
+      "DISP_ID_HIDDEV"
+};
 
 // *** DDCA_IO_Path ***
 
@@ -83,14 +105,6 @@ int dpath_hash(DDCA_IO_Path path) {
 
 // *** Display_Identifier ***
 
-static char * Display_Id_Type_Names[] = {
-      "DISP_ID_BUSNO",
-      "DISP_ID_MONSER",
-      "DISP_ID_EDID",
-      "DISP_ID_DISPNO",
-      "DISP_ID_USB",
-      "DISP_ID_HIDDEV"
-};
 
 
 /** Returns symbolic name of display identifier type
@@ -468,7 +482,6 @@ bool dsel_only_busno(Display_Selector* dsel) {
  *  \return string representation
  */
 char * dsel_repr_t(Display_Selector* dsel) {
-   // dbgrpt_display_selector(dsel, 0);
 
 #define APPEND_IVAL(_repr_buf, _dsel, _field) \
       if (_dsel->_field >= 0) { \
@@ -516,7 +529,6 @@ char * dsel_repr_t(Display_Selector* dsel) {
 #undef APPEND_CVAL
 }
 
-
 void dbgrpt_display_selector(Display_Selector* dsel, int depth) {
    int d1 = depth+1;
    rpt_vstring(depth, "Display_Selector at %p", dsel);
@@ -534,7 +546,6 @@ void dbgrpt_display_selector(Display_Selector* dsel, int depth) {
    else
       rpt_vstring(d1, "edidbytes:     (null)");
 }
-
 
 Display_Selector * display_id_to_dsel(Display_Identifier * pdid) {
    bool debug = false;
@@ -563,13 +574,8 @@ Display_Selector * display_id_to_dsel(Display_Identifier * pdid) {
    return dsel;
 }
 
-
 // *** DDCA_IO_Mode and DDCA_IO_Path ***
 
-static char * IO_Mode_Names[] = {
-      "DDCA_IO_I2C",
-      "DDCA_IO_USB"
-};
 
 
 /** Returns the symbolic name of a #DDCA_IO_Mode value.
@@ -682,11 +688,6 @@ char * dpath_repr_t(DDCA_IO_Path * dpath) {
 // entries whose keys are the external DDCA_Display_Ref and whose values
 // are pointers to the internal Display_Ref.
 
-static uint max_dref_id = 0;
-static GMutex max_dref_id_mutex;
-static GHashTable * published_dref_hash = NULL;
-static GMutex dref_hash_mutex;
-
 
 void dbgrpt_published_dref_hash(const char * msg, int depth) {
    if (msg)
@@ -737,13 +738,7 @@ void mark_display_ref_removed(Display_Ref* dref) {
    bool debug = false;
    debug = debug || debug_locks;
    DBGTRC_STARTING(debug, DDCA_TRC_CONN, "dref=%s", dref_repr_t(dref));
-#ifdef USE_TRCBACK_INSTEAD
-   if (IS_DBGTRC(debug, DDCA_TRC_NONE)) {
-      // show_backtrace(2);
-      // backtrace_to_syslog(LOG_NOTICE, 0);
-      current_traced_function_stack_to_syslog(LOG_DEBUG, /*reverse*/ true);
-   }
-#endif
+
    g_mutex_lock(&dref->disconnect_mutex);
    dref->disconnected = true;
    dref->flags |= DREF_DISCONNECTED;
@@ -820,19 +815,6 @@ static void delete_published_dref_id(uint dref_id) {
 
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "");
 }
-
-
-#ifdef UNUSED
-Display_Ref * dref_id_to_ptr(guint dref_id) {
-   bool debug = false;
-   if (debug)
-      dbgrpt_published_dref_hash("Before g_hash_table_lookup", 2);
-
-   Display_Ref * dref = g_hash_table_lookup(published_dref_hash, GUINT_TO_POINTER(dref_id));
-   return dref;
-}
-#endif
-
 
 /** Given a DDCA_Display_Ref, looks up the corresponding Display_Ref*
  *  in the hash table of external display refs that have been given
@@ -1139,15 +1121,6 @@ void dref_unlock(Display_Ref * dref) {
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "dref %s unlocked", dref_reprx_t(dref));
 }
 
-
-#ifdef UNNEEDED
-// wraps free_display_ref() as GDestroyNotify()
-void gdestroy_display_ref(void * data) {
-   free_display_ref((Display_Ref*) data);
-}
-#endif
-
-
 /** Tests if 2 #Display_Ref instances specify the same path to the
  *  display.
  *
@@ -1187,27 +1160,6 @@ const char * dref_get_i2c_driver(Display_Ref* dref) {
    }
    return result;
 }
-
-
-#ifdef UNUSED
-bool dref_set_alive(Display_Ref * dref, bool alive) {
-   assert(dref);
-   bool debug = false;
-   bool old = dref->flags & DREF_ALIVE;
-   if (old != alive)
-      DBGTRC_EXECUTED(debug, DDCA_TRC_BASE, "dref=%s, alive changed: %s -> %s",
-                             dref_repr_t(dref), SBOOL(old), SBOOL(alive));
-   SETCLR_BIT(dref->flags, DREF_ALIVE, alive);
-   return old;
-}
-
-
-bool dref_get_alive(Display_Ref * dref) {
-   assert(dref);
-   return dref->flags & DREF_ALIVE;
-}
-#endif
-
 
 /** Reports the contents of a #Display_Ref in a format useful for debugging.
  *
@@ -1436,10 +1388,6 @@ Display_Ref * get_dref_by_busno_or_connector(
          continue;
       }
 
-      // I2C_Bus_Info * businfo = (I2C_Bus_Info*) cur_dref->detail;
-      // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "DREF_DISCONNECTED=%s, dref_detail=%p -> /dev/i2c-%d",
-      //       sbool(cur_dref->flags&DREF_DISCONNECTED), cur_dref->detail,  businfo->busno);
-
       if (ignore_invalid && cur_dref->disconnected) {
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "cur_dref=%s@%p disconnected is set, Ignoring",
                 dref_repr_t(cur_dref), cur_dref);
@@ -1484,7 +1432,6 @@ Display_Ref * get_dref_by_busno_or_connector(
       result = disconnected_fallback;
    }
 
-   // assert(non_removed_ct <= 1);
    if (non_removed_ct > 1) {
       if (!ignore_invalid) {
          // don't try to recover from this very very very rare case
@@ -1512,11 +1459,12 @@ Display_Ref * get_dref_by_busno_or_connector(
          }
       }
    }
-   g_mutex_unlock(&all_display_refs_mutex);
-   g_hash_table_destroy(seen_refs);
 
    if (result)
       dref_ref(result);
+
+   g_mutex_unlock(&all_display_refs_mutex);
+   g_hash_table_destroy(seen_refs);
 
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "Returning: %p= %s", result, dref_repr_t(result));
    return result;
@@ -1565,48 +1513,6 @@ void master_display_ref_list_add(Display_Ref * dref) {
    g_mutex_unlock(&all_display_refs_mutex);
 }
 
-
-#ifdef UNUSED
-Display_Ref *
-ddc_get_display_ref_by_drm_connector(
-      const char * connector_name,
-      bool         ignore_invalid)
-{
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP,
-         "connector_name=%s, ignore_invalid=%s", connector_name, sbool(ignore_invalid));
-   Display_Ref * result = NULL;
-   TRACED_ASSERT(all_display_refs);
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "all_displays->len=%d", all_display_refs->len);
-   for (int ndx = 0; ndx < all_display_refs->len; ndx++) {
-      Display_Ref * cur = g_ptr_array_index(all_display_refs, ndx);
-      // ddc_dbgrpt_display_ref(cur, 4);
-      bool pass_filter = true;
-      if (ignore_invalid) {
-         pass_filter = (cur->dispno > 0 || !(cur->flags&DREF_DISCONNECTED));
-      }
-      if (pass_filter) {
-         if (cur->io_path.io_mode == DDCA_IO_I2C) {
-            I2C_Bus_Info * businfo = cur->detail;
-            if (!businfo) {
-               SEVEREMSG("active display ref has no bus info");
-               continue;
-            }
-            // TODO: handle drm_connector_name not yet checked
-            if (businfo->drm_connector_name && streq(businfo->drm_connector_name,connector_name)) {
-               result = cur;
-               break;
-            }
-         }
-      }
-   }
-
-   DBGTRC_DONE(debug, TRACE_GROUP, "Returning %s = %p", dref_repr_t(result), result);
-   return result;
-}
-#endif
-
-
 // *** Display_Handle ***
 
 /** Creates a #Display_Handle for a #Display_Ref.
@@ -1639,14 +1545,12 @@ Display_Handle * create_base_display_handle(int fd, Display_Ref * dref) {
    else if (dref->io_path.io_mode == DDCA_IO_USB) {
       dh->repr = g_strdup_printf(
                 "Display_Handle[usb: %d:%d, %s/hiddev%d @%p]",
-                // "Display_Handle[usb: %d:%d, %s/hiddev%d]",
                 dh->dref->usb_bus, dh->dref->usb_device,
                 usb_hiddev_directory(), dh->dref->io_path.path.hiddev_devno,
                 (void*)dh);
    }
 #endif
    else {
-      // DDCA_IO_USB if !ENABLE_USB
       PROGRAM_LOGIC_ERROR("Unimplemented io_mode = %d", dref->io_path.io_mode);
       dbgrpt_display_ref(dref, false,  1);
       dh->repr = NULL;
@@ -1693,7 +1597,6 @@ void dbgrpt_display_handle(Display_Handle * dh, const char * msg, int depth) {
          rpt_vstring(d1, "testing_unsupported_feature_active: %s",
                           sbool(dh->testing_unsupported_feature_active));
       }
-      // rpt_vstring(d1, "vcp_version:         %d.%d", dh->vcp_version.major, dh->vcp_version.minor);
    }
 }
 
@@ -1773,34 +1676,24 @@ int hiddev_name_to_number(const char * hiddev_name) {
       }
    }
    free(hiddev_name_copy);
-   // DBGMSG("hiddev_name = |%s|, returning: %d", hiddev_name, hiddev_number);
    return hiddev_number;
 }
 
+#endif
 
-#ifdef UNUSED
-/** Given a hiddev device number, e.g. 3, return its name, e.g. /dev/usb/hiddev3
+/** Interprets a **Dref_Flags** value as a printable string.
+ *  The returned value is valid until the next call of this function in
+ *  the current thread.
  *
- *  \param   hiddev_number device number
- *  \return  device name
+ *  @param flags  value to interpret
  *
- *  \remark It is the responsibility of the caller to free the returned string.
+ *  @return interpreted value
  */
-char * hiddev_number_to_name(int hiddev_number) {
-   assert(hiddev_number >= 0);
-   char * s = g_strdup_printf("%s/hiddev%d", usb_hiddev_directory(),hiddev_number);
-   // DBGMSG("hiddev_number=%d, returning: %s", hiddev_number, s);
-   return s;
-}
-#endif
-#endif
+char * interpret_dref_flags_t(Dref_Flags flags) {
+   static GPrivate  buf_key = G_PRIVATE_INIT(g_free);
+   char * buf = get_thread_fixed_buffer(&buf_key, 300);
 
-
-// globals
-bool ddc_never_uses_null_response_for_unsupported = false;
-// bool ddc_always_uses_null_response_for_unsupported = false;
-
-Value_Name_Table dref_flags_table = {
+   static const Value_Name_Table dref_flags_table = {
       VN(DREF_DDC_COMMUNICATION_CHECKED),
       VN(DREF_DDC_COMMUNICATION_WORKING),
       VN(DREF_DDC_IS_MONITOR_CHECKED),
@@ -1822,19 +1715,6 @@ Value_Name_Table dref_flags_table = {
 //    VN(CALLOPT_NONE),                // special entry
       VN_END
 };
-
-
-/** Interprets a **Dref_Flags** value as a printable string.
- *  The returned value is valid until the next call of this function in
- *  the current thread.
- *
- *  @param flags  value to interpret
- *
- *  @return interpreted value
- */
-char * interpret_dref_flags_t(Dref_Flags flags) {
-   static GPrivate  buf_key = G_PRIVATE_INIT(g_free);
-   char * buf = get_thread_fixed_buffer(&buf_key, 300);
 
    char * buftemp = vnt_interpret_flags(flags, dref_flags_table, false, ", ");
    g_strlcpy(buf, buftemp, 300);    // n. this is a debug msg, truncation benign
@@ -1866,7 +1746,6 @@ void free_bus_open_error(Bus_Open_Error * boe) {
 // Monitor models for which DDC is disabled
 //
 
-static GPtrArray  * ignored_mmk_table = NULL;
 
 
 /** Adds a Monitor Model Id to the list of monitors for which DDC is disabled
@@ -1891,7 +1770,6 @@ bool ignore_mmk(Monitor_Model_Key * p_mmk) {
       DBGF(debug, "%s is valid:", repr);
       if (!ignored_mmk_table)
          ignored_mmk_table = g_ptr_array_new();
-      // n. g_ptr_array_find_with_equal_func() requires glib 2.54
       for (int ndx = 0; ndx < ignored_mmk_table->len; ndx++) {
          Monitor_Model_Key* p = g_ptr_array_index(ignored_mmk_table, ndx);
          if (monitor_model_key_eq(*p_mmk, *p)) {
@@ -1948,8 +1826,6 @@ void dbgrpt_ignored_mmk_table(int depth) {
 bool is_ignored_mmk(Monitor_Model_Key mmk) {
    bool debug = false;
    DBGF(debug, "Starting. mmk=%s", mmk_repr(mmk));
-
-  // dbgrpt_ddc_disabled_table(2);
 
    bool result = false;
    if (ignored_mmk_table) {

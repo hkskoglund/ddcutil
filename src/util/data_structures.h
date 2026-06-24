@@ -130,10 +130,10 @@ typedef Value_Name_Title Value_Name_Title_Table[];
 typedef Value_Name_Title Value_Name;
 typedef Value_Name_Title_Table Value_Name_Table;
 
-char *vnt_name(Value_Name_Title *table, uint32_t val);
-char *vnt_title(Value_Name_Title *table, uint32_t val);
+char *vnt_name(const Value_Name_Title *table, uint32_t val);
+char *vnt_title(const Value_Name_Title *table, uint32_t val);
 
-int32_t vnt_find_id(Value_Name_Title_Table table, const char *s,
+int32_t vnt_find_id(const Value_Name_Title_Table table, const char *s,
                     bool use_title, // if false, search by symbolic name, if
                                     // true, search by title
                     bool ignore_case, int32_t default_id);
@@ -141,11 +141,11 @@ int32_t vnt_find_id(Value_Name_Title_Table table, const char *s,
 #define INTERPRET_VNT_FLAGS_BY_NAME false
 #define INTERPRET_VNT_FLAGS_BY_TITLE true
 char *vnt_interpret_flags(uint32_t flags_val,
-                          Value_Name_Title_Table bitname_table, bool use_title,
+                          const Value_Name_Title_Table bitname_table, bool use_title,
                           char *sepstr);
 
 char *vnt_interpret_flags_t(uint32_t flags_val,
-                            Value_Name_Title_Table bitname_table,
+                            const Value_Name_Title_Table bitname_table,
                             bool use_title, char *sepstr);
 
 #define VN_INTERPRET_FLAGS(_flags_val, _bitname_table, _sepstr)                \

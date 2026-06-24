@@ -19,6 +19,8 @@
 #include "string_util.h"
 
 #include "data_structures.h"
+#include "displays.h"
+
 
 //
 // Special data types
@@ -575,12 +577,12 @@ GPtrArray *csb_to_g_ptr_array(Circular_String_Buffer *csb) {
  *
  * @return name of value, NULL if not found
  */
-char *vnt_name(Value_Name_Title *table, uint32_t val) {
+char *vnt_name(const Value_Name_Title *table, uint32_t val) {
   // printf("(%s) val=%d\n", __func__, val);
   // debug_vnt_table(table);
   char *result = NULL;
 
-  Value_Name_Title *cur = table;
+  const Value_Name_Title *cur = table;
   for (; cur->name; cur++) {
     if (val == cur->value) {
       result = cur->name;
@@ -598,12 +600,12 @@ char *vnt_name(Value_Name_Title *table, uint32_t val) {
  *
  * @return title of value, NULL if not found
  */
-char *vnt_title(Value_Name_Title *table, uint32_t val) {
+char *vnt_title(const Value_Name_Title *table, uint32_t val) {
   // printf("(%s) val=%d\n", __func__, val);
   // debug_vnt_table(table);
   char *result = NULL;
 
-  Value_Name_Title *cur = table;
+  const Value_Name_Title *cur = table;
   for (; cur->name; cur++) {
     if (val == cur->value) {
       result = cur->title;
@@ -625,15 +627,15 @@ char *vnt_title(Value_Name_Title *table, uint32_t val) {
  *
  *  @result value id
  */
-int32_t vnt_find_id(Value_Name_Title_Table table, const char *s,
+int32_t vnt_find_id(const Value_Name_Title_Table table, const char *s,
                     bool use_title, // if false, search by symbolic name, if
                                     // true, search by title
                     bool ignore_case, int32_t default_id) {
   assert(s);
   int32_t result = default_id;
-  Value_Name_Title *cur = table;
+  const Value_Name_Title *cur = table;
   for (; cur->name; cur++) {
-    char *comparand = (use_title) ? cur->title : cur->name;
+    const  char *comparand = (use_title) ? cur->title : cur->name;
     if (comparand) {
       int comprc =
           (ignore_case) ? strcasecmp(s, comparand) : strcmp(s, comparand);
@@ -661,7 +663,7 @@ int32_t vnt_find_id(Value_Name_Title_Table table, const char *s,
  * - If a referenced **title** field is NULL, "missing" is used as the value
  */
 char *vnt_interpret_flags(uint32_t flags_val,
-                          Value_Name_Title_Table bitname_table, bool use_title,
+                          const  Value_Name_Title_Table bitname_table, bool use_title,
                           char *sepstr) {
   bool debug = false;
   if (debug)
@@ -672,7 +674,7 @@ char *vnt_interpret_flags(uint32_t flags_val,
 
   GString *sbuf = g_string_sized_new(200);
   bool first = true;
-  Value_Name_Title *cur_entry = bitname_table;
+  const Value_Name_Title *cur_entry = bitname_table;
   while (cur_entry->name) {
     if (debug)
       printf("(%s) cur_entry=%p, Comparing flags_val=0x%08x vs "
@@ -680,7 +682,7 @@ char *vnt_interpret_flags(uint32_t flags_val,
              __func__, (void *)cur_entry, flags_val, cur_entry->value);
     if (!flags_val &&
         cur_entry->value == flags_val) { // special value for no bit set
-      char *sval = (use_title) ? cur_entry->title : cur_entry->name;
+      const char *sval = (use_title) ? cur_entry->title : cur_entry->name;
       if (!sval)
         sval = "missing";
       g_string_append(sbuf, sval);
@@ -695,7 +697,7 @@ char *vnt_interpret_flags(uint32_t flags_val,
         }
       }
 
-      char *sval = (use_title) ? cur_entry->title : cur_entry->name;
+      const char *sval = (use_title) ? cur_entry->title : cur_entry->name;
       if (!sval) {
         sval = "missing";
       }
@@ -723,7 +725,7 @@ char *vnt_interpret_flags(uint32_t flags_val,
  *  @return interpreted value
  */
 char *vnt_interpret_flags_t(uint32_t flags_val,
-                            Value_Name_Title_Table bitname_table,
+                            const Value_Name_Title_Table bitname_table,
                             bool use_title, char *sepstr) {
   static GPrivate x_key = G_PRIVATE_INIT(g_free);
   static GPrivate x_len_key = G_PRIVATE_INIT(g_free);
