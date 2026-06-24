@@ -25,6 +25,8 @@ void dw_watch_loop_udev(Watch_Displays_Data *wdd) {
          Udev_Event_Result *res = g_ptr_array_index(events, 0);
          queue_process_screen_change_event(wdd->ctx, res->busno, true, wdd->watch_mode);
          g_ptr_array_free(events, true);
+      }  else {
+         queue_tracked_buses(wdd->ctx, wdd->watch_mode, NULL);
       }
    }
    
