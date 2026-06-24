@@ -1335,6 +1335,125 @@ char * ddci_dref_repr_t(DDCA_Display_Ref * ddca_dref) {
    return buf;
 }
 
+Display_Ref *
+lookup_display_ref(int busno,
+                   const char *connector,
+                   bool ignore_invalid)
+{
+    ASSERT_IFF(busno >= 0, !connector);
+
+    DBGTRC_STARTING(debug_locks, DDCA_TRC_NONE,
+        "busno=%d connector=%s ignore_invalid=%s",
+        busno, connector, SBOOL(ignore_invalid));
+
+    g_mutex_lock(&all_display_refs_mutex);
+
+    Display_Ref *best_active = NULL;
+    Display_Ref *best_disconnected = NULL;
+
+    uint64_t best_active_ts = 0;
+    uint64_t best_disconnected_ts = 0;
+
+    for (int i = all_display_refs->len - 1; i >= 0; i--) {
+
+        Display_Ref *d = g_ptr_array_index(all_display_refs, i);
+
+        // fast skip filters (NO mutation)
+        if (ignore_invalid) {
+            if (d->dispno <= 0 || d->disconnected)
+                continue;
+        }
+
+        if (d->io_path.io_mode != DDCA_IO_I2C)
+            continue;
+
+        bool match =
+            (busno >= 0 && d->io_path.path.i2c_busno == busno) ||
+            (connector && streq(connector, d->drm_connector));
+
+        if (!match)
+            continue;
+
+        if (!d->disconnected) {
+            if (d->creation_timestamp > best_active_ts) {
+                best_active_ts = d->creation_timestamp;
+                best_active = d;
+            }
+        }
+        else if (!ignore_invalid) {
+            if (d->creation_timestamp > best_disconnected_ts) {
+                best_disconnected_ts = d->creation_timestamp;
+                best_disconnected = d;
+            }
+        }
+    }
+
+    Display_Ref *result = best_active ? best_active : best_disconnected;
+
+    if (result)
+        dref_ref(result);
+
+    g_mutex_unlock(&all_display_refs_mutex);
+
+    DBGTRC_DONE(debug_locks, DDCA_TRC_NONE,
+        "returning %p %s", result, dref_repr_t(result));
+
+    return result;
+}
+
+
+void reconcile_display_refs(void)
+{
+    bool debug = debug_locks;
+
+    g_mutex_lock(&all_display_refs_mutex);
+
+    GHashTable *seen =
+        g_hash_table_new(g_direct_hash, g_direct_equal);
+
+    Display_Ref *latest_by_bus[256] = {0};
+    uint64_t latest_ts_by_bus[256] = {0};
+
+    for (int i = all_display_refs->len - 1; i >= 0; i--) {
+
+        Display_Ref *d = g_ptr_array_index(all_display_refs, i);
+
+        // 1. duplicate pointer detection
+        if (!g_hash_table_add(seen, d)) {
+            SEVEREMSG("Duplicate dref %p removed", d);
+            g_ptr_array_remove_index(all_display_refs, i);
+            continue;
+        }
+
+        if (d->io_path.io_mode != DDCA_IO_I2C)
+            continue;
+
+        int bus = d->io_path.path.i2c_busno;
+        if (bus < 0 || bus >= 256)
+            continue;
+
+        // 2. track latest active per bus
+        if (!d->disconnected) {
+            if (d->creation_timestamp > latest_ts_by_bus[bus]) {
+
+                // demote previous
+                if (latest_by_bus[bus] && latest_by_bus[bus] != d) {
+                    mark_display_ref_removed(latest_by_bus[bus]);
+                }
+
+                latest_by_bus[bus] = d;
+                latest_ts_by_bus[bus] = d->creation_timestamp;
+            }
+        }
+    }
+
+    g_hash_table_destroy(seen);
+
+    g_mutex_unlock(&all_display_refs_mutex);
+
+    if (debug)
+        SEVEREMSG("Display ref reconciliation complete");
+}
 
 /** Locates the currently live Display_Ref for the specified bus.
  *  Discarded display references, i.e. ones marked removed (flag DREF_DISCONNECTED)
@@ -1350,124 +1469,8 @@ Display_Ref * get_dref_by_busno_or_connector(
       const char * connector,
       bool         ignore_invalid)
 {
-   ASSERT_IFF(busno >= 0, !connector);
-   bool debug = false;
-   debug = debug || debug_locks;
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "busno = %d, connector = %s, ignore_invalid=%s",
-                                       busno, connector, SBOOL(ignore_invalid));
-   assert(all_display_refs);
-
-   Display_Ref * result = NULL;
-   Display_Ref * disconnected_fallback = NULL;
-   int non_removed_ct = 0;
-   GHashTable* seen_refs = g_hash_table_new(NULL, NULL);
-   uint64_t highest_active_ts = 0;
-   uint64_t highest_disconnected_ts = 0;
-
-   // lock entire function on the extremely rare possibility that recovery
-   // will mark a display ref removed
-   g_mutex_lock(&all_display_refs_mutex);
-   for (int ndx = all_display_refs->len - 1; ndx >= 0; ndx--) {
-      // If a display is repeatedly removed and added on a particular connector,
-      // there will be multiple Display_Ref records.  All but one should already
-      // be flagged DDCA_DISPLAY_REMOVED,
-      // ?? and should not have a pointer to an I2C_Bus_Info struct.
-
-      Display_Ref * cur_dref = g_ptr_array_index(all_display_refs, ndx);
-      // DBGMSG("Checking dref %s", dref_repr_t(cur_dref));
-
-      if (!g_hash_table_add(seen_refs, cur_dref)) {
-         SEVEREMSG("Pruning duplicate pointer entry in all_display_refs: %p", cur_dref);
-         g_ptr_array_remove_index(all_display_refs, ndx);
-         continue;
-      }
-
-      if (ignore_invalid && cur_dref->dispno <= 0) {
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "cur_dref=%s@%p dispno < 0, Ignoring",
-               dref_repr_t(cur_dref), cur_dref);
-         continue;
-      }
-
-      if (ignore_invalid && cur_dref->disconnected) {
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "cur_dref=%s@%p disconnected is set, Ignoring",
-                dref_repr_t(cur_dref), cur_dref);
-         continue;
-      }
-
-      if (cur_dref->io_path.io_mode != DDCA_IO_I2C) {
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "cur_dref=%s@%p io_mode != DDCA_IO_I2C, Ignoring",
-                dref_repr_t(cur_dref), cur_dref);
-         continue;
-      }
-
-      if (connector)   {   // consistency check
-         I2C_Bus_Info * businfo = cur_dref->detail;
-         if (businfo) {
-            assert(streq(businfo->drm_connector_name, cur_dref->drm_connector));
-         }
-         else {
-            SEVEREMSG("active display ref has no bus info");
-         }
-      }
-
-      if ( (busno >= 0 && cur_dref->io_path.path.i2c_busno == busno) ||
-           (connector  && streq(connector, cur_dref->drm_connector) ) )
-      {
-         if (!cur_dref->disconnected) {
-            non_removed_ct++;
-            if (cur_dref->creation_timestamp > highest_active_ts) {
-               highest_active_ts = cur_dref->creation_timestamp;
-               result = cur_dref;
-            }
-         } else if (!ignore_invalid) {
-            if (cur_dref->creation_timestamp > highest_disconnected_ts) {
-               highest_disconnected_ts = cur_dref->creation_timestamp;
-               disconnected_fallback = cur_dref;
-            }
-         }
-      }
-   }
-
-   if (!result) {
-      result = disconnected_fallback;
-   }
-
-   if (non_removed_ct > 1) {
-      if (!ignore_invalid) {
-         // don't try to recover from this very very very rare case
-         //assert(non_removed_ct <= 1);
-         // This assertion is too strict when ignore_invalid is false, as the purpose of this block is to clean up multiple entries.
-
-      }
-      SEVEREMSG("Multiple non-removed displays on device %s detected. "
-                "All but the most recent are being marked DREF_DISCONNECTED.",
-                dpath_repr_t(&result->io_path));
-      ddc_syslog_all_display_refs(&dw_ctx, "Multiple non-removed displays detected");
-      for (int ndx = 0; ndx < all_display_refs->len; ndx++) {
-         Display_Ref * cur_dref = g_ptr_array_index(all_display_refs, ndx);
-         if (cur_dref->io_path.io_mode != DDCA_IO_I2C || cur_dref->disconnected)
-            continue;
-         if ( (busno >= 0 && cur_dref->io_path.path.i2c_busno == busno) ||
-              (connector  && streq(connector, cur_dref->drm_connector) ) )
-         {
-            if (cur_dref != result) {
-               if (debug) {
-                  SEVEREMSG("Marking redundant dref %s removed", dref_reprx_t(cur_dref));
-               }
-               mark_display_ref_removed(cur_dref);
-            }
-         }
-      }
-   }
-
-   if (result)
-      dref_ref(result);
-
-   g_mutex_unlock(&all_display_refs_mutex);
-   g_hash_table_destroy(seen_refs);
-
-   DBGTRC_DONE(debug, DDCA_TRC_NONE, "Returning: %p= %s", result, dref_repr_t(result));
-   return result;
+   reconcile_display_refs();
+   return lookup_display_ref(busno, connector, ignore_invalid);
 }
 
 /** Internal helper to add a Display_Ref to a GPtrArray if it's not already present. */
