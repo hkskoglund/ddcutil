@@ -48,14 +48,20 @@ void app_probe_display_by_dh(Display_Handle * dh)
    bool saved_prefix_report_output = rpt_set_ornamentation_enabled(false);
 
    Error_Info * ddc_excp = NULL;
-   Parsed_Edid * pedid = dh->dref->pedid;
+   Parsed_Edid * pedid = NULL;
+   Dref_Flags flags = 0;
+
+   dref_lock(dh->dref);
+   pedid = dh->dref->pedid;
+   flags = dh->dref->flags;
+   dref_unlock(dh->dref);
+
    f0printf(fout, "\nEDID version: %d.%d", pedid->edid_version_major, pedid->edid_version_minor);
    f0printf(fout, "\nMfg id: %s, model: %s, sn: %s\n",
                   pedid->mfg_id, pedid->model_name, pedid->serial_ascii);
    f0printf(fout,   "Product code: %u, binary serial number %"PRIu32" (0x%08x)\n",
                   pedid->product_code, pedid->serial_binary, pedid->serial_binary);
 
-   Dref_Flags flags = dh->dref->flags;
    char interpreted[200];
 #define FLAG_NAME(_flag) (flags & _flag) ? #_flag : ""
    g_snprintf(interpreted, 200, "%s%s%s%s",

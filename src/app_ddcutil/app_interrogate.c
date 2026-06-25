@@ -94,14 +94,20 @@ void app_interrogate(Parsed_Cmd * parsed_cmd)
    GPtrArray * all_displays = ddc_get_all_display_refs();
    for (int ndx=0; ndx < all_displays->len; ndx++) {
       Display_Ref * dref = g_ptr_array_index(all_displays, ndx);
+      int dispno;
       assert( memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0);
-      if (dref->dispno < 0) {
+
+      dref_lock(dref);
+      dispno = dref->dispno;
+      dref_unlock(dref);
+
+      if (dispno < 0) {
          f0printf(fout(), "\nSkipping invalid display on %s\n", dref_short_name_t(dref));
       }
       else {
-         f0printf(fout(), "\nProbing display %d\n", dref->dispno);
+         f0printf(fout(), "\nProbing display %d\n", dispno);
          app_probe_display_by_dref(dref);
-         f0printf(fout(), "\nStatistics for probe of display %d:\n", dref->dispno);
+         f0printf(fout(), "\nStatistics for probe of display %d:\n", dispno);
          ddc_report_stats_main(DDCA_STATS_ALL, parsed_cmd->flags & CMD_FLAG_VERBOSE_STATS, false, false, 0);
       }
       reset_stats();

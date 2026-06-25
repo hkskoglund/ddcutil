@@ -277,20 +277,11 @@ validate_environment()
 {
    bool debug = false;
    DBGMSF(debug, "Starting");
-   bool ok;
+   bool ok = true;
 
-   ok = dev_i2c_devices_exist();
-   if (!ok)
-      emit_terminal_error("No /dev/i2c devices exist.");
-
-#ifdef OLD
-#ifdef TARGET_LINUX
-   if (is_module_loaded_using_sysfs("i2c_dev")) {
-      ok = true;
-   }
-   else {
-      ok = validate_environment_using_libkmod();
-   }
+#ifdef ENABLE_UDEV
+#ifdef USE_LIBKMOD
+   ok = validate_environment_using_libkmod();
 #else
    ok = true;
 #endif
@@ -576,7 +567,13 @@ find_dref_by_dsel(
                DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Synthetic Display_Ref");
                final_result = DDCRC_OK;
             }
-            if (dref && (dref->flags&DREF_DPMS_SUSPEND_STANDBY_OFF)) {
+             bool dpms_sleep = false;
+             if (dref) {
+                dref_lock(dref);
+                dpms_sleep = (dref->flags & DREF_DPMS_SUSPEND_STANDBY_OFF);
+                dref_unlock(dref);
+             }
+             if (dpms_sleep) {
                // should go nowhere, but just in case:
                f0printf(outf, "Monitor on bus /dev/i2c-%d is in a DPMS sleep mode. Expect DDC errors.", busno);
             }
@@ -647,7 +644,9 @@ execute_cmd_with_optional_display_handle(
       if (!vcp_version_eq(parsed_cmd->mccs_vspec, DDCA_VSPEC_UNKNOWN)) {
          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Forcing mccs_vspec=%d.%d",
                             parsed_cmd->mccs_vspec.major, parsed_cmd->mccs_vspec.minor);
+          dref_lock(dh->dref);
          dh->dref->vcp_version_cmdline = parsed_cmd->mccs_vspec;
+          dref_unlock(dh->dref);
       }
    }
 
@@ -716,22 +715,29 @@ execute_cmd_with_optional_display_handle(
          f0printf(fout(), "SCS command takes no arguments\n");
          main_rc = EXIT_FAILURE;
       }
-      else if (dh->dref->io_path.io_mode == DDCA_IO_USB) {
-         f0printf(fout(), "SCS command is not supported for USB devices\n");
-         main_rc = EXIT_FAILURE;
-      }
       else {
-         main_rc = EXIT_SUCCESS;
-         Error_Info * ddc_excp = ddc_save_current_settings(dh);
-         if (ddc_excp)  {
-            f0printf(fout(), "Save current settings failed. rc=%s\n", psc_desc(ddc_excp->status_code));
-            if (ddc_excp->status_code == DDCRC_RETRIES_EXCEEDED)
-               f0printf(fout(), "    Try errors: %s\n", errinfo_causes_string(ddc_excp) );
-            errinfo_report(ddc_excp, 0);   // ** ALTERNATIVE **/
-            errinfo_free(ddc_excp);
-            // ERRINFO_FREE_WITH_REPORT(ddc_excp, report_exceptions);
-            main_rc = EXIT_FAILURE;
-         }
+          DDCA_IO_Mode io_mode;
+          dref_lock(dh->dref);
+          io_mode = dh->dref->io_path.io_mode;
+          dref_unlock(dh->dref);
+
+          if (io_mode == DDCA_IO_USB) {
+             f0printf(fout(), "SCS command is not supported for USB devices\n");
+             main_rc = EXIT_FAILURE;
+          }
+          else {
+             main_rc = EXIT_SUCCESS;
+             Error_Info * ddc_excp = ddc_save_current_settings(dh);
+             if (ddc_excp)  {
+                f0printf(fout(), "Save current settings failed. rc=%s\n", psc_desc(ddc_excp->status_code));
+                if (ddc_excp->status_code == DDCRC_RETRIES_EXCEEDED)
+                   f0printf(fout(), "    Try errors: %s\n", errinfo_causes_string(ddc_excp) );
+                errinfo_report(ddc_excp, 0);   // ** ALTERNATIVE **/
+                errinfo_free(ddc_excp);
+                // ERRINFO_FREE_WITH_REPORT(ddc_excp, report_exceptions);
+                main_rc = EXIT_FAILURE;
+             }
+          }
       }
       break;
 
