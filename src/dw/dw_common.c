@@ -392,12 +392,13 @@ void dw_snapshot_hardware(
     Display_Ref *dref =
         GET_DREF_BY_BUSNO(busno, false);
 
-    snapshot->dref_exists =
-        (dref && !dref->disconnected);
-
-    snapshot->ddc_working =
-        (dref &&
-         (dref->flags & DREF_DDC_COMMUNICATION_WORKING));
+    if (dref) {
+       dref_lock(dref);
+       snapshot->dref_exists = !dref->disconnected;
+       snapshot->ddc_working =
+          (dref->flags & DREF_DDC_COMMUNICATION_WORKING);
+       dref_unlock(dref);
+    }
 
     if (dref)
         dref_unref(dref);
@@ -553,18 +554,35 @@ static void execute_bus_actions(int busno,
           dref = dw_add_display_by_businfo(snapshot->businfo);
       }
       if (dref) {
-          bool ddc_working = (dref->flags & DREF_DDC_COMMUNICATION_WORKING);
+         bool ddc_working = false;
+         char *model_name = NULL;
+         char *drm_connector = NULL;
+         DDCA_IO_Path io_path;
+
+         dref_lock(dref);
+         ddc_working = (dref->flags & DREF_DDC_COMMUNICATION_WORKING);
+         if (dref->pedid && dref->pedid->model_name[0]) {
+            model_name = g_strdup(dref->pedid->model_name);
+         }
+         if (dref->drm_connector) {
+            drm_connector = g_strdup(dref->drm_connector);
+         }
+         io_path = dref->io_path;
+         if (ddc_working) {
+            dref->dispno = ++dispno_max;
+         }
+         dref_unlock(dref);
+
           SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d CONNECTED (model: %s, ddc_working: %s)",
-                  busno, dref->pedid ? dref->pedid->model_name : "N/A", sbool(ddc_working));
-          if (ddc_working) {
-              dref->dispno = ++dispno_max;
-          }
+               busno, model_name ? model_name : "N/A", sbool(ddc_working));
           dw_emit_display_status_event(
-             dw_subsystem_ctx, DDCA_EVENT_DISPLAY_CONNECTED, dref->drm_connector, dref, dref->io_path);
+            dw_subsystem_ctx, DDCA_EVENT_DISPLAY_CONNECTED, drm_connector, dref, io_path);
           if (ddc_working) {
              dw_emit_display_status_event(
-                dw_subsystem_ctx, DDCA_EVENT_DDC_ENABLED, dref->drm_connector, dref, dref->io_path);
+              dw_subsystem_ctx, DDCA_EVENT_DDC_ENABLED, drm_connector, dref, io_path);
           }
+         g_free(model_name);
+         g_free(drm_connector);
           dref_unref(dref);
           ddc_syslog_all_display_refs(dw_subsystem_ctx, "After display connected");
       }
@@ -578,8 +596,19 @@ static void execute_bus_actions(int busno,
                  ctx->sysfs_dpms ? ctx->sysfs_dpms : "unknown");
          Display_Ref *removed_dref = dw_remove_display_by_businfo(businfo);
          if (removed_dref) {
+              char *drm_connector = NULL;
+              DDCA_IO_Path io_path;
+
+              dref_lock(removed_dref);
+              if (removed_dref->drm_connector) {
+                 drm_connector = g_strdup(removed_dref->drm_connector);
+              }
+              io_path = removed_dref->io_path;
+              dref_unlock(removed_dref);
+
             dw_emit_display_status_event(
-               dw_subsystem_ctx, DDCA_EVENT_DISPLAY_DISCONNECTED, removed_dref->drm_connector, removed_dref, removed_dref->io_path);
+                 dw_subsystem_ctx, DDCA_EVENT_DISPLAY_DISCONNECTED, drm_connector, removed_dref, io_path);
+              g_free(drm_connector);
             dref_unref(removed_dref);
             ddc_syslog_all_display_refs(dw_subsystem_ctx, "After display disconnected");
          }
@@ -763,8 +792,18 @@ void dw_sync_bus_state_machine_with_current_displays(DW_Context *ctx) {
    if (all_display_refs) {
       for (int i = 0; i < all_display_refs->len; i++) {
          Display_Ref *dref = g_ptr_array_index(all_display_refs, i);
-         if (dref && !dref->disconnected && dref->io_path.io_mode == DDCA_IO_I2C) {
-            int busno = dref->io_path.path.i2c_busno;
+         bool disconnected = true;
+         DDCA_IO_Path io_path;
+
+         if (dref) {
+            dref_lock(dref);
+            disconnected = dref->disconnected;
+            io_path = dref->io_path;
+            dref_unlock(dref);
+         }
+
+         if (dref && !disconnected && io_path.io_mode == DDCA_IO_I2C) {
+            int busno = io_path.path.i2c_busno;
             if (busno >= 0 && busno < I2C_BUS_MAX) {
                bool is_laptop = false;
                I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(busno);

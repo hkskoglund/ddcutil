@@ -288,8 +288,16 @@ dw_create_display_status_event(
       .timestamp_nanos = elapsed_time_nanosec(),
       .event_type = event_type,
       .dref = dref_to_ddca_dref(dref),
-      .io_path = dref ? dref->io_path : io_path
+      .io_path = io_path
    };
+
+   bool ddc_working = false;
+   if (dref) {
+      dref_lock(dref);
+      evt.io_path = dref->io_path;
+      ddc_working = (dref->flags & DREF_DDC_COMMUNICATION_WORKING);
+      dref_unlock(dref);
+   }
 
    if (connector_name) {
       gsize copied = g_strlcpy(evt.connector_name, connector_name, sizeof(evt.connector_name));
@@ -298,7 +306,6 @@ dw_create_display_status_event(
       }
    }
 
-   bool ddc_working = dref && (dref->flags & DREF_DDC_COMMUNICATION_WORKING);
    if (event_type == DDCA_EVENT_DDC_ENABLED)
       ASSERT_WITH_BACKTRACE(ddc_working);
 
@@ -431,8 +438,16 @@ void dw_emit_display_status_event(
 {
    bool debug = false;
    if (dref) {
+   int dispno = DISPNO_INVALID;
+   bool disconnected = false;
+
+   dref_lock(dref);
+   dispno = dref->dispno;
+   disconnected = dref->disconnected;
+   dref_unlock(dref);
+
       DBGTRC_STARTING(debug, TRACE_GROUP, "dref=%p->%s, dispno=%d, disconnected=%s, event_type=%d=%s, connector_name=%s",
-            dref, dref_reprx_t(dref), dref->dispno, sbool(dref->disconnected),
+        dref, dref_reprx_t(dref), dispno, sbool(disconnected),
             event_type, dw_display_event_type_name(event_type), connector_name);
    }
    else {

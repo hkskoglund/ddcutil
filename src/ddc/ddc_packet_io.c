@@ -392,7 +392,7 @@ wait_for_drm_connector(Display_Ref *dref, bool debug)
 // Helper: I2C initialization & bus validation
 // ----------------------------------------------------------------------
 static Error_Info *
-open_i2c_display(Display_Ref *dref, void *dref_detail, Call_Options callopts, int *out_fd, bool debug)
+open_i2c_display(Display_Ref *dref, int busno, void *dref_detail, Call_Options callopts, int *out_fd, bool debug)
 {
    I2C_Bus_Info * businfo = (I2C_Bus_Info *)dref_detail;
    TRACED_ASSERT(businfo);
@@ -414,7 +414,7 @@ open_i2c_display(Display_Ref *dref, void *dref_detail, Call_Options callopts, in
    }
 
    if (!businfo->edid) {
-      char * msg = g_strdup_printf("No EDID for device on bus /dev/" I2C "-%d", dref->io_path.path.i2c_busno);
+      char * msg = g_strdup_printf("No EDID for device on bus /dev/" I2C "-%d", busno);
       MSG_W_SYSLOG(DDCA_SYSLOG_ERROR, "%s", msg);
       Error_Info *err = ERRINFO_NEW(DDCRC_EDID, "%s", msg);
       g_free(msg);
@@ -422,11 +422,11 @@ open_i2c_display(Display_Ref *dref, void *dref_detail, Call_Options callopts, in
    }
 
    DBGMSF(debug, "Calling i2c_open_bus() ...");
-   Error_Info * err2 = i2c_open_bus(dref->io_path.path.i2c_busno, callopts, out_fd);
+   Error_Info * err2 = i2c_open_bus(busno, callopts, out_fd);
    TRACED_ASSERT_IFF(err2, *out_fd == -1);
    if (err2) {
       return errinfo_new_with_cause(err2->status_code, err2, __func__,
-                                   "Opening /dev/i2c-%d", dref->io_path.path.i2c_busno);
+                                    "Opening /dev/i2c-%d", busno);
    }
 
    return NULL;
@@ -436,15 +436,15 @@ open_i2c_display(Display_Ref *dref, void *dref_detail, Call_Options callopts, in
 // Helper: USB initialization
 // ----------------------------------------------------------------------
 static Error_Info *
-open_usb_display(Display_Ref *dref, Call_Options callopts, int *out_fd, bool debug)
+open_usb_display(Display_Ref *dref, char *hiddev_name, Call_Options callopts, int *out_fd, bool debug)
 {
 #ifdef ENABLE_USB
-   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Opening USB device: %s", dref->usb_hiddev_name);
-   TRACED_ASSERT(dref && dref->usb_hiddev_name);
+   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Opening USB device: %s", hiddev_name);
+   TRACED_ASSERT(dref && hiddev_name);
    
-   *out_fd = usb_open_hiddev_device(dref->usb_hiddev_name, callopts);
+   *out_fd = usb_open_hiddev_device(hiddev_name, callopts);
    if (*out_fd < 0) {
-      return ERRINFO_NEW(*out_fd, "Error opening %s", dref->usb_hiddev_name);
+      return ERRINFO_NEW(*out_fd, "Error opening %s", hiddev_name);
    }
    return NULL;
 #else
@@ -457,25 +457,29 @@ open_usb_display(Display_Ref *dref, Call_Options callopts, int *out_fd, bool deb
 // Helper: Cache population and handle registration
 // ----------------------------------------------------------------------
 static void
-finalize_display_registration(Display_Handle *dh, Display_Ref *dref, void *dref_detail, bool debug)
+finalize_display_registration(Display_Handle *dh, Display_Ref *dref, DDCA_IO_Path io_path, void *dref_detail, bool debug)
 {
-   if (!dref->pedid) {
-      Parsed_Edid *edid_source = NULL;
-      if (dref->io_path.io_mode == DDCA_IO_I2C) {
-         edid_source = ((I2C_Bus_Info *)dref_detail)->edid;
-      }
+   (void) debug;
+   Parsed_Edid *edid_source = NULL;
+   if (io_path.io_mode == DDCA_IO_I2C) {
+      edid_source = ((I2C_Bus_Info *)dref_detail)->edid;
+   }
 #ifdef ENABLE_USB
-      else if (dref->io_path.io_mode == DDCA_IO_USB) {
-         edid_source = usb_get_parsed_edid_by_dh(dh);
-      }
+   else if (io_path.io_mode == DDCA_IO_USB) {
+      edid_source = usb_get_parsed_edid_by_dh(dh);
+   }
 #endif
+
+   dref_lock(dref);
+   if (!dref->pedid) {
       dref->pedid = copy_parsed_edid(edid_source);
    }
    
    if (!dref->pdd)
-      dref->pdd = pdd_get_per_display_data(dref->io_path, true);
+      dref->pdd = pdd_get_per_display_data(io_path, true);
 
    dref->flags |= DREF_OPEN;
+   dref_unlock(dref);
    
    g_mutex_lock(&open_displays_mutex);
    g_hash_table_add(open_displays, dh);
@@ -532,7 +536,8 @@ ddc_open_display(Display_Ref *dref,
             "Opening I2C %d",
             s.io_path.path.i2c_busno);
 
-        err = open_i2c_display(dref,
+         err = open_i2c_display(dref,
+                                s.io_path.path.i2c_busno,
                                s.detail,
                                callopts,
                                &fd,
@@ -544,7 +549,7 @@ ddc_open_display(Display_Ref *dref,
             "Opening USB %s",
             s.hiddev_name ? s.hiddev_name : "(unknown)");
 
-        err = open_usb_display(dref, callopts, &fd, debug);
+         err = open_usb_display(dref, s.hiddev_name, callopts, &fd, debug);
         break;
 
     default:
@@ -555,7 +560,7 @@ ddc_open_display(Display_Ref *dref,
 
     if (!err) {
         dh = create_base_display_handle(fd, dref);
-        finalize_display_registration(dh, dref, s.detail, debug);
+         finalize_display_registration(dh, dref, s.io_path, s.detail, debug);
     }
 
     *dh_loc = dh;
@@ -608,10 +613,20 @@ ddc_close_display(Display_Handle *dh)
         goto cleanup;
     }
 
-    switch (dref->io_path.io_mode) {
+     DDCA_IO_Path io_path;
+     char *usb_hiddev_name = NULL;
+
+     dref_lock(dref);
+     io_path = dref->io_path;
+     if (io_path.io_mode == DDCA_IO_USB && dref->usb_hiddev_name) {
+        usb_hiddev_name = g_strdup(dref->usb_hiddev_name);
+     }
+     dref_unlock(dref);
+
+     switch (io_path.io_mode) {
 
     case DDCA_IO_I2C:
-        rc = i2c_close_bus(dref->io_path.path.i2c_busno,
+         rc = i2c_close_bus(io_path.path.i2c_busno,
                            dh->fd,
                            CALLOPT_NONE);
         break;
@@ -619,7 +634,7 @@ ddc_close_display(Display_Handle *dh)
     case DDCA_IO_USB:
 #ifdef ENABLE_USB
         rc = usb_close_device(dh->fd,
-                              dref->usb_hiddev_name,
+                               usb_hiddev_name,
                               CALLOPT_NONE);
 #else
         rc = DDCRC_INVALID_OPERATION;
@@ -630,6 +645,8 @@ ddc_close_display(Display_Handle *dh)
         rc = DDCRC_INVALID_OPERATION;
         break;
     }
+
+    g_free(usb_hiddev_name);
 
     if (rc != 0) {
         err = ERRINFO_NEW(rc, "device close failed");
@@ -904,6 +921,13 @@ evaluate_ddc_error(
 
    bool all_zero_response_ok =
          flags & Write_Read_Flag_All_Zero_Response_Ok;
+     Dref_Flags dref_flags = 0;
+
+     if (dh && dh->dref) {
+        dref_lock(dh->dref);
+        dref_flags = dh->dref->flags;
+        dref_unlock(dh->dref);
+     }
 
    DBGMSF(debug,
          "Evaluating DDC error: %s",
@@ -916,7 +940,7 @@ evaluate_ddc_error(
    case DDCRC_NULL_RESPONSE:
       {
          assert(!(dh->testing_unsupported_feature_active &&
-                 (dh->dref->flags &
+             (dref_flags &
                   DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED)));
 
          bool may_mean_unsupported =
@@ -926,7 +950,7 @@ evaluate_ddc_error(
                      expected_response_type ==
                         DDC_PACKET_TYPE_QUERY_VCP_RESPONSE
                      &&
-                     (dh->dref->flags &
+                      (dref_flags &
                         DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED)
                   )
                   ||
@@ -1112,6 +1136,11 @@ execute_with_retry(
    const bool log_events = debug || is_verbose_output_enabled();
    const bool is_write_read = (ctx->response_packet_ptr_loc != NULL);
    const char * op_name = is_write_read ? "write-read" : "write-only";
+   Per_Display_Data *pdd = NULL;
+
+   dref_lock(dh->dref);
+   pdd = dh->dref->pdd;
+   dref_unlock(dh->dref);
 
    for (int tryctr = 1;
         tryctr <= max_tries;
@@ -1128,7 +1157,7 @@ execute_with_retry(
             max_tries,
             psc_name_code(retry_state->last_status),
             sbool(retry_state->retryable),
-            pdd_get_adjusted_sleep_multiplier(dh->dref->pdd));
+             pdd_get_adjusted_sleep_multiplier(pdd));
 
          log_verbose_event(
             log_events,
@@ -1205,7 +1234,9 @@ execute_with_retry(
          if (err) {
             if (err->status_code == DDCRC_DISCONNECTED)
             {
-               dh->dref->disconnected = true;
+                dref_lock(dh->dref);
+                dh->dref->disconnected = true;
+                dref_unlock(dh->dref);
             }
             master_error = err;
             goto finalize;
@@ -1356,10 +1387,16 @@ ddc_write_read(
    *response_packet_ptr_loc = NULL;
 
    char * feature_name = get_feature_name_by_id_only(expected_subtype);
+   char *connector_name_alloc = NULL;
+   if (dh->dref) {
+      dref_lock(dh->dref);
+      if (dh->dref->drm_connector && dh->dref->drm_connector[0]) {
+         connector_name_alloc = g_strdup(dh->dref->drm_connector);
+      }
+      dref_unlock(dh->dref);
+   }
    const char * connector_name =
-         (dh->dref && dh->dref->drm_connector && dh->dref->drm_connector[0])
-            ? dh->dref->drm_connector
-            : "unknown";
+         connector_name_alloc ? connector_name_alloc : "unknown";
    const char * transport_name = ddc_transport_tag(dh);
    uint64_t tx_time_nanos = cur_monotonic_nanosec();
    DDCMSG(debug, "TX %s (%s,%s): type=0x%02x, feature=0x%02x (%s), len=%d, bytes=%s",
@@ -1399,6 +1436,8 @@ ddc_write_read(
             excp,
             response_packet_ptr_loc,
             dbgrpt_packet);
+
+       g_free(connector_name_alloc);
 
       return excp;
    }
@@ -1453,6 +1492,7 @@ ddc_write_read(
     * packet creation.
     */
    free(readbuf);
+   g_free(connector_name_alloc);
 
    if (psc == DDCRC_OK &&
        simulate_null_msg_means_unsupported)
@@ -1578,10 +1618,17 @@ ddc_write_read_with_retry(
          expected_response_type,
          expected_subtype);
 
-   TRACED_ASSERT(
-         dh->dref->io_path.io_mode == DDCA_IO_I2C);
+      DDCA_IO_Mode io_mode;
+      Per_Display_Data * pdd = NULL;
+      Dref_Flags dref_flags = 0;
 
-   Per_Display_Data * const pdd = dh->dref->pdd;
+      dref_lock(dh->dref);
+      io_mode = dh->dref->io_path.io_mode;
+      pdd = dh->dref->pdd;
+      dref_flags = dh->dref->flags;
+      dref_unlock(dh->dref);
+
+      TRACED_ASSERT(io_mode == DDCA_IO_I2C);
 
    int max_tries =
       (explicit_max_tries > 0)
@@ -1628,7 +1675,7 @@ ddc_write_read_with_retry(
    const bool unsupported_by_null_responses =
       (
          (
-            (dh->dref->flags &
+            (dref_flags &
                DREF_DDC_USES_NULL_RESPONSE_FOR_UNSUPPORTED)
             ||
             expected_response_type ==
@@ -1799,7 +1846,11 @@ ddc_write_only(
    const bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
-   TRACED_ASSERT(dh->dref->io_path.io_mode == DDCA_IO_I2C);
+   DDCA_IO_Mode io_mode;
+   dref_lock(dh->dref);
+   io_mode = dh->dref->io_path.io_mode;
+   dref_unlock(dh->dref);
+   TRACED_ASSERT(io_mode == DDCA_IO_I2C);
 
    DDCA_Status psc = ddc_i2c_write_only(dh, request_packet_ptr);
    Error_Info *  ddc_excp = (psc) ? ERRINFO_NEW(psc,NULL) : NULL;
@@ -1827,9 +1878,14 @@ ddc_write_only_with_retry(
    const bool log_events = debug || is_verbose_output_enabled();
    DBGTRC_STARTING(debug, TRACE_GROUP, "" );
 
-   TRACED_ASSERT(dh->dref->io_path.io_mode == DDCA_IO_I2C);
+   DDCA_IO_Mode io_mode;
+   Per_Display_Data * pdd = NULL;
+   dref_lock(dh->dref);
+   io_mode = dh->dref->io_path.io_mode;
+   pdd = dh->dref->pdd;
+   dref_unlock(dh->dref);
 
-   Per_Display_Data * const pdd = dh->dref->pdd;
+   TRACED_ASSERT(io_mode == DDCA_IO_I2C);
 
    int max_tries = try_data_get_maxtries2(WRITE_ONLY_TRIES_OP);
    max_tries = clamp_max_tries(max_tries);

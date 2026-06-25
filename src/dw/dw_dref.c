@@ -144,7 +144,12 @@ dw_add_display_by_businfo(I2C_Bus_Info *businfo)
 
       if (err && err->status_code == DDCRC_DISCONNECTED) {
 
-         assert(dref->disconnected);
+          bool disconnected = false;
+          dref_lock(dref);
+          disconnected = dref->disconnected;
+          dref_unlock(dref);
+
+          assert(disconnected);
 
          DBGTRC_NOPREFIX(true, DDCA_TRC_CONN,
                          "pathological case, dref=%s",
@@ -152,15 +157,20 @@ dw_add_display_by_businfo(I2C_Bus_Info *businfo)
       }
       else {
 
+          bool ddc_working = false;
+
+          dref_lock(dref);
+          ddc_working = (dref->flags & DREF_DDC_COMMUNICATION_WORKING);
+          if (!ddc_working)
+             dref->dispno = DISPNO_INVALID;
+          else
+             dref->dispno = ++dispno_max;
+          dref_unlock(dref);
+
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
                          "Display %s found on bus %d",
                          dref_repr_t(dref),
                          businfo->busno);
-
-         if (!(dref->flags & DREF_DDC_COMMUNICATION_WORKING))
-            dref->dispno = DISPNO_INVALID;
-         else
-            dref->dispno = ++dispno_max;
 
          dw_add_display_ref(dref);
       }
@@ -204,7 +214,13 @@ Display_Ref * dw_remove_display_by_businfo(I2C_Bus_Info * businfo) {
    // Using a forward loop with index adjustment is also an option.
    for (int ndx = 0; ndx < all_display_refs->len; ) {
       Display_Ref * cur_dref = g_ptr_array_index(all_display_refs, ndx);
-      if (cur_dref->io_path.io_mode == DDCA_IO_I2C && cur_dref->io_path.path.i2c_busno == busno) {
+       DDCA_IO_Path io_path;
+
+       dref_lock(cur_dref);
+       io_path = cur_dref->io_path;
+       dref_unlock(cur_dref);
+
+       if (io_path.io_mode == DDCA_IO_I2C && io_path.path.i2c_busno == busno) {
          mark_display_ref_removed(cur_dref); // Mark as disconnected
          if (!removed_dref) {
             removed_dref = cur_dref; // Keep track of the first one found to return
