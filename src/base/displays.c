@@ -739,11 +739,11 @@ void mark_display_ref_removed(Display_Ref* dref) {
    debug = debug || debug_locks;
    DBGTRC_STARTING(debug, DDCA_TRC_CONN, "dref=%s", dref_repr_t(dref));
 
-   g_mutex_lock(&dref->disconnect_mutex);
+   g_mutex_lock(&dref->lock);
    dref->disconnected = true;
    dref->flags |= DREF_DISCONNECTED;
    dref->detail = NULL;
-   g_mutex_unlock(&dref->disconnect_mutex);
+   g_mutex_unlock(&dref->lock);
    DBGTRC_DONE(debug, DDCA_TRC_CONN, "dref=%s", dref_repr_t(dref));
 }
 
@@ -889,11 +889,7 @@ Display_Ref * create_base_display_ref(DDCA_IO_Path io_path) {
    dref->vcp_version_xdf = DDCA_VSPEC_UNQUERIED;
    dref->vcp_version_cmdline = DDCA_VSPEC_UNQUERIED;
    dref->creation_timestamp = cur_realtime_nanosec();
-   // Per_Display_Data * pdd = pdd_get_per_display_data(io_path, true);
-   // dref->pdd = pdd;
-   g_mutex_init(&dref->access_mutex);
-   g_cond_init(&dref->access_cond);
-   // DBGTRC_RET_STRUCT(debug, DDCA_TRC_BASE, "Display_Ref", dbgrpt_display_ref, dref);
+   g_mutex_init(&dref->lock);
    DBGTRC_DONE(debug, DDCA_TRC_BASE, "Returning %p", dref);
    return dref;
 }
@@ -1013,9 +1009,7 @@ static void dref_destroy_internal(Display_Ref * dref) {
    dfr_free(dref->dfr);
    free(dref->drm_connector);
    free(dref->communication_error_summary);
-   g_mutex_clear(&dref->access_mutex);
-   g_cond_clear(&dref->access_cond);
-   g_mutex_clear(&dref->disconnect_mutex);
+   g_mutex_clear(&dref->lock);
    memset(dref->marker, 0, 4);
    free(dref);
 }
@@ -1058,67 +1052,23 @@ DDCA_Status free_display_ref(Display_Ref * dref) {
 
 /** Locks a display reference.
  *
- *  Repeatedly calls g_mutex_trylock() until the lock is obtained,
- *  or the maximum elapsed time is elapsed.
- *
- *  The maximum elapsed time and frequency of calls to g_mutex_trylock() is
- *  hardcoded.
- *
  *  @param  dref         display refrence
  *  @retval DDCRC_OK     lock was obtained
- *  @retval DDCRC_LOCKED maximum elapsed time exceeded
  */
 DDCA_Status dref_lock(Display_Ref * dref) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "locking dref %s ...", dref_reprx_t(dref));
 
-   g_mutex_lock(&dref->access_mutex);
-
-   bool waited = false;
-   gint64 end_time = g_get_monotonic_time() + (1000 * G_TIME_SPAN_MILLISECOND);
-   bool lock_succeeded = true;
-
-   if (dref->access_locked) {
-      waited = true;
-      DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "dref %s is locked,  waiting ... ", dref_reprx_t(dref));
-      while (dref->access_locked) {
-         if (!g_cond_wait_until(&dref->access_cond, &dref->access_mutex, end_time)) {
-            lock_succeeded = false;
-            break;
-         }
-      }
-   }
-
-   if (lock_succeeded) {
-      dref->access_locked = true;
-   }
-
-   g_mutex_unlock(&dref->access_mutex);
-
-   DDCA_Status ddcrc = (lock_succeeded) ? 0 : DDCRC_LOCKED;
-
-   if (lock_succeeded && !waited)
-      SYSLOG2(DDCA_SYSLOG_DEBUG, "dref %s, lock succeeded with no wait", dref_reprx_t(dref));
-   else if (lock_succeeded)
-      SYSLOG2(DDCA_SYSLOG_DEBUG, "dref %s, lock succeeded after wait", dref_reprx_t(dref));
-   else
-      SYSLOG2(DDCA_SYSLOG_ERROR, "dref %s, max lock wait time exceeded (1000 ms)", dref_reprx_t(dref));
-
-   DBGTRC_RET_DDCRC(debug, DDCA_TRC_NONE, ddcrc, "dref %s", dref_reprx_t(dref));
-   return ddcrc;
+   g_mutex_lock(&dref->lock);
+   DBGTRC_DONE(debug, DDCA_TRC_NONE, "locked dref %s", dref_reprx_t(dref));
+   return DDCRC_OK;
 }
-
 
 void dref_unlock(Display_Ref * dref) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "unlocking dref %s ...", dref_reprx_t(dref));
-
-   g_mutex_lock(&dref->access_mutex);
-   dref->access_locked = false;
-   g_cond_signal(&dref->access_cond);
-   g_mutex_unlock(&dref->access_mutex);
-
-   DBGTRC_DONE(debug, DDCA_TRC_NONE, "dref %s unlocked", dref_reprx_t(dref));
+   g_mutex_unlock(&dref->lock);
+   DBGTRC_DONE(debug, DDCA_TRC_NONE, "unlocked dref %s", dref_reprx_t(dref));
 }
 
 /** Tests if 2 #Display_Ref instances specify the same path to the
@@ -1128,7 +1078,7 @@ void dref_unlock(Display_Ref * dref) {
  *  these are different paths to the display.
  *
  *  \param this pointer to first #Display_Ref
- *  \param that pointer to second Ddisplay_Ref
+ *  \param that pointer to second #Display_Ref
  *  \retval true same display
  *  \retval false different displays
  */

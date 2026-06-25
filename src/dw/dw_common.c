@@ -541,10 +541,7 @@ static void execute_bus_actions(int busno,
        
        if (dref && !snapshot->ddc_working) {
           DBGTRC(debug, TRACE_GROUP, "Bus %d: triggering DDC probe (elapsed %u ms)", busno, elapsed_ms);
-          dref_lock(dref);
-          dref->flags &= ~(DREF_DDC_COMMUNICATION_WORKING | DREF_DDC_COMMUNICATION_CHECKED | DREF_DDC_BUSY);
           Error_Info * err = ddc_initial_checks_by_dref(dref, false);
-          dref_unlock(dref);
           ERRINFO_FREE_WITH_REPORT(err, is_report_ddc_errors_enabled());
        }
        if (dref) dref_unref(dref);

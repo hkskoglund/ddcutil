@@ -689,101 +689,115 @@ STATIC Error_Info *ddc_initial_checks_by_dh(Display_Handle *dh,
  *  DDC communication is assumed to work, and monitor uses the unsupported
  * feature flag in reply packets to indicate an unsupported feature.
  */
-Error_Info *ddc_initial_checks_by_dref(Display_Ref *dref, bool newly_added) {
-  assert(dref);
-  bool debug = false;
-  DBGTRC_STARTING(debug, TRACE_GROUP,
-                  "dref=%s, dref->detail=%p, newly_added=%s",
-                  dref_reprx_t(dref), dref->detail, sbool(newly_added));
-  DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Initial dref->flags: %s",
-                  interpret_dref_flags_t(dref->flags));
+Error_Info *
+ddc_initial_checks_by_dref(Display_Ref *dref, bool newly_added)
+{
+    assert(dref);
 
-  bool result = false;
-  Error_Info *err = NULL;
-  I2C_Bus_Info *businfo = NULL;
+    bool debug = false;
+    Error_Info *err = NULL;
+    bool skip_ddc = false;
+    bool i2c_mode = false;
+    Monitor_Model_Key mmk = {0};
 
-  bool disabled_mmk =
-      is_ignored_mmk(*dref->mmid); // is this monitor model disabled?
-  if (disabled_mmk) {
-    dref->flags |= DREF_MMK_IGNORED;
-    dref->flags |= DREF_DDC_COMMUNICATION_CHECKED;
-    goto bye;
-  }
+    DBGTRC_STARTING(debug, TRACE_GROUP,
+        "dref=%s, newly_added=%s",
+        dref_reprx_t(dref), sbool(newly_added));
 
-  ASSERT_IFF(dref->disconnected, !dref->detail);
-  if (dref->disconnected) {
-    err = ERRINFO_NEW(DDCRC_DISCONNECTED, "");
-    goto bye;
-  }
+    dref_lock(dref);
 
-  bool skip_ddc_checks0 = skip_ddc_checks;
-  if (dref_io_mode_is_i2c(dref)) {
-    businfo = dref->detail;
-    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-                    "I2C_BUS_DDC_CHECKS_IGNORABLE is set: %s",
-                    SBOOL(businfo->flags & I2C_BUS_DDC_CHECKS_IGNORABLE));
-    if (!(businfo->flags & I2C_BUS_ADDR_X37)) {
-      dref->flags |= DREF_DDC_COMMUNICATION_CHECKED;
-      goto bye;
+    if (dref->disconnected) {
+        dref_unlock(dref);
+        err=ERRINFO_NEW(DDCRC_DISCONNECTED, "");
+        goto bye;
     }
-    if (businfo->flags & I2C_BUS_DDC_CHECKS_IGNORABLE)
-      skip_ddc_checks0 = true;
-  }
-  DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "skip_ddc_checks0 = %s",
-                  SBOOL(skip_ddc_checks0));
-  if (skip_ddc_checks0) {
-    dref->flags |=
-        (DREF_DDC_COMMUNICATION_CHECKED | DREF_DDC_COMMUNICATION_WORKING |
-         DREF_DDC_USES_DDC_FLAG_FOR_UNSUPPORTED);
-    dref->vcp_version_xdf = DDCA_VSPEC_UNKNOWN;
-    SYSLOG2(DDCA_SYSLOG_NOTICE, "dref=%s, skipping initial ddc checks",
-            dref_reprx_t(dref));
-    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Skipping initial ddc checks");
-    result = true;
-  } else {
-    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-                    "Performing initial ddc checks, dref->detail=%p",
-                    dref->detail);
+
+    skip_ddc = skip_ddc_checks;
+
+    i2c_mode = dref_io_mode_is_i2c(dref);
+
+    if (i2c_mode && dref->detail) {
+        I2C_Bus_Info *businfo = (I2C_Bus_Info *)dref->detail;
+
+        if (!(businfo->flags & I2C_BUS_ADDR_X37)) {
+            dref->flags |= DREF_DDC_COMMUNICATION_CHECKED;
+            dref_unlock(dref);
+            goto bye;
+        }
+
+        if (businfo->flags & I2C_BUS_DDC_CHECKS_IGNORABLE)
+            skip_ddc = true;
+    }
+
+    if (dref->mmid)
+        mmk = *dref->mmid;
+
+    dref_unlock(dref);
+
+    if (is_ignored_mmk(mmk)) {
+        dref_lock(dref);
+        dref->flags |= DREF_MMK_IGNORED |
+                       DREF_DDC_COMMUNICATION_CHECKED;
+        dref_unlock(dref);
+        err = NULL;
+        goto bye;
+    }
+
+    if (skip_ddc) {
+        dref_lock(dref);
+        dref->flags |= DREF_DDC_COMMUNICATION_CHECKED |
+                       DREF_DDC_COMMUNICATION_WORKING |
+                       DREF_DDC_USES_DDC_FLAG_FOR_UNSUPPORTED;
+        dref->vcp_version_xdf = DDCA_VSPEC_UNKNOWN;
+        dref_unlock(dref);
+
+        SYSLOG2(DDCA_SYSLOG_NOTICE,
+                "dref=%s, skipping initial ddc checks",
+                dref_reprx_t(dref));
+        err = NULL;
+        goto bye;
+    }
+
     Display_Handle *dh = NULL;
 
     err = ddc_open_display(dref, CALLOPT_ERR_MSG, &dh);
-    if (err) {
-      char *msg =
-          g_strdup_printf("Unable to open %s: %s", dpath_repr_t(&dref->io_path),
-                          psc_desc(err->status_code));
-      SYSLOG2(DDCA_SYSLOG_WARNING, "%s", msg);
-      free(msg);
-    } else {
-      err = ddc_initial_checks_by_dh(dh, newly_added);
-      if (err) {
-        DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-                        "ddc_initial_checks_by_dh() returned %s",
-                        psc_desc(err->status_code));
-      }
-      ddc_close_display_wo_return(dh);
+
+    if (!err) {
+        err = ddc_initial_checks_by_dh(dh, newly_added);
+        ddc_close_display_wo_return(dh);
     }
+
+    dref_lock(dref);
+
     dref->flags |= DREF_DDC_COMMUNICATION_CHECKED;
 
     if (err && err->status_code == -EBUSY)
-      dref->flags |= DREF_DDC_BUSY;
-  }
+        dref->flags |= DREF_DDC_BUSY;
 
-  if (businfo) {
-    bool last_ddc_check_ok =
-        result &&
-        // take the no-skip branch on a reconnection call so that
-        // DREF_DDC_USES_DDC_FLAG_FOR_UNSUPPORTED is not automatically set:
-        (dref->flags & DREF_DDC_USES_DDC_FLAG_FOR_UNSUPPORTED);
+    /*
+     * IMPORTANT:
+     * We do NOT reuse dref->detail pointers from phase 1.
+     * We re-read under lock if needed.
+     */
+    if (i2c_mode && dref->detail) {
+        I2C_Bus_Info *businfo = (I2C_Bus_Info *)dref->detail;
 
-    SETCLR_BIT(businfo->flags, I2C_BUS_DDC_CHECKS_IGNORABLE, last_ddc_check_ok);
-  }
+        if (!err &&
+            (dref->flags & DREF_DDC_USES_DDC_FLAG_FOR_UNSUPPORTED))
+        {
+            SETCLR_BIT(businfo->flags,
+                       I2C_BUS_DDC_CHECKS_IGNORABLE,
+                       true);
+        }
+    }
 
-bye:
-  DBGTRC_NOPREFIX(debug, TRACE_GROUP, "dref=%s, Final flags: %s",
-                  dref_reprx_t(dref), interpret_dref_flags_t(dref->flags));
+    dref_unlock(dref);
 
-  DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "dref=%s", dref_reprx_t(dref));
-  return err;
+  bye:
+    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err,
+        "dref=%s", dref_reprx_t(dref)); 
+
+    return err;
 }
 
 //

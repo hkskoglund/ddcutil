@@ -173,7 +173,7 @@ char * interpret_dref_flags_t(Dref_Flags flags);
  */
 typedef struct _display_ref {
    char                     marker[4];
-   uint32_t                     dref_id;
+   uint32_t                 dref_id;
    gint                     ref_count;
    DDCA_IO_Path             io_path;
    int                      usb_bus;
@@ -198,10 +198,7 @@ typedef struct _display_ref {
    Drm_Connector_Found_By   drm_connector_found_by;  // identical to Bus_Info.drm_connector_found_by
    char *                   communication_error_summary;
    uint64_t                 creation_timestamp;
-   GMutex                   access_mutex;
-   GCond                    access_cond;
-   bool                     access_locked;
-   GMutex                   disconnect_mutex;
+   GMutex                   lock;                  // locks the Display_Ref 
 } Display_Ref;
 
 void             dbgrpt_published_dref_hash(const char * msg, int depth);

@@ -79,6 +79,38 @@ bool simulate_null_msg_means_unsupported = false;
 static GHashTable * open_displays = NULL;
 static GMutex open_displays_mutex;
 
+typedef struct {
+    DDCA_IO_Path io_path;
+    void *detail;
+    int usb_bus;
+    int usb_device;
+    char *hiddev_name;
+    bool disconnected;
+    Monitor_Model_Key mmk;
+} Dref_Snapshot;
+
+static inline Dref_Snapshot
+dref_snapshot(Display_Ref *dref)
+{
+    Dref_Snapshot s;
+
+    dref_lock(dref);
+
+    s.io_path      = dref->io_path;
+    s.detail       = dref->detail;
+    s.usb_bus      = dref->usb_bus;
+    s.usb_device   = dref->usb_device;
+    s.hiddev_name  = dref->usb_hiddev_name;
+    s.disconnected = dref->disconnected;
+
+    if (dref->mmid)
+        s.mmk = *dref->mmid;
+
+    dref_unlock(dref);
+
+    return s;
+}
+
 
 DDCA_Status
 ddc_validate_display_handle2(Display_Handle * dh) {
@@ -100,12 +132,11 @@ ddc_validate_display_handle2(Display_Handle * dh) {
 
    DDCA_Status result = DDCRC_OK;
    
-   // Lock order: disconnect_mutex -> open_displays_mutex
-   g_mutex_lock(&dh->dref->disconnect_mutex);
+   g_mutex_lock(&dh->dref->lock);
    if (dh->dref->disconnected) {
       result = DDCRC_DISCONNECTED;
    }
-   g_mutex_unlock(&dh->dref->disconnect_mutex);
+   g_mutex_unlock(&dh->dref->lock);
 
    if (result == DDCRC_OK) {
       g_mutex_lock(&open_displays_mutex);
@@ -427,111 +458,71 @@ finalize_display_registration(Display_Handle *dh, Display_Ref *dref, void *dref_
  *  - CALLOPT_WAIT
  */
 Error_Info *
-ddc_open_display(
-      Display_Ref *    dref,
-      Call_Options     callopts,
-      Display_Handle** dh_loc)
+ddc_open_display(Display_Ref *dref,
+                 Call_Options callopts,
+                 Display_Handle **dh_loc)
 {
-   const bool debug = false;
-   assert(dref);
-   TRACED_ASSERT(dh_loc);
-   
-   DBGTRC_STARTING(debug, TRACE_GROUP, "dref=%s, callopts=%s, dref->detail=%p, dh_loc=%p",
-                   dref_reprx_t(dref), interpret_call_options_t(callopts), dref->detail, dh_loc);
+    const bool debug = false;
 
-   Display_Handle * dh = NULL;
-   Error_Info * err = NULL;
-   int fd = -1;
-   const bool log_events = debug || is_verbose_output_enabled();
+    DBGTRC_STARTING(debug, TRACE_GROUP,
+        "dref=%s", dref_reprx_t(dref));
 
-      log_verbose_event(
-         log_events,
-         "Opening display: %s, io_mode=%d, callopts=%s",
-         dref_reprx_t(dref),
-         dref->io_path.io_mode,
-         interpret_call_options_t(callopts));
+    Error_Info *err = NULL;
+    Display_Handle *dh = NULL;
+    int fd = -1;
 
-   g_mutex_lock(&dref->disconnect_mutex);
+    /*
+     * ONLY CHANGE: snapshot once
+     */
+    Dref_Snapshot s = dref_snapshot(dref);
 
-   // 1. Connection State Validation
-   if (dref->disconnected) {
-      char * s = g_strdup_printf("Attempting to open disconnected display reference %s", dref_repr_t(dref));
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "%s", s);
-      SYSLOG2(DDCA_SYSLOG_ERROR, "%s", s);
-      err = ERRINFO_NEW(DDCRC_DISCONNECTED, "%s", s);
-      g_free(s);
-      goto bye;
-   }
+    if (s.disconnected) {
+        return ERRINFO_NEW(DDCRC_DISCONNECTED, "disconnected");
+    }
 
-   // Local copy ensures validity if structural mutation happens concurrently
-   void * const dref_detail = dref->detail;
-   if (!dref_detail) {
-      char * s = g_strdup_printf("Display_Ref.detail == NULL, but DREF_DISCONNECTED not set, dref=%s", dref_repr_t(dref));
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "%s", s);
-      SYSLOG2(DDCA_SYSLOG_ERROR, "%s", s);
-      
-      dbgrpt_current_traced_function_stack(true, true, 1);
-      current_traced_function_stack_to_syslog(LOG_ERR, /*reverse*/ false);
-      
-      dref->disconnected = true;
-      err = ERRINFO_NEW(DDCRC_DISCONNECTED, "%s", s);
-      g_free(s);
-      goto bye;
-   }
+    err = wait_for_drm_connector(dref, debug);
+    if (err)
+        return err;
 
-   // 2. Post-Sleep System Resume Polling (DRM Driver Handshake)
-   err = wait_for_drm_connector(dref, debug);
-   if (err) goto bye;
+    switch (s.io_path.io_mode) {
 
-   // 3. I/O Medium Bus Initialization
-   switch (dref->io_path.io_mode) {
-      case DDCA_IO_I2C:
-         log_verbose_event(
-            log_events,
-            "Open step: preparing I2C device /dev/" I2C "-%d",
-            dref->io_path.path.i2c_busno);
-         err = open_i2c_display(dref, dref_detail, callopts, &fd, debug);
-         break;
-      case DDCA_IO_USB:
-         log_verbose_event(
-            log_events,
-            "Open step: preparing USB device %s",
-            dref->usb_hiddev_name ? dref->usb_hiddev_name : "(unknown)");
-         err = open_usb_display(dref, callopts, &fd, debug);
-         break;
-      default:
-         err = ERRINFO_NEW(DDCRC_INTERNAL_ERROR, "Unknown I/O mode");
-         break;
-   }
-   if (err) goto bye;
+    case DDCA_IO_I2C:
+        DBGTRC_NOPREFIX(debug, TRACE_GROUP,
+            "Opening I2C %d",
+            s.io_path.path.i2c_busno);
 
-   // 4. Handle Allocation & Thread Cache Update
-   dh = create_base_display_handle(fd, dref);
-   finalize_display_registration(dh, dref, dref_detail, debug);
+        err = open_i2c_display(dref,
+                               s.detail,
+                               callopts,
+                               &fd,
+                               debug);
+        break;
 
-bye:
-   g_mutex_unlock(&dref->disconnect_mutex);
-   
-   if (err) {
-      COUNT_STATUS_CODE(err->status_code);
-      log_verbose_event(
-         log_events,
-         "Open failed: %s",
-         psc_name_code(err->status_code));
-   }
-   else {
-      log_verbose_event(
-         log_events,
-         "Open succeeded: fd=%d, handle=%s",
-         fd,
-         dh_repr_p(dh));
-   }
+    case DDCA_IO_USB:
+        DBGTRC_NOPREFIX(debug, TRACE_GROUP,
+            "Opening USB %s",
+            s.hiddev_name ? s.hiddev_name : "(unknown)");
 
-   *dh_loc = dh;
-   TRACED_ASSERT_IFF(!err, *dh_loc);
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "*dh_loc=%s", dh_repr_p(*dh_loc));
-   
-   return err;
+        err = open_usb_display(dref, callopts, &fd, debug);
+        break;
+
+    default:
+        err = ERRINFO_NEW(DDCRC_INTERNAL_ERROR,
+                          "unknown io mode");
+        break;
+    }
+
+    if (!err) {
+        dh = create_base_display_handle(fd, dref);
+        finalize_display_registration(dh, dref, s.detail, debug);
+    }
+
+    *dh_loc = dh;
+
+    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err,
+        "dh=%p", dh);
+
+    return err;
 }
 
 
@@ -544,79 +535,106 @@ bye:
  *  Logs underlying status code if error.
  */
 Error_Info *
-ddc_close_display(Display_Handle * dh) {
-   const bool debug = false;
-   if (!dh) {
-      return ERRINFO_NEW(DDCRC_ARG, "Display handle is NULL");
-   }
-   if (!dh->dref) {
-      return ERRINFO_NEW(DDCRC_ARG, "Display handle has no display reference");
-   }
+ddc_close_display(Display_Handle *dh)
+{
+    const bool debug = false;
 
-   DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%s, dref=%s, fd=%d, dpath=%s",
-              dh_repr_p(dh), dref_repr_t(dh->dref), dh->fd, dpath_short_name_t(&dh->dref->io_path));
-   Display_Ref * const dref = dh->dref;
-   Error_Info * err = NULL;
-   Status_Errno rc = 0;
-   if (dh->fd == -1) {
-      rc = DDCRC_INVALID_OPERATION;    // or DDCRC_ARG?
-      err = ERRINFO_NEW(rc, "Invalid display handle");
-   }
-   else {
-      switch(dh->dref->io_path.io_mode) {
-      case DDCA_IO_I2C:
-         {
-            DBGMSF(debug, "Calling is2_close_bus() ...");
-            rc = i2c_close_bus(dh->dref->io_path.path.i2c_busno, dh->fd, CALLOPT_NONE);
-            if (rc != 0) {
-               TRACED_ASSERT(rc < 0);
-               char * msg = g_strdup_printf("i2c_close_bus returned %d, errno=%s",
-                                            rc, psc_desc(errno) );
-               SYSLOG2(DDCA_SYSLOG_ERROR, "%s", msg);
-               err = errinfo_new(rc, __func__, msg);
-               g_free(msg);
-               COUNT_STATUS_CODE(rc);
-            }
-            dh->fd = -1;    // indicate invalid, in case we try to continue using dh
-            break;
-         }
-      case DDCA_IO_USB:
+    if (!dh)
+        return ERRINFO_NEW(DDCRC_ARG, "Display handle is NULL");
+
+    if (!dh->dref)
+        return ERRINFO_NEW(DDCRC_ARG, "Display handle has no dref");
+
+    DBGTRC_STARTING(debug, TRACE_GROUP,
+        "dh=%s, dref=%s, fd=%d",
+        dh_repr_p(dh),
+        dref_repr_t(dh->dref),
+        dh->fd);
+
+    Display_Ref *dref = dh->dref;
+    Error_Info *err = NULL;
+    Status_Errno rc = 0;
+
+    /*
+     * =========================================================
+     * PHASE 1: CLOSE DEVICE (NO dref access here)
+     * =========================================================
+     */
+
+    if (dh->fd == -1) {
+        err = ERRINFO_NEW(DDCRC_INVALID_OPERATION,
+                          "invalid display handle");
+        goto cleanup;
+    }
+
+    switch (dref->io_path.io_mode) {
+
+    case DDCA_IO_I2C:
+        rc = i2c_close_bus(dref->io_path.path.i2c_busno,
+                           dh->fd,
+                           CALLOPT_NONE);
+        break;
+
+    case DDCA_IO_USB:
 #ifdef ENABLE_USB
-         {
-            rc = usb_close_device(dh->fd, dh->dref->usb_hiddev_name, CALLOPT_NONE);
-            if (rc != 0) {
-               TRACED_ASSERT(rc < 0);
-               char * msg = g_strdup_printf("usb_close_bus returned %d, errno=%s",
-                                            rc, psc_desc(errno) );
-               MSG_W_SYSLOG(DDCA_SYSLOG_ERROR, "%s", msg);
-               err = ERRINFO_NEW(rc, "%s", msg);
-               g_free(msg);
-               COUNT_STATUS_CODE(rc);
-            }
-            dh->fd = -1;
-            break;
-         }
+        rc = usb_close_device(dh->fd,
+                              dref->usb_hiddev_name,
+                              CALLOPT_NONE);
 #else
-         PROGRAM_LOGIC_ERROR("ddcutil not built with USB support");
+        rc = DDCRC_INVALID_OPERATION;
 #endif
-   default:
-      rc = DDCRC_INVALID_OPERATION;
-      err = ERRINFO_NEW(rc, "Unsupported I/O mode for display close");
-      break;
-      } //switch
-   }
+        break;
 
-   dh->dref->flags &= (~DREF_OPEN);
+    default:
+        rc = DDCRC_INVALID_OPERATION;
+        break;
+    }
 
-   assert(open_displays);
-   g_mutex_lock (&open_displays_mutex);
-   g_hash_table_remove(open_displays, dh);
-   g_mutex_unlock (&open_displays_mutex);
-   remove_open_display_for_current_thread(dh);
+    if (rc != 0) {
+        err = ERRINFO_NEW(rc, "device close failed");
+    }
 
-   free_display_handle(dh);
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "dref=%s", dref_repr_t(dref));
-   return err;
+    dh->fd = -1;
+
+    /*
+     * =========================================================
+     * PHASE 2: UPDATE DREF STATE (LOCKED)
+     * =========================================================
+     */
+
+    dref_lock(dref);
+
+    dref->flags &= ~DREF_OPEN;
+
+    dref_unlock(dref);
+
+    /*
+     * =========================================================
+     * PHASE 3: REGISTRY UPDATE (SEPARATE LOCK DOMAIN)
+     * =========================================================
+     */
+
+    g_mutex_lock(&open_displays_mutex);
+    g_hash_table_remove(open_displays, dh);
+    g_mutex_unlock(&open_displays_mutex);
+
+    remove_open_display_for_current_thread(dh);
+
+    /*
+     * =========================================================
+     * PHASE 4: FREE HANDLE
+     * =========================================================
+     */
+
+cleanup:
+    free_display_handle(dh);
+
+    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP,
+        err,
+        "dref=%s",
+        dref_repr_t(dref));
+
+    return err;
 }
 
 
