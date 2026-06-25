@@ -48,13 +48,10 @@ void app_probe_display_by_dh(Display_Handle * dh)
    bool saved_prefix_report_output = rpt_set_ornamentation_enabled(false);
 
    Error_Info * ddc_excp = NULL;
-   Parsed_Edid * pedid = NULL;
-   Dref_Flags flags = 0;
-
-   dref_lock(dh->dref);
-   pedid = dh->dref->pedid;
-   flags = dh->dref->flags;
-   dref_unlock(dh->dref);
+   Display_Ref_Snapshot dref_state;
+   dref_snapshot(dh->dref, &dref_state);
+   Parsed_Edid * pedid = dref_state.pedid;
+   Dref_Flags flags = dref_state.flags;
 
    f0printf(fout, "\nEDID version: %d.%d", pedid->edid_version_major, pedid->edid_version_minor);
    f0printf(fout, "\nMfg id: %s, model: %s, sn: %s\n",
@@ -222,6 +219,7 @@ void app_probe_display_by_dh(Display_Handle * dh)
    app_show_single_vcp_value_by_feature_id(dh, 0x14, true);
 
    rpt_set_ornamentation_enabled(saved_prefix_report_output);
+   dref_snapshot_clear(&dref_state);
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 

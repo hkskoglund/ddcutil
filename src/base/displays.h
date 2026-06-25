@@ -201,6 +201,22 @@ typedef struct _display_ref {
    GMutex                   lock;                  // locks the Display_Ref 
 } Display_Ref;
 
+typedef struct {
+   DDCA_IO_Path             io_path;
+   int                      usb_bus;
+   int                      usb_device;
+   char *                   usb_hiddev_name;
+   Dref_Flags               flags;
+   bool                     disconnected;
+   int                      dispno;
+   void *                   detail;
+   Parsed_Edid *            pedid;
+   struct Per_Display_Data* pdd;
+   char *                   drm_connector;
+   uint64_t                 next_i2c_io_after;
+   DDCA_MCCS_Version_Spec   vcp_version_cmdline;
+} Display_Ref_Snapshot;
+
 void             dbgrpt_published_dref_hash(const char * msg, int depth);
 void             published_dref_hash_to_syslog(int priority, const char * msg);
 void             init_published_dref_hash();
@@ -232,6 +248,8 @@ DDCA_Status   free_display_ref(Display_Ref * dref);
 Display_Ref * copy_display_ref(Display_Ref * dref);
 DDCA_Status   dref_lock(Display_Ref * dref);
 void          dref_unlock(Display_Ref * dref);
+void          dref_snapshot(Display_Ref * dref, Display_Ref_Snapshot * snapshot);
+void          dref_snapshot_clear(Display_Ref_Snapshot * snapshot);
 
 // Do two Display_Ref's identify the same device?
 bool          dref_eq(Display_Ref* this, Display_Ref* that);

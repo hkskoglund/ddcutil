@@ -393,11 +393,12 @@ void dw_snapshot_hardware(
         GET_DREF_BY_BUSNO(busno, false);
 
     if (dref) {
-       dref_lock(dref);
-       snapshot->dref_exists = !dref->disconnected;
+       Display_Ref_Snapshot dref_state;
+       dref_snapshot(dref, &dref_state);
+       snapshot->dref_exists = !dref_state.disconnected;
        snapshot->ddc_working =
-          (dref->flags & DREF_DDC_COMMUNICATION_WORKING);
-       dref_unlock(dref);
+          (dref_state.flags & DREF_DDC_COMMUNICATION_WORKING);
+       dref_snapshot_clear(&dref_state);
     }
 
     if (dref)
@@ -793,13 +794,14 @@ void dw_sync_bus_state_machine_with_current_displays(DW_Context *ctx) {
       for (int i = 0; i < all_display_refs->len; i++) {
          Display_Ref *dref = g_ptr_array_index(all_display_refs, i);
          bool disconnected = true;
-         DDCA_IO_Path io_path;
+         DDCA_IO_Path io_path = {0};
 
          if (dref) {
-            dref_lock(dref);
-            disconnected = dref->disconnected;
-            io_path = dref->io_path;
-            dref_unlock(dref);
+            Display_Ref_Snapshot dref_state;
+            dref_snapshot(dref, &dref_state);
+            disconnected = dref_state.disconnected;
+            io_path = dref_state.io_path;
+            dref_snapshot_clear(&dref_state);
          }
 
          if (dref && !disconnected && io_path.io_mode == DDCA_IO_I2C) {

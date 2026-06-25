@@ -1135,6 +1135,40 @@ void dref_unlock(Display_Ref * dref) {
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "unlocked dref %s", dref_reprx_t(dref));
 }
 
+void dref_snapshot(Display_Ref * dref, Display_Ref_Snapshot * snapshot) {
+   if (!snapshot)
+      return;
+
+   memset(snapshot, 0, sizeof(*snapshot));
+   if (!dref)
+      return;
+
+   dref_lock(dref);
+   snapshot->io_path = dref->io_path;
+   snapshot->usb_bus = dref->usb_bus;
+   snapshot->usb_device = dref->usb_device;
+   snapshot->usb_hiddev_name = g_strdup(dref->usb_hiddev_name);
+   snapshot->flags = dref->flags;
+   snapshot->disconnected = dref->disconnected;
+   snapshot->dispno = dref->dispno;
+   snapshot->detail = dref->detail;
+   snapshot->pedid = dref->pedid;
+   snapshot->pdd = dref->pdd;
+   snapshot->drm_connector = g_strdup(dref->drm_connector);
+   snapshot->next_i2c_io_after = dref->next_i2c_io_after;
+   snapshot->vcp_version_cmdline = dref->vcp_version_cmdline;
+   dref_unlock(dref);
+}
+
+void dref_snapshot_clear(Display_Ref_Snapshot * snapshot) {
+   if (!snapshot)
+      return;
+
+   g_free(snapshot->usb_hiddev_name);
+   g_free(snapshot->drm_connector);
+   memset(snapshot, 0, sizeof(*snapshot));
+}
+
 /** Tests if 2 #Display_Ref instances specify the same path to the
  *  display.
  *

@@ -190,16 +190,17 @@ adjust_sleep_time(
    Per_Display_Data * pdd = NULL;
    int cur_loop_null_msg_ct = 0;
    int busno = -1;
+   Display_Ref_Snapshot snapshot;
 
-   dref_lock(dh->dref);
-   pdd = dh->dref->pdd;
+   dref_snapshot(dh->dref, &snapshot);
+   pdd = snapshot.pdd;
    if (pdd) {
       cur_loop_null_msg_ct = pdd->cur_loop_null_msg_ct;
    }
-   if (dh->dref->io_path.io_mode == DDCA_IO_I2C) {
-      busno = dh->dref->io_path.path.i2c_busno;
+   if (snapshot.io_path.io_mode == DDCA_IO_I2C) {
+      busno = snapshot.io_path.path.i2c_busno;
    }
-   dref_unlock(dh->dref);
+   dref_snapshot_clear(&snapshot);
 
    double dsa_multiplier = pdd_get_adjusted_sleep_multiplier(pdd);
    // hack to test conjecture that dynamic sleep can set post write sleep time time low
@@ -299,11 +300,9 @@ void tuned_sleep_with_trace(
    assert(dh);
    assert( (event_type != SE_SPECIAL && special_sleep_time_millis == 0) ||
            (event_type == SE_SPECIAL && special_sleep_time_millis >  0) );
-   DDCA_IO_Mode io_mode;
-
-   dref_lock(dh->dref);
-   io_mode = dh->dref->io_path.io_mode;
-   dref_unlock(dh->dref);
+   Display_Ref_Snapshot snapshot;
+   dref_snapshot(dh->dref, &snapshot);
+   DDCA_IO_Mode io_mode = snapshot.io_path.io_mode;
 
    assert(io_mode == DDCA_IO_I2C);
 
@@ -318,19 +317,15 @@ void tuned_sleep_with_trace(
          adjust_sleep_time(dh, event_type, spec_sleep_time_millis, msg, &null_adjustment_added);
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
          "After adjust_sleep_time(), adjusted_sleep_time_millis = %d", adjusted_sleep_time_millis);
-   Per_Display_Data * pdd = NULL;
+   Per_Display_Data * pdd = snapshot.pdd;
    int busno = -1;
    int cur_loop_null_msg_ct = 0;
-
-   dref_lock(dh->dref);
-   pdd = dh->dref->pdd;
    if (pdd) {
       cur_loop_null_msg_ct = pdd->cur_loop_null_msg_ct;
    }
-   if (dh->dref->io_path.io_mode == DDCA_IO_I2C) {
-      busno = dh->dref->io_path.path.i2c_busno;
+   if (snapshot.io_path.io_mode == DDCA_IO_I2C) {
+      busno = snapshot.io_path.path.i2c_busno;
    }
-   dref_unlock(dh->dref);
 
    if (null_adjustment_added)
       pdd->cur_loop_null_adjustment_occurred = true;
@@ -375,6 +370,8 @@ void tuned_sleep_with_trace(
        pdd->total_sleep_time_millis += adjusted_sleep_time_millis;
    }
 
+      dref_snapshot_clear(&snapshot);
+
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
@@ -398,18 +395,16 @@ void check_deferred_sleep(
 {
    bool debug = false;
    uint64_t curtime = cur_realtime_nanosec();
-   uint64_t next_i2c_io_after = 0;
+   Display_Ref_Snapshot snapshot;
+
+   dref_snapshot(dh->dref, &snapshot);
 
    DBGTRC_STARTING(debug, TRACE_GROUP,"Checking from %s() at line %d in file %s", func, lineno, filename);
-   dref_lock(dh->dref);
-   next_i2c_io_after = dh->dref->next_i2c_io_after;
-   dref_unlock(dh->dref);
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "curtime=%"PRIu64", next_i2c_io_after=%"PRIu64,
-                                 curtime / (1000*1000), next_i2c_io_after/(1000*1000));
-   Display_Ref * dref = dh->dref;
-   Per_Display_Data * pdd = dref->pdd;
-   if (next_i2c_io_after > curtime) {
-      int sleep_time = (next_i2c_io_after - curtime)/ (1000*1000);
+                                 curtime / (1000*1000), snapshot.next_i2c_io_after/(1000*1000));
+   Per_Display_Data * pdd = snapshot.pdd;
+   if (snapshot.next_i2c_io_after > curtime) {
+      int sleep_time = (snapshot.next_i2c_io_after - curtime)/ (1000*1000);
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Sleeping for %d milliseconds", sleep_time);
       //  sleep_millis_with_trace(sleep_time, func, lineno, filename, "deferred");
       SLEEP_MILLIS_TRACEABLE(sleep_time, "deferred");
@@ -419,6 +414,8 @@ void check_deferred_sleep(
    else {
       DBGTRC_DONE(debug, TRACE_GROUP, "No sleep necessary");
    }
+
+   dref_snapshot_clear(&snapshot);
 }
 
 

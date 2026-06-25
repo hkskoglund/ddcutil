@@ -78,39 +78,6 @@ bool simulate_null_msg_means_unsupported = false;
 static GHashTable * open_displays = NULL;
 static GMutex open_displays_mutex;
 
-typedef struct {
-    DDCA_IO_Path io_path;
-    void *detail;
-    int usb_bus;
-    int usb_device;
-    char *hiddev_name;
-    bool disconnected;
-    Monitor_Model_Key mmk;
-} Dref_Snapshot;
-
-static inline Dref_Snapshot
-dref_snapshot(Display_Ref *dref)
-{
-   Dref_Snapshot s = {0};
-
-    dref_lock(dref);
-
-    s.io_path      = dref->io_path;
-    s.detail       = dref->detail;
-    s.usb_bus      = dref->usb_bus;
-    s.usb_device   = dref->usb_device;
-    s.hiddev_name  = dref->usb_hiddev_name;
-    s.disconnected = dref->disconnected;
-
-    if (dref->mmid)
-        s.mmk = *dref->mmid;
-
-    dref_unlock(dref);
-
-    return s;
-}
-
-
 DDCA_Status
 ddc_validate_display_handle2(Display_Handle * dh) {
    const bool debug = false;
@@ -519,15 +486,19 @@ ddc_open_display(Display_Ref *dref,
     /*
      * ONLY CHANGE: snapshot once
      */
-    Dref_Snapshot s = dref_snapshot(dref);
+    Display_Ref_Snapshot s;
+    dref_snapshot(dref, &s);
 
     if (s.disconnected) {
+       dref_snapshot_clear(&s);
         return ERRINFO_NEW(DDCRC_DISCONNECTED, "disconnected");
     }
 
     err = wait_for_drm_connector(dref, debug);
-    if (err)
+    if (err) {
+       dref_snapshot_clear(&s);
         return err;
+    }
 
     switch (s.io_path.io_mode) {
 
@@ -547,9 +518,9 @@ ddc_open_display(Display_Ref *dref,
     case DDCA_IO_USB:
         DBGTRC_NOPREFIX(debug, TRACE_GROUP,
             "Opening USB %s",
-            s.hiddev_name ? s.hiddev_name : "(unknown)");
+             s.usb_hiddev_name ? s.usb_hiddev_name : "(unknown)");
 
-         err = open_usb_display(dref, s.hiddev_name, callopts, &fd, debug);
+          err = open_usb_display(dref, s.usb_hiddev_name, callopts, &fd, debug);
         break;
 
     default:
@@ -562,6 +533,8 @@ ddc_open_display(Display_Ref *dref,
         dh = create_base_display_handle(fd, dref);
          finalize_display_registration(dh, dref, s.io_path, s.detail, debug);
     }
+
+     dref_snapshot_clear(&s);
 
     *dh_loc = dh;
 
@@ -613,20 +586,13 @@ ddc_close_display(Display_Handle *dh)
         goto cleanup;
     }
 
-     DDCA_IO_Path io_path;
-     char *usb_hiddev_name = NULL;
+     Display_Ref_Snapshot snapshot;
+     dref_snapshot(dref, &snapshot);
 
-     dref_lock(dref);
-     io_path = dref->io_path;
-     if (io_path.io_mode == DDCA_IO_USB && dref->usb_hiddev_name) {
-        usb_hiddev_name = g_strdup(dref->usb_hiddev_name);
-     }
-     dref_unlock(dref);
-
-     switch (io_path.io_mode) {
+     switch (snapshot.io_path.io_mode) {
 
     case DDCA_IO_I2C:
-         rc = i2c_close_bus(io_path.path.i2c_busno,
+         rc = i2c_close_bus(snapshot.io_path.path.i2c_busno,
                            dh->fd,
                            CALLOPT_NONE);
         break;
@@ -634,7 +600,7 @@ ddc_close_display(Display_Handle *dh)
     case DDCA_IO_USB:
 #ifdef ENABLE_USB
         rc = usb_close_device(dh->fd,
-                               usb_hiddev_name,
+                               snapshot.usb_hiddev_name,
                               CALLOPT_NONE);
 #else
         rc = DDCRC_INVALID_OPERATION;
@@ -646,7 +612,7 @@ ddc_close_display(Display_Handle *dh)
         break;
     }
 
-    g_free(usb_hiddev_name);
+   dref_snapshot_clear(&snapshot);
 
     if (rc != 0) {
         err = ERRINFO_NEW(rc, "device close failed");

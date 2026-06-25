@@ -569,9 +569,10 @@ find_dref_by_dsel(
             }
              bool dpms_sleep = false;
              if (dref) {
-                dref_lock(dref);
-                dpms_sleep = (dref->flags & DREF_DPMS_SUSPEND_STANDBY_OFF);
-                dref_unlock(dref);
+                 Display_Ref_Snapshot dref_state;
+                 dref_snapshot(dref, &dref_state);
+                 dpms_sleep = (dref_state.flags & DREF_DPMS_SUSPEND_STANDBY_OFF);
+                 dref_snapshot_clear(&dref_state);
              }
              if (dpms_sleep) {
                // should go nowhere, but just in case:
@@ -716,10 +717,10 @@ execute_cmd_with_optional_display_handle(
          main_rc = EXIT_FAILURE;
       }
       else {
-          DDCA_IO_Mode io_mode;
-          dref_lock(dh->dref);
-          io_mode = dh->dref->io_path.io_mode;
-          dref_unlock(dh->dref);
+          Display_Ref_Snapshot dref_state;
+          dref_snapshot(dh->dref, &dref_state);
+          DDCA_IO_Mode io_mode = dref_state.io_path.io_mode;
+          dref_snapshot_clear(&dref_state);
 
           if (io_mode == DDCA_IO_USB) {
              f0printf(fout(), "SCS command is not supported for USB devices\n");

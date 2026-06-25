@@ -293,10 +293,11 @@ dw_create_display_status_event(
 
    bool ddc_working = false;
    if (dref) {
-      dref_lock(dref);
-      evt.io_path = dref->io_path;
-      ddc_working = (dref->flags & DREF_DDC_COMMUNICATION_WORKING);
-      dref_unlock(dref);
+      Display_Ref_Snapshot dref_state;
+      dref_snapshot(dref, &dref_state);
+      evt.io_path = dref_state.io_path;
+      ddc_working = (dref_state.flags & DREF_DDC_COMMUNICATION_WORKING);
+      dref_snapshot_clear(&dref_state);
    }
 
    if (connector_name) {
@@ -438,13 +439,11 @@ void dw_emit_display_status_event(
 {
    bool debug = false;
    if (dref) {
-   int dispno = DISPNO_INVALID;
-   bool disconnected = false;
-
-   dref_lock(dref);
-   dispno = dref->dispno;
-   disconnected = dref->disconnected;
-   dref_unlock(dref);
+      Display_Ref_Snapshot dref_state;
+      dref_snapshot(dref, &dref_state);
+      int dispno = dref_state.dispno;
+      bool disconnected = dref_state.disconnected;
+      dref_snapshot_clear(&dref_state);
 
       DBGTRC_STARTING(debug, TRACE_GROUP, "dref=%p->%s, dispno=%d, disconnected=%s, event_type=%d=%s, connector_name=%s",
         dref, dref_reprx_t(dref), dispno, sbool(disconnected),

@@ -144,10 +144,10 @@ dw_add_display_by_businfo(I2C_Bus_Info *businfo)
 
       if (err && err->status_code == DDCRC_DISCONNECTED) {
 
-          bool disconnected = false;
-          dref_lock(dref);
-          disconnected = dref->disconnected;
-          dref_unlock(dref);
+            Display_Ref_Snapshot dref_state;
+            dref_snapshot(dref, &dref_state);
+            bool disconnected = dref_state.disconnected;
+            dref_snapshot_clear(&dref_state);
 
           assert(disconnected);
 
@@ -157,10 +157,12 @@ dw_add_display_by_businfo(I2C_Bus_Info *businfo)
       }
       else {
 
-          bool ddc_working = false;
+           Display_Ref_Snapshot dref_state;
+           dref_snapshot(dref, &dref_state);
+           bool ddc_working = (dref_state.flags & DREF_DDC_COMMUNICATION_WORKING);
+           dref_snapshot_clear(&dref_state);
 
-          dref_lock(dref);
-          ddc_working = (dref->flags & DREF_DDC_COMMUNICATION_WORKING);
+           dref_lock(dref);
           if (!ddc_working)
              dref->dispno = DISPNO_INVALID;
           else
@@ -214,11 +216,10 @@ Display_Ref * dw_remove_display_by_businfo(I2C_Bus_Info * businfo) {
    // Using a forward loop with index adjustment is also an option.
    for (int ndx = 0; ndx < all_display_refs->len; ) {
       Display_Ref * cur_dref = g_ptr_array_index(all_display_refs, ndx);
-       DDCA_IO_Path io_path;
-
-       dref_lock(cur_dref);
-       io_path = cur_dref->io_path;
-       dref_unlock(cur_dref);
+       Display_Ref_Snapshot dref_state;
+       dref_snapshot(cur_dref, &dref_state);
+       DDCA_IO_Path io_path = dref_state.io_path;
+       dref_snapshot_clear(&dref_state);
 
        if (io_path.io_mode == DDCA_IO_I2C && io_path.path.i2c_busno == busno) {
          mark_display_ref_removed(cur_dref); // Mark as disconnected
