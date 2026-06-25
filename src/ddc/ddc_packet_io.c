@@ -91,7 +91,7 @@ typedef struct {
 static inline Dref_Snapshot
 dref_snapshot(Display_Ref *dref)
 {
-    Dref_Snapshot s;
+   Dref_Snapshot s = {0};
 
     dref_lock(dref);
 
@@ -179,39 +179,56 @@ static const char * ddc_transport_tag(Display_Handle * dh) {
       return "unknown";
    }
 
-   if (dh->dref->io_path.io_mode == DDCA_IO_USB) {
+   Display_Ref *dref = dh->dref;
+   DDCA_IO_Mode io_mode;
+   int busno = -1;
+   uint32_t bus_flags = 0;
+   char *connector_name = NULL;
+
+   dref_lock(dref);
+   io_mode = dref->io_path.io_mode;
+   if (io_mode == DDCA_IO_I2C) {
+      busno = dref->io_path.path.i2c_busno;
+      I2C_Bus_Info *businfo = (I2C_Bus_Info *) dref->detail;
+      if (businfo && memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0) {
+         bus_flags = businfo->flags;
+         if (businfo->drm_connector_name) {
+            connector_name = g_strdup(businfo->drm_connector_name);
+         }
+      }
+   }
+   dref_unlock(dref);
+
+   if (io_mode == DDCA_IO_USB) {
       return "usb";
    }
 
-   if (dh->dref->io_path.io_mode != DDCA_IO_I2C) {
+   if (io_mode != DDCA_IO_I2C) {
+      g_free(connector_name);
       return "unknown";
    }
 
-   I2C_Bus_Info * businfo = (I2C_Bus_Info *) dh->dref->detail;
    bool is_dp_mst = false;
    bool is_dp_aux = false;
 
-   if (businfo && memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0) {
-      if (businfo->flags & I2C_BUS_MST) {
+   if (bus_flags & I2C_BUS_MST) {
+      is_dp_mst = true;
+   }
+
+   if (!is_dp_mst && connector_name) {
+      if (strstr(connector_name, "DPMST")) {
          is_dp_mst = true;
       }
-
-      if (!is_dp_mst && businfo->drm_connector_name) {
-         if (strstr(businfo->drm_connector_name, "DPMST")) {
-            is_dp_mst = true;
-         }
-         else if (ascii_strcasestr(businfo->drm_connector_name, "aux")) {
-            is_dp_aux = true;
-         }
-      }
-
-      if (businfo->flags & I2C_BUS_DPAUX) {
+      else if (ascii_strcasestr(connector_name, "aux")) {
          is_dp_aux = true;
       }
    }
 
+   if (bus_flags & I2C_BUS_DPAUX) {
+      is_dp_aux = true;
+   }
+
    if (!is_dp_mst) {
-      int busno = dh->dref->io_path.path.i2c_busno;
       char fn[64];
       g_snprintf(fn, sizeof(fn), "/sys/bus/i2c/devices/i2c-%d/name", busno);
       char * name = file_get_first_line(fn, false);
@@ -225,6 +242,8 @@ static const char * ddc_transport_tag(Display_Handle * dh) {
          free(name);
       }
    }
+
+   g_free(connector_name);
 
    if (is_dp_mst) {
       return "dp-mst";
@@ -309,10 +328,25 @@ bool remove_open_display_for_current_thread(Display_Handle * dh) {
 static Error_Info *
 wait_for_drm_connector(Display_Ref *dref, bool debug)
 {
-   const char * driver_name = dref_get_i2c_driver(dref);
-   
+   char *driver_name = NULL;
+   char *drm_connector = NULL;
+
+   dref_lock(dref);
+   if (dref->io_path.io_mode == DDCA_IO_I2C) {
+      I2C_Bus_Info *businfo = dref->detail;
+      if (businfo && businfo->driver) {
+         driver_name = g_strdup(businfo->driver);
+      }
+   }
+   if (dref->drm_connector) {
+      drm_connector = g_strdup(dref->drm_connector);
+   }
+   dref_unlock(dref);
+
    if (!driver_name || !is_drm_conformant_driver(driver_name) ||
-       !dref->drm_connector || strlen(dref->drm_connector) == 0) {
+       !drm_connector || strlen(drm_connector) == 0) {
+      g_free(driver_name);
+      g_free(drm_connector);
       return NULL; // Not applicable, proceed
    }
 
@@ -323,16 +357,19 @@ wait_for_drm_connector(Display_Ref *dref, bool debug)
 
    for (int tryct = 0; tryct < max_tries; tryct++) {
       char *status = NULL;
-      RPT_ATTR_TEXT(-1, &status, "/sys/class/drm", dref->drm_connector, "status");
+       RPT_ATTR_TEXT(-1, &status, "/sys/class/drm", drm_connector, "status");
       const bool disconnected = (status && streq(status, "disconnected"));
       free(status);
 
-      if (!disconnected)
+       if (!disconnected) {
+          g_free(driver_name);
+          g_free(drm_connector);
          return NULL; // Success, monitor is awake
+       }
 
       if (tryct < max_tries - 1) {
          char *patience_msg = g_strdup_printf("DRM connector %s status disconnected (%s), try %d of %d",
-                                              dref->drm_connector,
+                                               drm_connector,
                                               (elapsed_ms < post_resume_delay_millisec) ? "system recently resumed" : "standard check",
                                               tryct + 1, max_tries);
          SLEEP_MILLIS_WITH_SYSLOG(1000, "%s", patience_msg);
@@ -340,9 +377,14 @@ wait_for_drm_connector(Display_Ref *dref, bool debug)
       } else {
          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "%s still disconnected", dref_reprx_t(dref));
          SYSLOG2(DDCA_SYSLOG_WARNING, "%s still disconnected", dref_reprx_t(dref));
+          g_free(driver_name);
+          g_free(drm_connector);
          return ERRINFO_NEW(DDCRC_DISCONNECTED, "Display disconnected");
       }
    }
+
+    g_free(driver_name);
+    g_free(drm_connector);
    return NULL;
 }
 
