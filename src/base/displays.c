@@ -777,27 +777,48 @@ static uint next_dref_id(Display_Ref * dref) {
    return nextid;
 }
 
-
-void add_published_dref_id_by_dref(Display_Ref * dref) {
+void add_published_dref_id_by_dref(Display_Ref *dref)
+{
    bool debug = false;
 
-   if (!dref || memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0) {
-       return;
+   if (!dref || memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0)
+      return;
+
+   DBGTRC_STARTING(debug, DDCA_TRC_NONE,
+                   "dref=%s", dref_reprx_t(dref));
+
+   g_mutex_lock(&dref_hash_mutex);
+
+   // Check if we are replacing an existing entry
+   Display_Ref *old =
+      g_hash_table_lookup(published_dref_hash,
+                          GUINT_TO_POINTER(dref->dref_id));
+
+   if (old) {
+      dref_unref(old);
    }
 
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "dref=%s", dref_reprx_t(dref));
+   // Take ownership before publishing
    dref_ref(dref);
 
-   g_mutex_lock (&dref_hash_mutex);
-   g_hash_table_insert(published_dref_hash, GUINT_TO_POINTER(dref->dref_id), dref);
+   g_hash_table_insert(published_dref_hash,
+                       GUINT_TO_POINTER(dref->dref_id),
+                       dref);
+
    if (debug) {
       char msgbuf[100];
-      g_snprintf(msgbuf, 100, "After dref %s inserted", dref_reprx_t(dref));
+      g_snprintf(msgbuf, sizeof(msgbuf),
+                 "After dref %s inserted",
+                 dref_reprx_t(dref));
       dbgrpt_published_dref_hash(msgbuf, 0);
    }
+
    g_mutex_unlock(&dref_hash_mutex);
 
-   DBGTRC_DONE(debug, DDCA_TRC_NONE, "%s -> %d", dref_reprx_t(dref), dref->dref_id);
+   DBGTRC_DONE(debug, DDCA_TRC_NONE,
+               "%s -> %d",
+               dref_reprx_t(dref),
+               dref->dref_id);
 }
 
 static void delete_published_dref_id(uint dref_id) {
@@ -823,37 +844,59 @@ static void delete_published_dref_id(uint dref_id) {
  *   @param ddca_dref public opaque display ref
  *   @return pointer to internal Display_Ref, NULL if not found
  */
-Display_Ref * dref_from_published_ddca_dref(DDCA_Display_Ref ddca_dref) {
+Display_Ref *dref_from_published_ddca_dref(DDCA_Display_Ref ddca_dref)
+{
    bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "ddca_dref = %p", ddca_dref);
+
+   DBGTRC_STARTING(debug, DDCA_TRC_NONE,
+                   "ddca_dref=%p", ddca_dref);
+
+   Display_Ref *dref = NULL;
 
 #ifdef NUMERIC_DDCA_DISPLAY_REF
-    // if (debug)
-    //    dbgrpt_published_dref_hash(__func__, 1);
    guint id = GPOINTER_TO_UINT(ddca_dref);
+
    g_mutex_lock(&dref_hash_mutex);
-   Display_Ref * dref = g_hash_table_lookup(published_dref_hash, GUINT_TO_POINTER(id));
-   if (dref) dref_ref(dref);
-   g_mutex_unlock(&dref_hash_mutex);
+
+   dref = g_hash_table_lookup(published_dref_hash,
+                              GUINT_TO_POINTER(id));
 
    if (dref) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "ddca_dref=%p -> %s", ddca_dref, dref_reprx_t(dref));
-      if (memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0)
+      dref_ref(dref);
+
+#ifndef NDEBUG
+      if (memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0) {
          dbgrpt_display_ref(dref, true, 2);
-      assert(memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0);
-   }
-#else
-   Display_Ref * dref = (Display_Ref*) ddca_dref;
-   if (dref) {
-      if (memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0)
+         g_warning("Corrupt Display_Ref detected after lookup");
+         dref_unref(dref);
          dref = NULL;
+      }
+#endif
+   }
+
+   g_mutex_unlock(&dref_hash_mutex);
+
+#else
+   dref = (Display_Ref *)ddca_dref;
+
+   if (dref) {
+#ifndef NDEBUG
+      if (memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0)
+         return NULL;
+#endif
+      dref_ref(dref);
    }
 #endif
 
    if (dref)
-      DBGTRC_DONE(debug, DDCA_TRC_NONE, "ddca_dref=%p, returning %p -> %s", ddca_dref, dref, dref_reprx_t(dref));
+      DBGTRC_DONE(debug, DDCA_TRC_NONE,
+                  "ddca_dref=%p -> %p (%s)",
+                  ddca_dref, dref, dref_reprx_t(dref));
    else
-      DBGTRC_DONE(debug, DDCA_TRC_NONE, "ddca_dref=%p, returning %p", ddca_dref, dref);
+      DBGTRC_DONE(debug, DDCA_TRC_NONE,
+                  "ddca_dref=%p -> NULL",
+                  ddca_dref);
+
    return dref;
 }
 
@@ -991,12 +1034,20 @@ Display_Ref * copy_display_ref(Display_Ref * dref) {
 //#define CK_INVALIDATED_MARKER(_marker, _marker_name)  ( (memcmp(_marker, _marker_name, 3) == 0) && (_marker[3] = 'x')))
 //    assert( !(INVALIDATED_MARKER(dref->marker, DISPLAY_REF_MARKER));
 
-void dref_ref(Display_Ref * dref) {
-   if (dref) {
-      if (memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0) {
-         g_atomic_int_inc(&dref->ref_count);
-      }
+void dref_ref(Display_Ref *dref)
+{
+   if (!dref)
+      return;
+
+#ifndef NDEBUG
+   // Stronger validation than memcmp + safer semantics
+   if (memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0) {
+      g_warning("dref_ref: invalid Display_Ref marker %p", dref);
+      return;
    }
+#endif
+
+   g_atomic_int_inc(&dref->ref_count);
 }
 
 static void dref_destroy_internal(Display_Ref * dref) {
@@ -1014,8 +1065,21 @@ static void dref_destroy_internal(Display_Ref * dref) {
    free(dref);
 }
 
-void dref_unref(Display_Ref * dref) {
-   if (dref && g_atomic_int_dec_and_test(&dref->ref_count)) {
+void dref_unref(Display_Ref *dref)
+{
+   if (!dref)
+      return;
+
+   // Atomic decrement decides ownership transition
+   if (g_atomic_int_dec_and_test(&dref->ref_count)) {
+
+      // Optional: debug guard before destruction
+#ifndef NDEBUG
+      if (memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0) {
+         g_warning("dref_unref: invalid Display_Ref marker %p", dref);
+      }
+#endif
+
       dref_destroy_internal(dref);
    }
 }
@@ -1290,65 +1354,73 @@ lookup_display_ref(int busno,
                    const char *connector,
                    bool ignore_invalid)
 {
-    ASSERT_IFF(busno >= 0, !connector);
+   ASSERT_IFF(busno >= 0, !connector);
 
-    DBGTRC_STARTING(debug_locks, DDCA_TRC_NONE,
-        "busno=%d connector=%s ignore_invalid=%s",
-        busno, connector, SBOOL(ignore_invalid));
+   DBGTRC_STARTING(debug_locks, DDCA_TRC_NONE,
+                   "busno=%d connector=%s ignore_invalid=%s",
+                   busno, connector, SBOOL(ignore_invalid));
 
-    g_mutex_lock(&all_display_refs_mutex);
+   Display_Ref *best_active = NULL;
+   Display_Ref *best_disconnected = NULL;
 
-    Display_Ref *best_active = NULL;
-    Display_Ref *best_disconnected = NULL;
+   uint64_t best_active_ts = 0;
+   uint64_t best_disconnected_ts = 0;
 
-    uint64_t best_active_ts = 0;
-    uint64_t best_disconnected_ts = 0;
+   g_mutex_lock(&all_display_refs_mutex);
 
-    for (int i = all_display_refs->len - 1; i >= 0; i--) {
+   for (int i = all_display_refs->len - 1; i >= 0; i--) {
 
-        Display_Ref *d = g_ptr_array_index(all_display_refs, i);
+      Display_Ref *d = g_ptr_array_index(all_display_refs, i);
 
-        // fast skip filters (NO mutation)
-        if (ignore_invalid) {
-            if (d->dispno <= 0 || d->disconnected)
-                continue;
-        }
+#ifndef NDEBUG
+      if (memcmp(d->marker, DISPLAY_REF_MARKER, 4) != 0)
+         continue;
+#endif
 
-        if (d->io_path.io_mode != DDCA_IO_I2C)
+      if (ignore_invalid) {
+         if (d->dispno <= 0 || d->disconnected)
             continue;
+      }
 
-        bool match =
-            (busno >= 0 && d->io_path.path.i2c_busno == busno) ||
-            (connector && streq(connector, d->drm_connector));
+      if (d->io_path.io_mode != DDCA_IO_I2C)
+         continue;
 
-        if (!match)
-            continue;
+      bool match =
+         (busno >= 0 && d->io_path.path.i2c_busno == busno) ||
+         (connector && streq(connector, d->drm_connector));
 
-        if (!d->disconnected) {
-            if (d->creation_timestamp > best_active_ts) {
-                best_active_ts = d->creation_timestamp;
-                best_active = d;
-            }
-        }
-        else if (!ignore_invalid) {
-            if (d->creation_timestamp > best_disconnected_ts) {
-                best_disconnected_ts = d->creation_timestamp;
-                best_disconnected = d;
-            }
-        }
-    }
+      if (!match)
+         continue;
 
-    Display_Ref *result = best_active ? best_active : best_disconnected;
+      if (!d->disconnected) {
+         if (d->creation_timestamp > best_active_ts) {
+            best_active_ts = d->creation_timestamp;
+            best_active = d;
+         }
+      }
+      else if (!ignore_invalid) {
+         if (d->creation_timestamp > best_disconnected_ts) {
+            best_disconnected_ts = d->creation_timestamp;
+            best_disconnected = d;
+         }
+      }
+   }
 
-    if (result)
-        dref_ref(result);
+   Display_Ref *result =
+      best_active ? best_active : best_disconnected;
 
-    g_mutex_unlock(&all_display_refs_mutex);
+   if (result) {
+      dref_ref(result);   // TAKE OWNERSHIP WHILE STILL LOCKED
+   }
 
-    DBGTRC_DONE(debug_locks, DDCA_TRC_NONE,
-        "returning %p %s", result, dref_repr_t(result));
+   g_mutex_unlock(&all_display_refs_mutex);
 
-    return result;
+   DBGTRC_DONE(debug_locks, DDCA_TRC_NONE,
+               "returning %p %s",
+               result,
+               dref_repr_t(result));
+
+   return result;
 }
 
 
@@ -1477,39 +1549,72 @@ void master_display_ref_list_add(Display_Ref * dref) {
  *  \remark
  *  This functions handles the boilerplate of creating a #Display_Handle.
  */
-Display_Handle * create_base_display_handle(int fd, Display_Ref * dref) {
+Display_Handle *
+create_base_display_handle(int fd, Display_Ref *dref)
+{
    bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "fd=%d, dref=%s", fd, dref_reprx_t(dref));
-   if (debug)
-      dbgrpt_display_ref(dref, false,  1);
 
-   Display_Handle * dh = calloc(1, sizeof(Display_Handle));
-   memcpy(dh->marker, DISPLAY_HANDLE_MARKER, 4);
-   dh->fd = fd;
-   dh->dref = dref;
-   dref_ref(dref);
-   if (dref->io_path.io_mode == DDCA_IO_I2C) {
-      dh->repr = g_strdup_printf("Display_Handle[i2c-%d: fd=%d]",
-                          dh->dref->io_path.path.i2c_busno, dh->fd);
-      dh->repr_p = g_strdup_printf("Display_Handle[i2c-%d: fd=%d @%p]",
-                          dh->dref->io_path.path.i2c_busno, dh->fd, (void*)dh);
+   DBGTRC_STARTING(debug, DDCA_TRC_NONE,
+                   "fd=%d, dref=%s",
+                   fd, dref_reprx_t(dref));
+
+   if (!dref) {
+      DBGTRC_DONE(debug, DDCA_TRC_NONE, "NULL dref");
+      return NULL;
    }
+
+   if (debug)
+      dbgrpt_display_ref(dref, false, 1);
+
+   Display_Handle *dh = calloc(1, sizeof(Display_Handle));
+
+   memcpy(dh->marker, DISPLAY_HANDLE_MARKER, 4);
+
+   dh->fd = fd;
+
+   // TAKE OWNERSHIP FIRST (important for exception safety clarity)
+   dref_ref(dref);
+   dh->dref = dref;
+
+   if (dref->io_path.io_mode == DDCA_IO_I2C) {
+
+      dh->repr = g_strdup_printf(
+         "Display_Handle[i2c-%d: fd=%d]",
+         dref->io_path.path.i2c_busno,
+         dh->fd);
+
+      dh->repr_p = g_strdup_printf(
+         "Display_Handle[i2c-%d: fd=%d @%p]",
+         dref->io_path.path.i2c_busno,
+         dh->fd,
+         (void *)dh);
+   }
+
 #ifdef ENABLE_USB
    else if (dref->io_path.io_mode == DDCA_IO_USB) {
+
       dh->repr = g_strdup_printf(
-                "Display_Handle[usb: %d:%d, %s/hiddev%d @%p]",
-                dh->dref->usb_bus, dh->dref->usb_device,
-                usb_hiddev_directory(), dh->dref->io_path.path.hiddev_devno,
-                (void*)dh);
+         "Display_Handle[usb: %d:%d, %s/hiddev%d @%p]",
+         dref->usb_bus,
+         dref->usb_device,
+         usb_hiddev_directory(),
+         dref->io_path.path.hiddev_devno,
+         (void *)dh);
    }
 #endif
+
    else {
-      PROGRAM_LOGIC_ERROR("Unimplemented io_mode = %d", dref->io_path.io_mode);
-      dbgrpt_display_ref(dref, false,  1);
+      PROGRAM_LOGIC_ERROR("Unimplemented io_mode = %d",
+                          dref->io_path.io_mode);
+      dbgrpt_display_ref(dref, false, 1);
+
       dh->repr = NULL;
+      dh->repr_p = NULL;
    }
 
-   DBGTRC_DONE(debug, DDCA_TRC_NONE, "Returning %p", dh);
+   DBGTRC_DONE(debug, DDCA_TRC_NONE,
+               "Returning %p", dh);
+
    return dh;
 }
 

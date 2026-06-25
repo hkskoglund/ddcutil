@@ -317,65 +317,98 @@ dw_create_display_status_event(
  *  @param  evt The event to emit.
  */
 void dw_emit_display_status_record(
-      DW_Context * ctx,
-      DDCA_Display_Status_Event  evt,
-      Display_Ref * dref)
+   DW_Context *ctx,
+   DDCA_Display_Status_Event evt,
+   Display_Ref *dref)
 {
    bool debug = false;
 
    g_mutex_lock(&display_detection_callbacks_mutex);
-   if (subsystem_state != STATUS_EVENTS_RUNNING || 
-       (ctx->watch_cancellable && g_cancellable_is_cancelled(ctx->watch_cancellable))) {
-      // Note: we do NOT unref dref here as the caller retains ownership.
+
+   if (subsystem_state != STATUS_EVENTS_RUNNING ||
+       (ctx->watch_cancellable &&
+        g_cancellable_is_cancelled(ctx->watch_cancellable))) {
+
       atomic_fetch_add(&dropped_events, 1);
       g_mutex_unlock(&display_detection_callbacks_mutex);
       return;
    }
 
-   DBGTRC_STARTING(debug, TRACE_GROUP, "evt=%s", display_status_event_repr_t(evt));
-   SYSLOG2(DDCA_SYSLOG_NOTICE, "Emitting %s",  display_status_event_repr_t(evt));
+   DBGTRC_STARTING(debug, TRACE_GROUP,
+                   "evt=%s",
+                   display_status_event_repr_t(evt));
+
+   SYSLOG2(DDCA_SYSLOG_NOTICE,
+           "Emitting %s",
+           display_status_event_repr_t(evt));
 
    if (callback_pool && display_detection_callbacks) {
-      guint callback_ct = display_detection_callbacks->len;
-      if (callback_ct > 0) {
-         // Increment first, and decrement on failure to ensure exception-safe accounting.
-         // This must be done while holding the mutex.
-         in_flight_callbacks += callback_ct;
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Queuing %d callback invocations", callback_ct);
-         for (guint ndx = 0; ndx < callback_ct; ndx++)  {
-            Callback_Queue_Entry * cqe = g_new0(Callback_Queue_Entry, 1);
 
-            memcpy(cqe->marker, CALLBACK_QUEUE_ENTRY_MARKER, 4);
+      guint callback_ct = display_detection_callbacks->len;
+
+      if (callback_ct > 0) {
+
+         in_flight_callbacks += callback_ct;
+
+         SYSLOG2(DDCA_SYSLOG_NOTICE,
+                 "Queuing %d callback invocations",
+                 callback_ct);
+
+         g_mutex_unlock(&display_detection_callbacks_mutex);
+
+         for (guint ndx = 0; ndx < callback_ct; ndx++) {
+
+            Callback_Queue_Entry *cqe =
+               g_new0(Callback_Queue_Entry, 1);
+
+            memcpy(cqe->marker,
+                   CALLBACK_QUEUE_ENTRY_MARKER, 4);
+
             cqe->event = evt;
-            cqe->func = (DDCA_Display_Status_Callback_Func) g_ptr_array_index(display_detection_callbacks, ndx);
+            cqe->func =
+               (DDCA_Display_Status_Callback_Func)
+               g_ptr_array_index(display_detection_callbacks, ndx);
+
             cqe->dref = dref;
 
-            if (dref) {
-               dref_ref(dref); // Each entry holds its own reference
-            }
+            if (dref)
+               dref_ref(dref);
 
-            GError * error = NULL;
+            GError *error = NULL;
+
             if (!g_thread_pool_push(callback_pool, cqe, &error)) {
-               SYSLOG2(DDCA_SYSLOG_ERROR, "Failed to push task to callback pool: %s", 
-                       error ? error->message : "Unknown error");
-               if (error) {
+
+               SYSLOG2(DDCA_SYSLOG_ERROR,
+                       "Failed to push task: %s",
+                       error ? error->message : "Unknown");
+
+               if (error)
                   g_error_free(error);
-               }
-               // Rollback the counter for this failed push
+
                in_flight_callbacks--;
-               if (in_flight_callbacks == 0) {
-                  g_cond_signal(&callback_idle_cond);
-               }
+
+               if (dref)
+                  dref_unref(dref);   // FIX: release ref on failure
+
                dw_free_callback_queue_entry(cqe);
+
+               if (in_flight_callbacks == 0)
+                  g_cond_signal(&callback_idle_cond);
             }
-            // If push succeeded, in_flight_callbacks remains incremented.
          }
+
+         DBGTRC_DONE(debug, TRACE_GROUP,
+                     "Queued %u event callback(s)",
+                     callback_ct);
+         return;
       }
-      DBGTRC_DONE(debug, TRACE_GROUP, "Queued %u event callback(s)", callback_ct);
-   } else {
-      atomic_fetch_add(&dropped_events, 1);
-      DBGTRC_DONE(debug, TRACE_GROUP, "Status events subsystem inactive or shutting down. Dropping event.");
    }
+
+   atomic_fetch_add(&dropped_events, 1);
+
+   DBGTRC_DONE(debug, TRACE_GROUP,
+               "Status events subsystem inactive or shutting down. Dropping event.");
+
    g_mutex_unlock(&display_detection_callbacks_mutex);
 }
 
