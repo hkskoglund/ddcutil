@@ -33,7 +33,6 @@
 #include "base/build_timestamp.h"
 #include "base/core.h"
 #include "base/core_per_thread_settings.h"
-#include "base/display_lock.h"
 #include "base/dsa2.h"
 #include "base/dw_base.h"
 #include "base/parms.h"
@@ -599,7 +598,7 @@ static void ddci_terminate(bool wait) {
 
   if (is_initialized) {
     if (debug)
-      dbgrpt_display_locks(2);
+      dbgrpt_per_display_data_locks(2);
 
     // Persist state caches
     if (dsa2_is_enabled())
@@ -1340,7 +1339,7 @@ void ddca_show_stats(DDCA_Stats_Type stats_types, bool per_display_stats,
 void ddca_report_locks(int depth) {
   bool debug = false;
   API_PROLOG_NO_DISPLAY_IO(debug, NORESPECT_QUIESCE, "depth=%d", depth);
-  dbgrpt_display_locks(depth);
+  dbgrpt_per_display_data_locks(depth);
   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
 }
 

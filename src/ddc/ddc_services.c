@@ -15,7 +15,6 @@
 /** \endcond */
 
 #include "base/base_services.h"
-#include "base/display_lock.h"
 #include "base/display_retry_data.h"
 #include "base/dsa2.h"
 #include "base/feature_metadata.h"
@@ -224,9 +223,6 @@ void init_ddc_services() {
    init_dyn_feature_files();
    init_dyn_parsed_capabilities();
 
-   // i2c:
-   init_i2c_display_lock();
-
    // ddc:
    init_ddc_common_init();
    init_ddc_save_current_settings();
@@ -266,8 +262,6 @@ void terminate_ddc_services(bool wait) {
    terminate_ddc_serialize(wait);
    terminate_ddc_displays(wait);  // must be called before terminate_ddc_packet_io()
    terminate_ddc_packet_io(wait);
-   terminate_i2c_display_lock(wait);
-
    terminate_persistent_capabilities(wait);
 #ifdef ENABLE_USB
    terminate_usb_services(wait);

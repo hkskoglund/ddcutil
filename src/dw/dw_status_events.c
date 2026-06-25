@@ -21,6 +21,7 @@
 
 #include "base/core.h"
 #include "base/dw_base.h"
+#include "base/per_display_data.h"
 #include "base/sleep.h"
 #include "base/rtti.h"
 
@@ -154,7 +155,7 @@ static void dw_execute_callback_pool_func(gpointer data, gpointer user_data) {
 
       dw_free_callback_queue_entry(cqe);
       ddc_close_all_displays_for_current_thread(/*error_if_open=*/ true);
-      unlock_all_displays_for_current_thread();
+      pdd_io_unlock_all_for_current_thread();
    }
 
    g_mutex_lock(&display_detection_callbacks_mutex);

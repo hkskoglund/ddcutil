@@ -18,6 +18,7 @@ bool          ddc_store_displays_cache();
 void          ddc_restore_displays_cache();
 void          ddc_erase_displays_cache();
 Display_Ref * ddc_find_deserialized_display(int busno, Byte* edidbytes);
+Display_Ref * ddc_take_deserialized_display(int busno, Byte* edidbytes);
 void          init_ddc_serialize();
 void          terminate_ddc_serialize(bool wait);
 

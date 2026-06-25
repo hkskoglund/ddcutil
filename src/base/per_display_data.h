@@ -17,6 +17,8 @@
 #include <sys/types.h>
 #include <inttypes.h>
 
+#include "util/error_info.h"
+
 #include "base/core.h"
 #include "base/parms.h"
 #include "base/displays.h"
@@ -63,6 +65,11 @@ typedef struct Per_Display_Data {
    bool                   dsa2_enabled;
    bool                   dynamic_sleep_active;
    bool                   cur_loop_null_adjustment_occurred;
+       GMutex                 io_mutex;
+       GCond                  io_cond;
+       bool                   io_locked;
+       GThread *              io_owner_thread;
+       intmax_t               io_owner_tid;
 } Per_Display_Data;
 
 // For new displays
@@ -113,6 +120,11 @@ DDCA_Sleep_Multiplier
        pdd_get_sleep_multiplier_by_dh(Display_Handle * dh);
 void   pdd_note_retryable_failure_by_dh(Display_Handle * dh, DDCA_Status ddcrc, int remaining_tries);
 void   pdd_record_final_by_dh(Display_Handle * dh, DDCA_Status ddcrc, int retries);
+
+Error_Info * pdd_io_lock(DDCA_IO_Path dpath, bool wait);
+Error_Info * pdd_io_unlock(DDCA_IO_Path dpath);
+int          pdd_io_unlock_all_for_current_thread();
+void         pdd_io_reset_locks();
 
 void   init_per_display_data();
 void   terminate_per_display_data(bool wait);

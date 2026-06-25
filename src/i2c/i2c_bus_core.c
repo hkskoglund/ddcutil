@@ -50,7 +50,6 @@
 
 #include "base/core.h"
 #include "base/ddc_errno.h"
-#include "base/display_lock.h"
 #include "base/flock.h"
 #include "base/i2c_bus_base.h"
 #include "base/linux_errno.h"
@@ -346,7 +345,7 @@ i2c_open_bus(int busno, Byte callopts, int *fd_loc)
       Error_Info *cur_error = NULL;
 
       // Phase A: Acquire internal intra-process display tracking lock
-      cur_error = lock_display_by_dpath(dpath, DDISP_NONE);
+      cur_error = pdd_io_lock(dpath, false);
 
       if (!cur_error) {
          
@@ -373,7 +372,7 @@ i2c_open_bus(int busno, Byte callopts, int *fd_loc)
                close(*fd_loc);
                *fd_loc = -1;
             }
-            unlock_display_by_dpath(dpath);
+            pdd_io_unlock(dpath);
          }
          else {
             // SUCCESS PATH: Clear telemetry error accumulations and return resource
@@ -716,12 +715,12 @@ i2c_close_bus(int busno, int fd, Call_Options callopts)
       .path.i2c_busno = busno
    };
 
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling unlock_display_by_dpath(/dev/i2c-%d)...", busno);
-   Error_Info *erec = unlock_display_by_dpath(dpath);
+   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Calling pdd_io_unlock(/dev/i2c-%d)...", busno);
+   Error_Info *erec = pdd_io_unlock(dpath);
    
    if (erec) {
       char *err_msg = g_strdup_printf(
-            "Unexpected error %s from unlock_display_by_dpath(%s)",
+            "Unexpected error %s from pdd_io_unlock(%s)",
             psc_name(erec->status_code), 
             dpath_repr_t(&dpath));
       

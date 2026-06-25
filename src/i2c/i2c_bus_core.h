@@ -49,9 +49,6 @@ void             i2c_include_open_failures_reported(int busno);
 Error_Info *     i2c_open_bus_basic(const char * filename,  Byte callopts, int* fd_loc);
 Error_Info *     i2c_open_bus_basic_by_busno(int busno,  Byte callopts, int* fd_loc);
 Error_Info *     i2c_open_bus(int busno, Byte callopts, int * fd_loc);
-#ifdef ALT_LOCK_REC
-Error_Info *     i2c_open_bus(int busno, Display_Lock_Record lockrec, Byte callopts, int * fd_loc);
-#endif
 Status_Errno     i2c_close_bus_basic(int busno, int fd, Call_Options callopts);
 Status_Errno     i2c_close_bus(int busno, int fd, Call_Options callopts);
 

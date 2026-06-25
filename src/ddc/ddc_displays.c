@@ -399,10 +399,16 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
          // Do not restore serialized display ref if slave address x37 inactive
          // Prevents creating a display ref with stale contents
          if (display_caching_enabled && (businfo->flags&I2C_BUS_ADDR_X37) ) {
-            dref = copy_display_ref(
-                       ddc_find_deserialized_display(businfo->busno, businfo->edid->bytes));
-            if (dref)
+            dref = ddc_take_deserialized_display(businfo->busno, businfo->edid->bytes);
+            if (dref) {
                dref->detail = businfo;
+               if (businfo->drm_connector_name) {
+                  g_free(dref->drm_connector);
+                  dref->drm_connector = g_strdup(businfo->drm_connector_name);
+               }
+               dref->drm_connector_found_by = businfo->drm_connector_found_by;
+               dref->drm_connector_id = businfo->drm_connector_id;
+            }
          }
          if (!dref) {
             dref = create_bus_display_ref(businfo->busno);
@@ -681,7 +687,7 @@ ddc_discard_detected_displays() {
          display_open_errors = NULL;
       }
    }
-   reset_display_locks_table();
+   pdd_io_reset_locks();
    // free_sys_drm_connectors();
    i2c_discard_buses();
    DBGTRC_DONE(debug, TRACE_GROUP, "");

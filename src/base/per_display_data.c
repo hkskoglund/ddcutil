@@ -162,6 +162,8 @@ void pdd_cross_display_operation_block(const char * caller) {
 void per_display_data_destroy(void * data) {
    if (data) {
       Per_Display_Data * pdd = data;
+      g_mutex_clear(&pdd->io_mutex);
+      g_cond_clear(&pdd->io_cond);
       free(pdd);
    }
 }
@@ -236,10 +238,13 @@ void pdd_init_pdd(Per_Display_Data * pdd) {
    pdd->most_recent_adjusted_sleep_multiplier      = -1.0f;
    pdd->total_sleep_time_millis = 0;
    pdd->dsa2_enabled = pdd->dpath.io_mode == DDCA_IO_I2C && dsa2_is_enabled();
-   if (pdd->dsa2_enabled) {
-      pdd->dsa2_data = dsa2_get_results_table_by_busno(pdd->dpath.path.i2c_busno, true);
-   }
+   pdd->dsa2_data = NULL;
    pdd->dynamic_sleep_active = true;
+   g_mutex_init(&pdd->io_mutex);
+   g_cond_init(&pdd->io_cond);
+   pdd->io_locked = false;
+   pdd->io_owner_thread = NULL;
+   pdd->io_owner_tid = 0;
 
    pdd->try_stats[0].retry_op = WRITE_ONLY_TRIES_OP;
    pdd->try_stats[1].retry_op = WRITE_READ_TRIES_OP;
@@ -255,6 +260,150 @@ void pdd_init_pdd(Per_Display_Data * pdd) {
                       dpath_repr_t(&pdd->dpath), pdd->user_sleep_multiplier);
    if (debug)
       dbgrpt_per_display_data(pdd, 1);
+}
+
+
+static struct Results_Table * pdd_ensure_dsa2_data(Per_Display_Data * pdd) {
+   if (pdd->dsa2_enabled && !pdd->dsa2_data) {
+      pdd->dsa2_data = dsa2_get_results_table_by_busno(pdd->dpath.path.i2c_busno, true);
+   }
+   return pdd->dsa2_data;
+}
+
+
+Error_Info * pdd_io_lock(DDCA_IO_Path dpath, bool wait) {
+   bool debug = false;
+   DBGTRC_STARTING(debug, TRACE_GROUP, "dpath=%s, wait=%s", dpath_repr_t(&dpath), sbool(wait));
+
+   Per_Display_Data * pdd = pdd_get_per_display_data(dpath, true);
+   TRACED_ASSERT(pdd);
+
+   Error_Info * err = NULL;
+   g_mutex_lock(&pdd->io_mutex);
+
+   if (pdd->io_owner_thread == g_thread_self()) {
+      g_mutex_unlock(&pdd->io_mutex);
+      err = errinfo_new(DDCRC_ALREADY_OPEN, __func__,
+            "Attempting to lock display already locked by current thread");
+      DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "");
+      return err;
+   }
+
+   bool locked = false;
+   if (wait) {
+      while (pdd->io_locked) {
+         g_cond_wait(&pdd->io_cond, &pdd->io_mutex);
+      }
+      locked = true;
+   }
+   else {
+      gint64 end_time = g_get_monotonic_time() + (DEFAULT_OPEN_MAX_WAIT_MILLISEC * G_TIME_SPAN_MILLISECOND);
+      while (pdd->io_locked) {
+         if (!g_cond_wait_until(&pdd->io_cond, &pdd->io_mutex, end_time)) {
+            break;
+         }
+      }
+
+      if (!pdd->io_locked) {
+         locked = true;
+      }
+      else {
+         err = errinfo_new(DDCRC_LOCKED, __func__,
+               "Display %s is locked by another process or thread",
+               dpath_short_name_t(&dpath));
+      }
+   }
+
+   if (locked) {
+      pdd->io_locked = true;
+      pdd->io_owner_thread = g_thread_self();
+      pdd->io_owner_tid = get_thread_id();
+   }
+
+   g_mutex_unlock(&pdd->io_mutex);
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "");
+   return err;
+}
+
+
+Error_Info * pdd_io_unlock(DDCA_IO_Path dpath) {
+   bool debug = false;
+   DBGTRC_STARTING(debug, TRACE_GROUP, "dpath=%s", dpath_repr_t(&dpath));
+
+   Error_Info * err = NULL;
+   Per_Display_Data * pdd = pdd_get_per_display_data(dpath, false);
+   if (!pdd) {
+      err = errinfo_new(DDCRC_INTERNAL_ERROR, __func__,
+            "No per-display record for %s", dpath_short_name_t(&dpath));
+      DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "");
+      return err;
+   }
+
+   g_mutex_lock(&pdd->io_mutex);
+   if (pdd->io_owner_thread != g_thread_self()) {
+      err = errinfo_new(DDCRC_LOCKED, __func__,
+            "Attempting to unlock display lock owned by different thread");
+   }
+   else {
+      pdd->io_owner_thread = NULL;
+      pdd->io_owner_tid = 0;
+      pdd->io_locked = false;
+      g_cond_signal(&pdd->io_cond);
+   }
+   g_mutex_unlock(&pdd->io_mutex);
+
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "");
+   return err;
+}
+
+
+typedef struct {
+   int unlocked_ct;
+} Pdd_Unlock_Summary;
+
+
+static void pdd_unlock_if_owned_by_current_thread(Per_Display_Data * pdd, void * arg) {
+   Pdd_Unlock_Summary * summary = (Pdd_Unlock_Summary *) arg;
+   g_mutex_lock(&pdd->io_mutex);
+   if (pdd->io_owner_thread == g_thread_self()) {
+      pdd->io_owner_thread = NULL;
+      pdd->io_owner_tid = 0;
+      pdd->io_locked = false;
+      g_cond_signal(&pdd->io_cond);
+      summary->unlocked_ct++;
+   }
+   g_mutex_unlock(&pdd->io_mutex);
+}
+
+
+int pdd_io_unlock_all_for_current_thread() {
+   bool debug = false;
+   DBGTRC_STARTING(debug, TRACE_GROUP, "thread="PRItid, TID());
+
+   Pdd_Unlock_Summary summary = { .unlocked_ct = 0 };
+   pdd_apply_all(pdd_unlock_if_owned_by_current_thread, &summary);
+
+   DBGTRC_DONE(debug, TRACE_GROUP, "Returning %d", summary.unlocked_ct);
+   return summary.unlocked_ct;
+}
+
+
+static void pdd_reset_io_lock_state(Per_Display_Data * pdd, void * arg) {
+   (void) arg;
+   g_mutex_lock(&pdd->io_mutex);
+   pdd->io_owner_thread = NULL;
+   pdd->io_owner_tid = 0;
+   pdd->io_locked = false;
+   g_cond_broadcast(&pdd->io_cond);
+   g_mutex_unlock(&pdd->io_mutex);
+}
+
+
+void pdd_io_reset_locks() {
+   bool debug = false;
+   DBGTRC_STARTING(debug, TRACE_GROUP, "");
+   pdd_apply_all(pdd_reset_io_lock_state, NULL);
+   DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
 
@@ -277,11 +426,14 @@ Per_Display_Data * pdd_get_per_display_data(DDCA_IO_Path dpath, bool create_if_n
    DBGTRC_STARTING(debug, TRACE_GROUP, "Getting per display data for %s, create_if_not_found = %s",
          dpath_repr_t(&dpath), sbool(create_if_not_found));
 
-   // 1. Wait out any ongoing cross-thread iterations first
-   pdd_cross_display_operation_block(__func__);
-
-   // 2. Lock the state mutex specifically for hash-table access
+   // Block while a cross-display operation is active, without releasing the
+   // state mutex in between check and hash-table access.
+   intmax_t cur_thread_id = get_thread_id();
    g_mutex_lock(&pdd_state_mutex);
+   while (cross_thread_operation_active && cur_thread_id != cross_thread_operation_owner) {
+      __sync_fetch_and_add(&pdd_cross_thread_operation_blocked_count, 1);
+      g_cond_wait(&pdd_state_cond, &pdd_state_mutex);
+   }
 
    assert(per_display_data_hash);    // allocated by init_display_data_module()
    int hval = dpath_hash(dpath);
@@ -544,7 +696,8 @@ void pdd_report_elapsed(Per_Display_Data * pdd, bool include_dsa_internal, int d
    int d1 = depth+1;
 
    const char * s0 = user_multiplier_source_name(pdd->user_multiplier_source);
-   char * s1 = (pdd->dsa2_enabled && dsa2_is_from_cache(pdd->dsa2_data) ?   "  from cache" : "" );
+   struct Results_Table * rtable = pdd_ensure_dsa2_data(pdd);
+   char * s1 = (pdd->dsa2_enabled && rtable && dsa2_is_from_cache(rtable) ?   "  from cache" : "" );
 
    rpt_vstring(d1, "User sleep multiplier factor:   %7.2f  %s",   pdd->user_sleep_multiplier, s0);
    rpt_vstring(d1, "Initial adjusted multiplier:    %7.2f%s", pdd->initial_adjusted_sleep_multiplier, s1);
@@ -577,8 +730,8 @@ void pdd_report_elapsed(Per_Display_Data * pdd, bool include_dsa_internal, int d
    rpt_nl();
 
    if (include_dsa_internal) {
-      if (pdd->dsa2_enabled) {
-         dsa2_report_internal(pdd->dsa2_data, d1);  // detailed internal info
+      if (pdd->dsa2_enabled && rtable) {
+         dsa2_report_internal(rtable, d1);  // detailed internal info
          rpt_nl();
       }
    }
@@ -634,7 +787,8 @@ DDCA_Sleep_Multiplier pdd_get_adjusted_sleep_multiplier(Per_Display_Data * pdd) 
    float result = 1.0f;
 
    if (pdd->dynamic_sleep_active && pdd->dsa2_enabled) {
-      result = dsa2_get_adjusted_sleep_mult(pdd->dsa2_data);
+      struct Results_Table * rtable = pdd_ensure_dsa2_data(pdd);
+      result = (rtable) ? dsa2_get_adjusted_sleep_mult(rtable) : pdd->user_sleep_multiplier;
    }
    else {
       result = pdd->user_sleep_multiplier;
@@ -658,7 +812,9 @@ DDCA_Sleep_Multiplier pdd_get_adjusted_sleep_multiplier(Per_Display_Data * pdd) 
 void pdd_note_retryable_failure(Per_Display_Data * pdd, DDCA_Status ddcrc, int remaining_tries) {
    if (pdd->dynamic_sleep_active) {
       if (pdd->dsa2_enabled) {
-         dsa2_note_retryable_failure(pdd->dsa2_data, ddcrc, remaining_tries);
+         struct Results_Table * rtable = pdd_ensure_dsa2_data(pdd);
+         if (rtable)
+            dsa2_note_retryable_failure(rtable, ddcrc, remaining_tries);
       }
       pdd_record_adjusted_sleep_multiplier(pdd, false);
       if (ddcrc == DDCRC_NULL_RESPONSE)
@@ -678,7 +834,9 @@ void pdd_note_retryable_failure(Per_Display_Data * pdd, DDCA_Status ddcrc, int r
 void  pdd_record_final(Per_Display_Data * pdd, DDCA_Status ddcrc, int tries) {
    if (pdd->dynamic_sleep_active) {
       if (pdd->dsa2_enabled) {
-         dsa2_record_final(pdd->dsa2_data, ddcrc, tries, pdd->cur_loop_null_adjustment_occurred);
+         struct Results_Table * rtable = pdd_ensure_dsa2_data(pdd);
+         if (rtable)
+            dsa2_record_final(rtable, ddcrc, tries, pdd->cur_loop_null_adjustment_occurred);
       }
       pdd_record_adjusted_sleep_multiplier(pdd, ddcrc==0);
    }

@@ -57,7 +57,6 @@ core_per_thread_settings.c \
 ddc_command_codes.c       \
 ddc_errno.c               \
 ddc_packets.c             \
-display_lock.c            \
 displays.c                \
 dsa2.c                    \
 dw_base.c                 \

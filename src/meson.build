@@ -17,7 +17,7 @@ core_sources = [
   # base
   'base/base_services.c', 'base/build_info.c', 'base/build_timestamp.c',
   'base/core.c', 'base/core_per_thread_settings.c', 'base/ddc_command_codes.c',
-  'base/ddc_errno.c', 'base/ddc_packets.c', 'base/display_lock.c',
+  'base/ddc_errno.c', 'base/ddc_packets.c',
   'base/displays.c', 'base/dsa2.c', 'base/dw_base.c', 'base/dynamic_features.c',
   'base/execution_stats.c', 'base/feature_lists.c', 'base/feature_metadata.c',
   'base/feature_set_ref.c', 'base/flock.c', 'base/i2c_bus_base.c',

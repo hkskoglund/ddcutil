@@ -15,12 +15,8 @@
 #include "util/coredefs.h"
 
 #include "base/core.h"
-#include "base/display_lock.h"
 #include "base/displays.h"
 #include "base/ddc_packets.h"
-#ifdef ALT_DISPLAY_LOCK
-#include "base/display_lock.h"
-#endif
 
 #include "vcp/vcp_feature_values.h"
 

@@ -62,6 +62,34 @@ Display_Ref * ddc_find_deserialized_display(int busno, Byte* edidbytes) {
 }
 
 
+Display_Ref * ddc_take_deserialized_display(int busno, Byte* edidbytes) {
+   bool debug = false;
+   DBGTRC_STARTING(debug, DDCA_TRC_DDCIO, "busno = %d", busno);
+
+   Display_Ref * result = NULL;
+   if (deserialized_displays) {
+      for (int ndx = 0; ndx < (int)deserialized_displays->len; ndx++) {
+         Display_Ref * cur = g_ptr_array_index(deserialized_displays, ndx);
+         if (cur->io_path.io_mode == DDCA_IO_I2C    &&
+             cur->io_path.path.i2c_busno == busno   &&
+             cur->pedid                             &&
+             memcmp(cur->pedid->bytes, edidbytes, 128) == 0 )
+         {
+            // Transfer ownership to the caller without invoking the array free function.
+            result = g_ptr_array_steal_index(deserialized_displays, ndx);
+            break;
+         }
+      }
+   }
+
+   if (result)
+      DBGTRC_RET_STRUCT(debug, DDCA_TRC_DDCIO, Display_Ref, dbgrpt_display_ref0, result);
+   else
+      DBGTRC_DONE(debug, DDCA_TRC_DDCIO, "Not found. Returning NULL");
+   return result;
+}
+
+
 void ddc_enable_displays_cache(bool onoff) {
    bool debug = false;
    display_caching_enabled = onoff;

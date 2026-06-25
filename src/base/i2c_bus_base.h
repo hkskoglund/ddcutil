@@ -15,8 +15,6 @@
 #include "util/edid.h"
 #include "util/error_info.h"
 
-#include "base/display_lock.h"
-
 extern bool primitive_sysfs;
 
 // Retrieve and inspect bus information
@@ -85,9 +83,6 @@ struct {
    int              busno;              ///< I2C device number, i.e. N for /dev/i2c-N
    unsigned long    functionality;      ///< i2c bus functionality flags
    Parsed_Edid *    edid;               ///< parsed EDID, if slave address x50 active
-#ifdef ALT_LOCK_REC
-   Display_Lock_Record * lock_record;   ///<
-#endif
    uint32_t         flags;              ///< I2C_BUS_* flags
    I2C_IO_Strategy_Id io_strategy;     ///< Per-bus I2C_IO_Strategy_Id
    char *           driver;             ///< driver name
