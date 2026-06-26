@@ -58,52 +58,9 @@ struct dw_context_s {
    GMutex              mutex;
    bool                enable_laptop_watch;
 
-   // Thread tracking state (moved from static scope)
-   GMutex              active_threads_mutex;
+   // Thread tracking state - protected by main mutex
    GHashTable *        active_threads;
 };
-
-
-/** Singleton context instance for the subsystem. */
-extern DW_Context dw_ctx;
-
-uint32_t  dw_calc_watch_loop_millisec(DW_Context *ctx, DDC_Watch_Mode watch_mode);
-uint32_t  dw_split_sleep(DW_Context *ctx, int watch_loop_millisec);
-void      dw_terminate_if_invalid_thread_or_process(pid_t cur_pid, pid_t cur_tid);
-
-#define WATCH_DISPLAYS_DATA_MARKER "WDDM"
-typedef struct {
-   char                     marker[4];
-   DW_Context *             ctx;
-   pid_t                    main_process_id;
-   pid_t                    main_thread_id;
-   DDCA_Display_Event_Class event_classes;
-   DDC_Watch_Mode           watch_mode;
-   int                      watch_loop_millisec;
-#ifdef USE_X11
-   XEvent_Data *            evdata;
-#endif
-  Bit_Set_256              prev_existing_buses; // For Watch_Mode_Poll optimization
-  } Watch_Displays_Data;
-
-void dw_free_watch_displays_data(Watch_Displays_Data * wdd);
-
-#ifdef UNUSED
-typedef struct {
-   Bit_Set_256 all_displays;
-   Bit_Set_256 displays_w_edid;
-}  Bit_Set_256_Pair;
-bool bs256_pair_eq(Bit_Set_256_Pair pair1, Bit_Set_256_Pair pair2);
-#endif
-
-#ifdef WATCH_ASLEEP
-Bit_Set_256 ddc_i2c_check_bus_asleep(
-      Bit_Set_256  bs_active_buses,
-      Bit_Set_256  bs_sleepy_buses,
-      GArray*      events_queue);
-#endif
-
-const char * bus_status_state_name(Bus_Status_State state);
 
 /** Captures the hardware state for logic evaluation. 
  *  Separated to allow for unit testing with mocked snapshots. */
@@ -124,6 +81,28 @@ typedef struct {
    bool emit_disconnected;
 } Bus_Transition;
 
+#define WATCH_DISPLAYS_DATA_MARKER "WDDM"
+typedef struct {
+   char                     marker[4];
+   DW_Context *             ctx;
+   pid_t                    main_process_id;
+   pid_t                    main_thread_id;
+   DDCA_Display_Event_Class event_classes;
+   DDC_Watch_Mode           watch_mode;
+   int                      watch_loop_millisec;
+#ifdef USE_X11
+   XEvent_Data *            evdata;
+#endif
+  Bit_Set_256              prev_existing_buses;
+  } Watch_Displays_Data;
+
+/** Singleton context instance for the subsystem. */
+extern DW_Context dw_ctx;
+
+uint32_t  dw_calc_watch_loop_millisec(DW_Context *ctx, DDC_Watch_Mode watch_mode);
+uint32_t  dw_split_sleep(DW_Context *ctx, int watch_loop_millisec);
+void dw_free_watch_displays_data(Watch_Displays_Data * wdd);
+const char * bus_status_state_name(Bus_Status_State state);
 /** Pure logic function: determines next state based on current state and hardware.
  *  Exposed internally for unit testing. */
 Bus_Transition dw_step_bus_machine(
@@ -133,16 +112,12 @@ Bus_Transition dw_step_bus_machine(
       const Bus_Snapshot *snapshot,
       bool unstable_bus);
 
-void dw_snapshot_hardware(DW_Context *ctx, int busno, Bus_Snapshot *snapshot, Bus_Status_State current_state, bool force_ddc_probe);
-
 void dw_update_bus_state_machine(DW_Context *ctx, int target_bus, bool force);
 bool dw_has_any_transitional_bus_machines(DW_Context *ctx);
 void dw_clear_bus_state_machine(DW_Context *ctx);
 void dw_sync_bus_state_machine_with_current_displays(DW_Context *ctx);
 void record_active_callback_thread(DW_Context *ctx, GThread* thread);
 void remove_active_callback_thread(DW_Context *ctx, GThread* thread);
-int  active_callback_thread_ct(DW_Context *ctx);
-
 void init_dw_common();
 
 #endif /* DW_COMMON_H_ */
