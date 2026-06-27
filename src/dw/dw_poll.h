@@ -12,6 +12,12 @@
 #include <gio/gio.h>
 #include <stdbool.h>
 
+
+enum {
+    DW_SCAN_ALL_BUSES    = -1,
+    DW_SCAN_MAINTENANCE  = -2
+};
+
 gpointer dw_watch_display_connections(gpointer data);
 void invoke_process_screen_change_event(DW_Context *ctx, int target_bus, bool force);
 Bit_Set_256 dw_get_present_i2c_buses();

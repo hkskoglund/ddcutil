@@ -39,27 +39,29 @@ typedef struct Bus_Machine_Context {
     char * sysfs_dpms;
 } Bus_Machine_Context;
 
-/** Consolidates global mutable state for the display-watch subsystem. */
+
 typedef struct dw_context_s {
+
     Bus_Machine_Context machines[I2C_BUS_MAX];
-    
-    // Timing configuration
+
+    /* Immutable configuration */
     uint16_t udev_loop_ms;
     uint16_t poll_loop_ms;
     uint16_t xevent_loop_ms;
     int      retry_sleep_factor_ms;
-    
-    // Atomic flags
-    _Atomic bool     is_sleeping;
-    _Atomic bool     resume_scan_needed;
+    bool     enable_laptop_watch;
+
+    /* Lock-free shared state */
+    atomic_bool      is_sleeping;
+    atomic_bool      resume_scan_needed;
     _Atomic uint64_t last_scan_nanos;
-    
-    bool             enable_laptop_watch;
-    GCancellable * watch_cancellable;
-    
-    // Protected by mutex
-    GMutex           mutex;
-    GHashTable * active_threads; 
+    atomic_int       discovery_throttle_counter;
+
+    /* Protected by mutex */
+    GMutex          mutex;
+    GCancellable   *watch_cancellable;
+    GHashTable     *active_threads;
+
 } DW_Context;
 
 /** Captures the hardware state for logic evaluation. */

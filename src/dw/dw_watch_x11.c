@@ -31,7 +31,7 @@ void dw_watch_loop_xevent(Watch_Displays_Data *wdd) {
          if (x11_buses) {
             DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Screen change event occurred");
             if (x11_buses->len == 0) {
-               queue_process_screen_change_event(wdd->ctx, -1, true, wdd->watch_mode);
+               queue_process_screen_change_event(wdd->ctx, DW_SCAN_ALL_BUSES, true, wdd->watch_mode);
             } else {
                for (guint i = 0; i < x11_buses->len; i++) {
                   int busno = g_array_index(x11_buses, int, i);

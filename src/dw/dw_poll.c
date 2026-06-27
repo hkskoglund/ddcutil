@@ -1,6 +1,10 @@
 /** @file dw_poll.c
  *
- * Watch for display changes
+ * @brief Watch for display changes and handle I2C bus scanning.
+ *
+ * This module provides functionality to monitor display connections,
+ * handle system power state transitions (sleep/resume), and queue
+ * appropriate scans for I2C buses.
  */
 
 // Copyright (C) 2018-2026 Sanford Rockowitz <rockowitz@minsoft.com>
@@ -76,11 +80,23 @@
 // Trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
 
+// Define scan constants for readability
+#define DW_SCAN_ALL_BUSES   -1  ///< Full scan of all I2C buses.
+#define DW_SCAN_MAINTENANCE -2  ///< Maintenance call (no actual scan).
+
 /* ============================================================
  * Utilities
  * ============================================================ */
 
-/** Helper function to scan /dev and return a bitset of existing I2C buses. */
+/**
+ * @brief Scans /sys/class/i2c-dev and returns a bitset of existing I2C buses.
+ *
+ * This function reads the /sys/class/i2c-dev directory to detect available I2C buses.
+ * It filters out ignorable devices (e.g., virtual or non-DDC buses) and returns a bitset
+ * where each bit represents an existing I2C bus.
+ *
+ * @return A Bit_Set_256 where each bit represents an existing I2C bus.
+ */
 Bit_Set_256 dw_get_present_i2c_buses() {
    Bit_Set_256 existing = EMPTY_BIT_SET_256;
    GDir *dir = g_dir_open("/sys/class/i2c-dev", 0, NULL);
@@ -90,85 +106,139 @@ Bit_Set_256 dw_get_present_i2c_buses() {
            // Optimized check for "i2c-" prefix
            if (name[0] == 'i' && name[1] == '2' && name[2] == 'c' && name[3] == '-') {
                int busno = atoi(name + 4);
-               if (busno >= 0 && busno < I2C_BUS_MAX) {
-                  if (!sysfs_is_ignorable_i2c_device(busno))
-                      existing = bs256_insert(existing, busno);
+               if (busno < 0 || busno >= I2C_BUS_MAX) {
+                   continue;
                }
+
+               if (sysfs_is_ignorable_i2c_device(busno)) {
+                   SYSLOG2(DDCA_SYSLOG_DEBUG, "Ignoring i2c bus %d", busno);
+                   continue;
+               }
+
+               existing = bs256_insert(existing, busno);
            }
        }
        g_dir_close(dir);
+   } else {
+      SYSLOG2(DDCA_SYSLOG_WARNING, "Failed to open /sys/class/i2c-dev: %s", strerror(errno));
    }
    return existing;
 }
 
 /**
- * Centralized gateway for queuing state machine updates.
- * Handles system power state (sleep/resume) transitions.
+ * @brief Handles resume stabilization logic.
  *
- * @param target_bus Bus number to probe. -1 for full scan. -2 for heartbeat/maintenance.
- * @param force If true, bypass sysfs status optimizations.
+ * Checks if the system has stabilized after resume from sleep.
+ * If stabilized, performs recovery actions (e.g., udev monitor setup, bus sync)
+ * and upgrades the request to a full scan.
+ *
+ * @param ctx The display watch context.
+ * @param watch_mode Current loop mode.
+ * @param target_bus Pointer to the target bus (may be updated to DW_SCAN_ALL_BUSES).
+ * @param force Pointer to the force flag (may be updated to true to bypass sysfs caching).
+ * @return true if stabilization is complete and the request should proceed, false otherwise.
+ */
+static bool handle_resume_stabilization(DW_Context *ctx, DDC_Watch_Mode watch_mode, int *target_bus, bool *force) {
+   const uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
+   if (elapsed_ns == UINT64_MAX) {
+      SYSLOG2(DDCA_SYSLOG_WARNING, "Failed to get elapsed time since resume. Ignoring request.");
+      return false;
+   }
+
+   if (NANOS2MILLIS(elapsed_ns) < post_resume_delay_millisec) {
+      return false; // Still in stabilization window.
+   }
+
+   // Stabilization period ended.
+   ctx->resume_scan_needed = false;
+   SYSLOG2(DDCA_SYSLOG_NOTICE, "Resume stabilization period ended. Performing recovery scan.");
+
+   if (watch_mode == Watch_Mode_Udev) {
+      dw_udev_setup_monitor();
+   }
+
+   g_mutex_lock(&ctx->mutex);
+   dw_sync_bus_state_machine_with_current_displays(ctx);
+   g_mutex_unlock(&ctx->mutex);
+
+   // Upgrade to full scan.
+   *target_bus = DW_SCAN_ALL_BUSES;
+   *force = true;
+   return true;
+}
+
+/**
+ * @brief Centralized gateway for queuing state machine updates.
+ *
+ * Handles system power state (sleep/resume) transitions and queues appropriate scans.
+ * If the system is sleeping or a cancellation is requested, the function returns early.
+ * If resume stabilization is needed, it performs recovery actions and upgrades the request
+ * to a full scan.
+ *
+ * @param ctx The display watch context.
+ * @param target_bus Bus number to probe. Use DW_SCAN_ALL_BUSES for a full scan,
+ *                   or DW_SCAN_MAINTENANCE for heartbeat/maintenance.
+ * @param force If true, bypass sysfs status caching and force a rescan.
  * @param watch_mode Current loop mode, needed for post-resume initialization.
  */
 void queue_process_screen_change_event(DW_Context *ctx, int target_bus, bool force, DDC_Watch_Mode watch_mode) {
    // Gateway 1: Reject all tasks while system is going to sleep.
-   if (ctx->is_sleeping || g_cancellable_is_cancelled(ctx->watch_cancellable)) return;
+   g_mutex_lock(&ctx->mutex);
+   bool is_cancelled = g_cancellable_is_cancelled(ctx->watch_cancellable);
+   g_mutex_unlock(&ctx->mutex);
 
-   // Gateway 2: Manage resume stabilization.
+   if (ctx->is_sleeping || is_cancelled) {
+      return;
+   }
+
+   // Gateway 2: Handle resume stabilization.
    if (ctx->resume_scan_needed) {
-      uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
-      if (elapsed_ns != UINT64_MAX && NANOS2MILLIS(elapsed_ns) >= post_resume_delay_millisec) {
-         ctx->resume_scan_needed = false;
-         SYSLOG2(DDCA_SYSLOG_NOTICE, "Resume stabilization period ended. Performing recovery scan.");
-         if (watch_mode == Watch_Mode_Udev) {
-            dw_udev_setup_monitor();
-         }
-         g_mutex_lock(&ctx->mutex);
-         dw_sync_bus_state_machine_with_current_displays(ctx);
-         g_mutex_unlock(&ctx->mutex);
-         // Upgrade this request to a full scan to ensure everything is caught up.
-         target_bus = -1;
-         force = true;
-      } else {
-         return; // Still in stabilization window, ignore probing requests.
+      if (!handle_resume_stabilization(ctx, watch_mode, &target_bus, &force)) {
+         return;
       }
    }
 
-   if (target_bus == -2) return; // Maintenance call handled.
+   // Ignore maintenance calls.
+   if (target_bus == DW_SCAN_MAINTENANCE) {
+      return;
+   }
 
-   if (target_bus == -1) {
-       dw_worker_queue_full_scan(ctx, force);
+   // Queue the appropriate scan.
+   if (target_bus == DW_SCAN_ALL_BUSES) {
+      dw_worker_queue_full_scan(ctx, force);
    } else {
-       dw_worker_queue_bus_scan(ctx, target_bus, force);
+      dw_worker_queue_bus_scan(ctx, target_bus, force);
    }
 }
 
-/** Queues background updates for any bus currently not in the EMPTY state. 
- *  This ensures state transitions for tracked displays are processed. 
- *  Also performs throttled background discovery for new monitors on existing nodes.
- *  @param existing_buses Optional bitset of already detected i2c nodes to avoid redundant dir scans. */
+/**
+ * @brief Queues background updates for any bus currently not in the EMPTY state.
+ *
+ * This ensures state transitions for tracked displays are processed.
+ * Also performs throttled background discovery for new monitors on existing nodes.
+ * The throttling frequency depends on the watch mode (Poll: every 5 loops, Udev: every 15 loops).
+ *
+ * @param ctx The display watch context.
+ * @param watch_mode Current loop mode (affects throttling frequency).
+ * @param existing_buses Optional bitset of already detected i2c nodes.
+ *                        If provided, avoids rescanning /sys/class/i2c-dev.
+ */
 void queue_tracked_buses(DW_Context *ctx, DDC_Watch_Mode watch_mode, const Bit_Set_256 *existing_buses) {
-   static int discovery_throttle_counter = 0;
-   // Background discovery on EMPTY nodes is expensive but necessary as a fallback 
-   // for missed hotplug events or slow hardware initialization.
-   // Check EMPTY nodes every 15 loops (~30s) in event-driven modes, 
-   // or every 5 loops (10s) in Poll mode.
-   int throttle_factor = (watch_mode == Watch_Mode_Poll) ? 5 : 15;
-   bool discovery_loop = (++discovery_throttle_counter % throttle_factor) == 0;
+   // Use atomic counter for thread safety
+   const unsigned int counter = atomic_fetch_add(&ctx->discovery_throttle_counter, 1);
+   const int throttle_factor = (watch_mode == Watch_Mode_Poll) ? 5 : 15;
+   const bool discovery_loop = (counter % throttle_factor) == 0;
 
    Bit_Set_256 existing = EMPTY_BIT_SET_256;
    if (discovery_loop) {
-       if (existing_buses)
-           existing = *existing_buses;
-       else
-           existing = dw_get_present_i2c_buses();
+      existing = existing_buses ? *existing_buses : dw_get_present_i2c_buses();
    }
 
    bool any_bus_queued = false;
    for (int i = 0; i < I2C_BUS_MAX; i++) {
-      bool is_tracked = (ctx->machines[i].state != BUS_ST_EMPTY);
-      bool discovery_hit = (discovery_loop && bs256_contains(existing, i));
+      bool should_queue = ctx->machines[i].state != BUS_ST_EMPTY || (discovery_loop && bs256_contains(existing, i));
 
-      if (is_tracked || discovery_hit) {
+      if (should_queue) {
          queue_process_screen_change_event(ctx, i, false, watch_mode);
          any_bus_queued = true;
       }
@@ -176,11 +246,19 @@ void queue_tracked_buses(DW_Context *ctx, DDC_Watch_Mode watch_mode, const Bit_S
 
    if (!any_bus_queued) {
       // Maintenance call to ensure resume logic is evaluated even when no buses are active.
-      queue_process_screen_change_event(ctx, -2, false, watch_mode);
+      queue_process_screen_change_event(ctx, DW_SCAN_MAINTENANCE, false, watch_mode);
    }
 }
 
-/** Updates the bus state machine in response to a screen change event. */
+/**
+ * @brief Updates the bus state machine in response to a screen change event.
+ *
+ * Calls dw_update_bus_state_machine with the given target_bus and force flag.
+ *
+ * @param ctx The display watch context.
+ * @param target_bus Bus number to update.
+ * @param force If true, bypass sysfs status caching.
+ */
 void process_screen_change_event(DW_Context *ctx, int target_bus, bool force) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "target_bus=%d", target_bus);
@@ -188,36 +266,55 @@ void process_screen_change_event(DW_Context *ctx, int target_bus, bool force) {
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
-/** Orchestrates the processing of a screen change event with proper locking. */
+/**
+ * @brief Orchestrates the processing of a screen change event with proper locking.
+ *
+ * Checks if the system is sleeping (with mutex protection) before processing.
+ *
+ * @param ctx The display watch context.
+ * @param target_bus Bus number to update.
+ * @param force If true, bypass sysfs status caching.
+ */
 void invoke_process_screen_change_event(DW_Context *ctx, int target_bus, bool force) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "target_bus=%d", target_bus);
 
-   if (ctx->is_sleeping) {
+   g_mutex_lock(&ctx->mutex);
+   bool is_sleeping = ctx->is_sleeping;
+   g_mutex_unlock(&ctx->mutex);
+
+   if (is_sleeping) {
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "System preparing for sleep. Skipping event processing.");
       DBGTRC_DONE(debug, DDCA_TRC_NONE, "");
       return;
    }
-   
+
    process_screen_change_event(ctx, target_bus, force);
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "");
 }
 
-/** Callback function to update the is_system_preparing_for_sleep flag. */
+/**
+ * @brief Callback function to update the system sleep state.
+ *
+ * This function is called when the system is preparing for sleep or resuming.
+ * It updates the is_sleeping flag and performs necessary cleanup or initialization.
+ *
+ * @param preparing If true, the system is preparing for sleep. If false, the system is resuming.
+ */
 static void dw_prepare_for_sleep_callback(bool preparing) {
+   g_mutex_lock(&dw_ctx.mutex);
    if (preparing) {
       dw_ctx.is_sleeping = true;
       dw_udev_stop_monitor(false);
-      
-      g_mutex_lock(&dw_ctx.mutex);
+
       dw_clear_bus_state_machine(&dw_ctx);
-      g_mutex_unlock(&dw_ctx.mutex);
-      
       dw_ctx.resume_scan_needed = false;
    } else {
       dw_ctx.is_sleeping = false;
       dw_ctx.resume_scan_needed = true;
    }
+   g_mutex_unlock(&dw_ctx.mutex);
+
    SYSLOG2(DDCA_SYSLOG_NOTICE, "System is %s for sleep. is_sleeping = %s",
            preparing ? "preparing" : "resuming", sbool(dw_ctx.is_sleeping));
 }
@@ -233,15 +330,27 @@ static void dispatch_watch_loop(Watch_Displays_Data *wdd) {
    }
 }
 
-/** Function that executes in the display watch thread. */
+/**
+ * @brief Function that executes in the display watch thread.
+ *
+ * This function initializes the watch loop, registers callbacks, and processes
+ * display connection events. It runs in a separate thread and handles cleanup
+ * upon termination.
+ *
+ * @param data Pointer to Watch_Displays_Data structure.
+ * @return NULL (always).
+ */
 gpointer dw_watch_display_connections(gpointer data) {
    bool debug = false;
-   Watch_Displays_Data * wdd = data;
-   assert(wdd && memcmp(wdd->marker, WATCH_DISPLAYS_DATA_MARKER, 4) == 0);
-   assert(wdd->watch_mode == Watch_Mode_Xevent  || wdd->watch_mode == Watch_Mode_Poll || wdd->watch_mode == Watch_Mode_Udev);
+   Watch_Displays_Data *wdd = data;
+
+   // Replace assert with g_return_val_if_fail
+   g_return_val_if_fail(wdd != NULL, NULL);
+   g_return_val_if_fail(memcmp(wdd->marker, WATCH_DISPLAYS_DATA_MARKER, 4) == 0, NULL);
+   g_return_val_if_fail(wdd->watch_mode == Watch_Mode_Xevent || wdd->watch_mode == Watch_Mode_Poll || wdd->watch_mode == Watch_Mode_Udev, NULL);
 #ifdef USE_X11
    if (wdd->watch_mode == Watch_Mode_Xevent)
-      assert(wdd->evdata);
+      g_return_val_if_fail(wdd->evdata != NULL, NULL);
 #endif
 
    DBGTRC_STARTING(debug, TRACE_GROUP,
@@ -276,7 +385,11 @@ gpointer dw_watch_display_connections(gpointer data) {
    return NULL;
 }
 
-/** Initializes RTTI for the polling-related functions. */
+/**
+ * @brief Initializes RTTI for the polling-related functions.
+ *
+ * Registers the functions in this module with the RTTI system for debugging and introspection.
+ */
 void init_dw_poll() {
    RTTI_ADD_FUNC(dw_watch_display_connections);
    RTTI_ADD_FUNC(invoke_process_screen_change_event);
