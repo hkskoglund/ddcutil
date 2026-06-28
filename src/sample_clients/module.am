@@ -1,0 +1,20 @@
+check_PROGRAMS =
+check_PROGRAMS += \
+  sample_clients/laclient \
+  sample_clients/demo_capabilities \
+  sample_clients/demo_display_selection \
+  sample_clients/demo_feature_list \
+  sample_clients/demo_get_set_vcp \
+  sample_clients/demo_global_settings \
+  sample_clients/demo_profile_features \
+  sample_clients/demo_redirection \
+  sample_clients/demo_vcpinfo
+sample_clients_laclient_SOURCES = sample_clients/clmain.c
+sample_clients_demo_capabilities_SOURCES = sample_clients/demo_capabilities.c
+sample_clients_demo_display_selection_SOURCES = sample_clients/demo_display_selection.c
+sample_clients_demo_feature_list_SOURCES = sample_clients/demo_feature_list.c
+sample_clients_demo_get_set_vcp_SOURCES = sample_clients/demo_get_set_vcp.c
+sample_clients_demo_global_settings_SOURCES = sample_clients/demo_global_settings.c
+sample_clients_demo_profile_features_SOURCES = sample_clients/demo_profile_features.c
+sample_clients_demo_redirection_SOURCES = sample_clients/demo_redirection.c
+sample_clients_demo_vcpinfo_SOURCES = sample_clients/demo_vcpinfo.c

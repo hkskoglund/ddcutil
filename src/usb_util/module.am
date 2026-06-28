@@ -1,0 +1,11 @@
+if ENABLE_USB_COND
+libcommon_la_SOURCES += \
+    usb_util/usb_hid_common.c \
+    usb_util/hiddev_reports.c \
+    usb_util/hiddev_util.c \
+    usb_util/hidraw_util.c \
+    usb_util/libusb_reports.c \
+    usb_util/libusb_util.c \
+    usb_util/base_hid_report_descriptor.c \
+    usb_util/hid_report_descriptor.c
+endif

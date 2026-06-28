@@ -1,0 +1,65 @@
+libcommon_la_SOURCES += \
+    util/data_structures.c \
+    util/ddcutil_config_file.c \
+    util/debug_util.c \
+    util/backtrace.c \
+    util/drm_card_connector_util.c \
+    util/edid.c \
+    util/error_info.c \
+    util/file_util.c \
+    util/file_util_base.c \
+    util/glib_util.c \
+    util/glib_string_util.c \
+    util/i2c_util.c \
+    util/linux_util.c \
+    util/msg_util.c \
+    util/multi_level_map.c \
+    util/pnp_ids.c \
+    util/regex_util.c \
+    util/report_util.c \
+    util/simple_ini_file.c \
+    util/string_util.c \
+    util/sysfs_util.c \
+    util/subprocess_util.c \
+    util/timestamp.c \
+    util/traced_function_stack.c \
+    util/utilrpt.c \
+    util/xdg_util.c
+if !ENABLE_TARGETBSD_COND
+libcommon_la_SOURCES += \
+    util/sysfs_filter_functions.c \
+    util/sysfs_i2c_util.c
+endif
+if ENABLE_USB_COND
+libcommon_la_SOURCES += \
+    util/device_id_util.c
+else
+if ENABLE_ENVCMDS_COND
+libcommon_la_SOURCES += \
+    util/device_id_util.c
+endif
+endif
+if ENABLE_UDEV_COND
+libcommon_la_SOURCES += \
+    util/udev_i2c_util.c \
+    util/udev_usb_util.c \
+    util/udev_util.c
+endif
+if ENABLE_FAILSIM_COND
+libcommon_la_SOURCES += failsim.c
+endif
+if USE_LIBDRM_COND
+libcommon_la_SOURCES += \
+    util/libdrm_util.c \
+    util/libdrm_aux_util.c
+endif
+if USE_DBUS_COND
+libcommon_la_SOURCES += \
+    util/dbus_util.c
+endif
+if USE_SYSTEMD_COND
+libcommon_la_SOURCES += systemd_util.c
+endif
+if USE_X11_COND
+libcommon_la_SOURCES += x11_util.c
+endif

@@ -1,0 +1,19 @@
+libcommon_la_SOURCES += \
+    ddc/ddc_common_init.c \
+    ddc/ddc_displays.c \
+    ddc/ddc_display_ref_reports.c \
+    ddc/ddc_display_selection.c \
+    ddc/ddc_dumpload.c \
+    ddc/ddc_initial_checks.c \
+    ddc/ddc_multi_part_io.c \
+    ddc/ddc_output.c \
+    ddc/ddc_packet_io.c \
+    ddc/ddc_phantom_displays.c \
+    ddc/ddc_read_capabilities.c \
+    ddc/ddc_save_current_settings.c \
+    ddc/ddc_serialize.c \
+    ddc/ddc_services.c \
+    ddc/ddc_strategy.c \
+    ddc/ddc_vcp.c \
+    ddc/ddc_vcp_version.c \
+    ddc/ddc_try_data.c

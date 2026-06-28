@@ -1,0 +1,32 @@
+if ENABLE_ENVCMDS_COND
+if USE_LIBDRM_COND
+endif
+if WARNINGS_ARE_ERRORS_COND
+endif
+if ENABLE_CALLGRAPH_COND
+endif
+libapp_la_SOURCES += \
+    app_sysenv/app_sysenv_services.c \
+    app_sysenv/query_sysenv.c \
+    app_sysenv/query_sysenv_access.c \
+    app_sysenv/query_sysenv_base.c \
+    app_sysenv/query_sysenv_dmidecode.c \
+    app_sysenv/query_sysenv_i2c.c \
+    app_sysenv/query_sysenv_logs.c \
+    app_sysenv/query_sysenv_modules.c \
+    app_sysenv/query_sysenv_procfs.c \
+    app_sysenv/query_sysenv_sysfs_common.c \
+    app_sysenv/query_sysenv_original_sys_scans.c \
+    app_sysenv/query_sysenv_detailed_bus_pci_devices.c \
+    app_sysenv/query_sysenv_simplified_sys_bus_pci_devices.c \
+    app_sysenv/query_sysenv_sysfs.c \
+    app_sysenv/query_sysenv_xref.c
+if ENABLE_USB_COND
+libapp_la_SOURCES += \
+    app_sysenv/query_sysenv_usb.c
+endif
+if USE_LIBDRM_COND
+libapp_la_SOURCES += \
+    app_sysenv/query_sysenv_drm.c
+endif
+endif

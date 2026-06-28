@@ -1,0 +1,9 @@
+if INCLUDE_TESTCASES_COND
+libapp_la_SOURCES += \
+    test/i2c/i2c_testutil.c \
+    test/testcase_table.c \
+    test/testcases.c
+else
+libapp_la_SOURCES += \
+    test/testcase_mock_table.c
+endif

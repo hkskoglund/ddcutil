@@ -1,0 +1,4 @@
+libcommon_la_SOURCES += \
+    cmdline/cmd_parser_aux.c \
+    cmdline/cmd_parser_goption.c \
+    cmdline/parsed_cmd.c

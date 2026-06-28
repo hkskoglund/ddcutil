@@ -1,0 +1,6 @@
+libcommon_la_SOURCES += \
+    dynvcp/vcp_feature_set.c \
+    dynvcp/dyn_feature_set.c \
+    dynvcp/dyn_parsed_capabilities.c \
+    dynvcp/dyn_feature_codes.c \
+    dynvcp/dyn_feature_files.c

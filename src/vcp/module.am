@@ -1,0 +1,8 @@
+if WARNINGS_ARE_ERRORS_COND
+endif
+libcommon_la_SOURCES += \
+    vcp/parse_capabilities.c \
+    vcp/parsed_capabilities_feature.c \
+    vcp/persistent_capabilities.c \
+    vcp/vcp_feature_codes.c \
+    vcp/vcp_feature_values.c

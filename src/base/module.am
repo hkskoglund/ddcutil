@@ -1,0 +1,43 @@
+BUILT_SOURCES += base/build_details.h
+base/build_details.h:
+	echo "// Dummy include file" > base/build_details.h
+
+CLEANFILES += base/build_details.h
+
+libcommon_la_SOURCES += \
+    base/base_services.c \
+    base/build_info.c \
+    base/build_details.h \
+    base/build_timestamp.c \
+    base/core.c \
+    base/core_per_thread_settings.c \
+    base/ddc_command_codes.c \
+    base/ddc_errno.c \
+    base/ddc_packets.c \
+    base/displays.c \
+    base/dsa2.c \
+    base/dw_base.c \
+    base/dynamic_features.c \
+    base/execution_stats.c \
+    base/feature_lists.c \
+    base/feature_metadata.c \
+    base/feature_set_ref.c \
+    base/flock.c \
+    base/i2c_bus_base.c \
+    base/linux_errno.c \
+    base/monitor_model_key.c \
+    base/monitor_quirks.c \
+    base/per_thread_data.c \
+    base/rtti.c \
+    base/sleep.c \
+    base/stats.c \
+    base/trace_control.c \
+    base/tuned_sleep.c \
+    base/status_code_mgt.c \
+    base/vcp_version.c \
+    base/per_display_data.c \
+    base/display_retry_data.c
+if USE_LIBDRM_COND
+libcommon_la_SOURCES += \
+    base/drm_connector_state.c
+endif

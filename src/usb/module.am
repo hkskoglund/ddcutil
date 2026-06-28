@@ -1,0 +1,8 @@
+if ENABLE_USB_COND
+libcommon_la_SOURCES += \
+    usb/usb_base.c \
+    usb/usb_displays.c \
+    usb/usb_edid.c \
+    usb/usb_services.c \
+    usb/usb_vcp.c
+endif

@@ -1,0 +1,13 @@
+if WARNINGS_ARE_ERRORS_COND
+endif
+if ENABLE_CALLGRAPH_COND
+endif
+libcommon_la_SOURCES += \
+    sysfs/sysfs_base.c \
+    sysfs/sysfs_conflicting_drivers.c \
+    sysfs/sysfs_dpms.c \
+    sysfs/sysfs_i2c_info.c \
+    sysfs/sysfs_i2c_sys_info.c \
+    sysfs/sysfs_sys_drm_connector.c \
+    sysfs/sysfs_top.c \
+    sysfs/sysfs_services.c

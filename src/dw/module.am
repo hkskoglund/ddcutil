@@ -1,0 +1,21 @@
+libcommon_la_SOURCES += \
+    dw/dw_status_events.c
+if ENABLE_UDEV_COND
+libcommon_la_SOURCES += \
+    dw/dw_common.c \
+    dw/dw_main.c \
+    dw/dw_poll.c \
+    dw/dw_watch_poll.c \
+    dw/dw_watch_udev.c \
+    dw/dw_dref.c \
+    dw/dw_udev2.c \
+    dw/dw_worker.c \
+    dw/dw_services.c
+endif
+if ENABLE_UDEV_COND
+if USE_X11_COND
+libcommon_la_SOURCES += \
+    dw/dw_xevent.c \
+    dw/dw_watch_x11.c
+endif
+endif
