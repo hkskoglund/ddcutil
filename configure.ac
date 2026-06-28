@@ -69,22 +69,6 @@ AC_CONFIG_MACRO_DIR([m4])
 AC_CONFIG_FILES([
 	Makefile 
 	src/Makefile 
-	src/util/Makefile
-	src/usb_util/Makefile
-	src/base/Makefile
-	src/vcp/Makefile
-	src/dynvcp/Makefile
-	src/sysfs/Makefile
-	src/i2c/Makefile
-	src/usb/Makefile
-	src/ddc/Makefile
-	src/dw/Makefile
-	src/test/Makefile
-	src/cmdline/Makefile
-	src/app_sysenv/Makefile
-	src/app_ddcutil/Makefile
-	src/libmain/Makefile
-	src/sample_clients/Makefile
 	man/Makefile 
 	data/Makefile 
 	docs/Makefile
