@@ -1457,60 +1457,6 @@ lookup_display_ref(int busno,
    return result;
 }
 
-
-void reconcile_display_refs(void)
-{
-    bool debug = debug_locks;
-
-    g_mutex_lock(&all_display_refs_mutex);
-
-    GHashTable *seen =
-        g_hash_table_new(g_direct_hash, g_direct_equal);
-
-    Display_Ref *latest_by_bus[256] = {0};
-    uint64_t latest_ts_by_bus[256] = {0};
-
-    for (int i = all_display_refs->len - 1; i >= 0; i--) {
-
-        Display_Ref *d = g_ptr_array_index(all_display_refs, i);
-
-        // 1. duplicate pointer detection
-        if (!g_hash_table_add(seen, d)) {
-            SEVEREMSG("Duplicate dref %p removed", d);
-            g_ptr_array_remove_index(all_display_refs, i);
-            continue;
-        }
-
-        if (d->io_path.io_mode != DDCA_IO_I2C)
-            continue;
-
-        int bus = d->io_path.path.i2c_busno;
-        if (bus < 0 || bus >= 256)
-            continue;
-
-        // 2. track latest active per bus
-        if (!d->disconnected) {
-            if (d->creation_timestamp > latest_ts_by_bus[bus]) {
-
-                // demote previous
-                if (latest_by_bus[bus] && latest_by_bus[bus] != d) {
-                    mark_display_ref_removed(latest_by_bus[bus]);
-                }
-
-                latest_by_bus[bus] = d;
-                latest_ts_by_bus[bus] = d->creation_timestamp;
-            }
-        }
-    }
-
-    g_hash_table_destroy(seen);
-
-    g_mutex_unlock(&all_display_refs_mutex);
-
-    if (debug)
-        SEVEREMSG("Display ref reconciliation complete");
-}
-
 /** Locates the currently live Display_Ref for the specified bus.
  *  Discarded display references, i.e. ones marked removed (flag DREF_DISCONNECTED)
  *  are ignored. There should be at most one non-disconnected Display_Ref.
@@ -1525,7 +1471,6 @@ Display_Ref * get_dref_by_busno_or_connector(
       const char * connector,
       bool         ignore_invalid)
 {
-   reconcile_display_refs();
    return lookup_display_ref(busno, connector, ignore_invalid);
 }
 
