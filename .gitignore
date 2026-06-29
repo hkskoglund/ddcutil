@@ -66,6 +66,10 @@ docs/ddcutil-c-api
 doxydoc/html
 doxydoc/latex
 doxydoc/apidoc
+docs/doxygen/html
+docs/doxygen/latex
+docs/doxygen/doxywarn.txt
+docs/doxygen/doxyfile
 
 # Miscellaneous tools
 /heaptrack*
