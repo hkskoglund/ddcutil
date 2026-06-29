@@ -1,6 +1,6 @@
 # src/Makefile.am
 
-EXTRA_DIST = bsd private public
+EXTRA_DIST = bsd public
 
 MOSTLYCLEANFILES = 
 CLEANFILES = 

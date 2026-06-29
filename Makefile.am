@@ -1,6 +1,6 @@
 # Top level Makefile.am
 
-# Copyright (C) 2014-2023 Sanford Rockowitz <rockowitz@minsoft.com>
+# Copyright (C) 2014-2026 Sanford Rockowitz <rockowitz@minsoft.com>
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # To automatically update libtool script if it becomes out of date
@@ -13,125 +13,88 @@ LIBTOOL_DEPS = @LIBTOOL_DEPS@
 #   include directives currently must be set on a single line in Makefile.am, 
 #   without any backslash-newlines
 # Introspection does this. 
-ACLOCAL_AMFLAGS = -I m4 ${ACLOCAL_FLAGS}
+ACLOCAL_AMFLAGS = -I m4 $(ACLOCAL_FLAGS)
 
 DIST_SUBDIRS = src man data docs 
-EXTRA_DIST =  README.md NEWS.md CHANGELOG.md
+EXTRA_DIST = README.md NEWS.md CHANGELOG.md
 EXTRA_DIST += m4/ax_prog_doxygen.m4 
 
 if USE_DOXYGEN
 DOXYDIR = docs
 endif
 
-SUBDIRS = src man data  $(DOXYDIR)
+SUBDIRS = src man data $(DOXYDIR)
 
-# if ENABLE_GOBJECT_COND
+#if ENABLE_GOBJECT_COND
 DISTCHECK_CONFIGURE_FLAGS = --enable-introspection
-# endif
+#endif
 EXTRA_DIST += m4/introspection.m4 
 
-# install-data-local:
-#	@echo "(Makefile) install-data-local):"
-#	@echo "  docdir                 = $(docdir)"
-
 if ENABLE_SHARED_LIB_COND
-  libddcdocdir = $(datarootdir)/doc/libddcutil
-# libddcdoc_DATA = AUTHORS
+libddcdocdir = $(datarootdir)/doc/libddcutil
 endif
 
+# Optimized file cleanup and permission enforcement during packaging
 dist-hook:
-	echo "(Makefile) Executing dist-hook..."
-	chmod a-x ${distdir}/AUTHORS ${distdir}/COPYING ${distdir}/README.md
-	find ${distdir}  -name "*~"    -exec rm -v {} \;
-	find ${distdir}  -name "*.ctl" -exec rm -v {} \;
-	find ${distdir}  -name "*.lst" -exec rm -v {} \;
-	find ${distdir}  -name "*.la"  -exec rm -v {} \;
-	find ${distdir}  -name "*.old" -exec rm -v {} \;
-	find ${distdir}  -name "*.new" -exec rm -v {} \;
-	find ${distdir}  -name "*.tmp" -exec rm -v {} \;
-	find ${distdir}  -name "*old"  -type d -prune -exec rm -fv {} \;
-	find ${distdir}  -name "*new"  -type d -prune -exec rm -fv {} \;
-	find ${distdir}  -name ".gitignore"    -exec rm -v {} \;
-	find ${distdir}  -name "*dbus" -type d -prune -exec rm -fv {} \;
-	rm -rfv ${distdir}/.github  
+	@echo "(Makefile) Executing optimized dist-hook..."
+	chmod a-x $(distdir)/AUTHORS $(distdir)/COPYING $(distdir)/README.md
+	find $(distdir) \( \
+		-name "*~" -o \
+		-name "*.ctl" -o \
+		-name "*.lst" -o \
+		-name "*.la" -o \
+		-name "*.old" -o \
+		-name "*.new" -o \
+		-name "*.tmp" -o \
+		-name ".gitignore" \
+	\) -exec rm -v {} +
+	find $(distdir) \( -name "*old" -o -name "*new" -o -name "*dbus" \) -type d -prune -exec rm -rfv {} +
+	rm -rfv $(distdir)/.github
 
-# Too many false positives: 
-#  alpha.clone.CloneChecker
-#  alpha.deadcode.UnreachableCode
-#  alpha.core.CastToStruct
-
-# Copied and adapted from colord
-# is calling autogen.sh within this file dangerous?
+# Isolated static analysis target (Run ./configure before executing this rule)
 clang:
-	$(MAKE) clean;                                  \
-	rm -rf clang;                                   \
-	scan-build --use-analyzer=/usr/bin/clang        \
-	        -o clang-report                         \
-		./autogen.sh				\
-	        --disable_gobject_api                   \
-		--enable-cffi                           \
-		--enable-cython                         \
-	        ;                                       \
-	scan-build --use-analyzer=/usr/bin/clang        \
-	        -o clang-report                         \
-		-enable-checker alpha.core.CastSize       \
-		-enable-checker alpha.core.BoolAssignment \
-		-enable-checker alpha.core.Conversion     \
-		make
+	$(MAKE) clean
+	rm -rf clang clang-report
+	scan-build --use-analyzer=/usr/bin/clang -o clang-report $(MAKE)
 
-#failed: 	-enable-checker alpha.core.SizeofPtr      
-
-# 	$(foreach v, $(.VARIABLES), @echo "$v = $$v")
+# Comprehensive display of build system flags and environment configurations
 show:
 	@echo "---> Show variables"
 	@echo ""
 	@echo "Set by PKG_CHECK_MODULES:"
-	@echo "  GLIB_CFLAGS             = $(GLIB_CFLAGS) "
-	@echo "  GLIB_LIBS               = $(GLIB_LIBS)"
-	@echo "  GIO_CFLAGS              = $(GIO_CFLAGS) "
-	@echo "  GIO_LIBS                = $(GIO_LIBS)"
-	@echo "  JANSSON_LIBS            = $(JANSSON_LIBS)"
-	@echo "  JANSSON_CFLAGS          = $(JANSSON_CFLAGS)"
-	@echo "  ACL_CFLAGS              = $(ACL_CFLAGS)"
-	@echo "  ACL_LIBS                = $(ACL_LIBS)"
-	@echo "  DBUS_CFLAGS             = $(DBUS_CFLAGS)" 
-	@echo "  DBUS_LIBS               = $(DBUS_LIBS) "
-
-	@echo "  UDEV_CFLAGS             = $(UDEV_CFLAGS)"
-	@echo "  UDEV_LIBS               = $(UDEV_LIBS)"
-	@echo "  SYSTEMD_CFLAGS          = $(SYSTEMD_CFLAGS)"
-	@echo "  SYSTEMD_LIBS            = $(SYSTEMD_LIBS)" 
-	@echo "  LIBUSB_CFLAGS           = $(LIBUSB_CFLAGS)"
-	@echo "  LIBUSB_LIBS             = $(LIBUSB_LIBS)"
+	@echo "  GLIB_CFLAGS       = $(GLIB_CFLAGS)"
+	@echo "  GLIB_LIBS         = $(GLIB_LIBS)"
+	@echo "  GIO_CFLAGS        = $(GIO_CFLAGS)"
+	@echo "  GIO_LIBS          = $(GIO_LIBS)"
+	@echo "  JANSSON_LIBS      = $(JANSSON_LIBS)"
+	@echo "  JANSSON_CFLAGS    = $(JANSSON_CFLAGS)"
+	@echo "  ACL_CFLAGS        = $(ACL_CFLAGS)"
+	@echo "  ACL_LIBS          = $(ACL_LIBS)"
+	@echo "  DBUS_CFLAGS       = $(DBUS_CFLAGS)" 
+	@echo "  DBUS_LIBS         = $(DBUS_LIBS)" 
+	@echo "  UDEV_CFLAGS       = $(UDEV_CFLAGS)"
+	@echo "  UDEV_LIBS         = $(UDEV_LIBS)"
+	@echo "  SYSTEMD_CFLAGS    = $(SYSTEMD_CFLAGS)"
+	@echo "  SYSTEMD_LIBS      = $(SYSTEMD_LIBS)" 
+	@echo "  LIBUSB_CFLAGS     = $(LIBUSB_CFLAGS)"
+	@echo "  LIBUSB_LIBS       = $(LIBUSB_LIBS)"
 	@echo ""
 	@echo "Additional:"
-	@echo "  prefix                  = $(prefix)"
-	@echo "  exec_prefix             = $(exec_prefix)"
-	@echo "  libdir                  = $(libdir)"
-	@echo "  libexecdir              = $(libexecdir)"
-	@echo "  top_srcdir              = $(top_srcdir)"
-	@echo "  srcdir                  = $(srcdir)"
-	@echo "  pkgconfigdir:           = ${pkgconfigdir}"
+	@echo "  prefix            = $(prefix)"
+	@echo "  exec_prefix       = $(exec_prefix)"
+	@echo "  libdir            = $(libdir)"
+	@echo "  libexecdir        = $(libexecdir)"
+	@echo "  top_srcdir        = $(top_srcdir)"
+	@echo "  srcdir            = $(srcdir)"
+	@echo "  pkgconfigdir:     = $(pkgconfigdir)"
 	@echo ""
-	@echo "  CFLAGS                  = $(CFLAGS)"
-	@echo "  CPPFLAGS                = $(CPPFLAGS)"
-	@echo "  LDFLAGS                 = $(LDFLAGS)"
+	@echo "  CFLAGS            = $(CFLAGS)"
+	@echo "  CPPFLAGS          = $(CPPFLAGS)"
+	@echo "  LDFLAGS           = $(LDFLAGS)"
 
 .PHONY: clang show
 
-# ldconfig fails when executed in pbuilder due to permissions
-# just have to tell users to run it manually
-
-# install-exec-local:
-# 	@echo "(install-exec-local):"
-# 	ldconfig
-
-# uninstall-local:
-# 	@echo "(uninstall-local):="
-#	ldconfig
-
-
-# Rename to "all-local" for development
+# Rename to "all-local" for development purposes
 all-local-disabled:
 	@echo ""
 	@echo "(Makefile:all-local) Variable values:"

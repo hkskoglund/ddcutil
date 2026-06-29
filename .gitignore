@@ -71,3 +71,4 @@ doxydoc/apidoc
 /heaptrack*
 *.tar.gz
 .clangd
+clang-report
