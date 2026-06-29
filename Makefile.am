@@ -13,7 +13,7 @@ LIBTOOL_DEPS = @LIBTOOL_DEPS@
 #   include directives currently must be set on a single line in Makefile.am, 
 #   without any backslash-newlines
 # Introspection does this. 
-ACLOCAL_AMFLAGS = -I m4 $(ACLOCAL_FLAGS)
+ACLOCAL_AMFLAGS = -I m4 ${ACLOCAL_FLAGS}
 
 DIST_SUBDIRS = src man data docs 
 EXTRA_DIST = README.md NEWS.md CHANGELOG.md
