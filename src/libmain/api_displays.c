@@ -50,7 +50,9 @@
 
 // Trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_API;
-static GMutex redetect_mutex = {0};
+#ifdef WATCH_DISPLAYS
+   static GMutex redetect_mutex = {0};
+#endif
 #define REPORT_TITLE_WIDTH 22
 #define EDID_SIZE 128
 #define DDCCI_PATH_BUFSIZE 32

@@ -1,13 +1,13 @@
 BUILT_SOURCES += base/build_details.h
-base/build_details.h:
-	echo "// Dummy include file" > base/build_details.h
+CLEANFILES += base/build_details.h base/build_details.h.tmp
 
-CLEANFILES += base/build_details.h
+base/build_details.h:
+	$(AM_V_GEN)echo "// Generated build details" > base/build_details.h.tmp && \
+	mv -f base/build_details.h.tmp base/build_details.h
 
 libcommon_la_SOURCES += \
     base/base_services.c \
     base/build_info.c \
-    base/build_details.h \
     base/build_timestamp.c \
     base/core.c \
     base/core_per_thread_settings.c \
@@ -37,6 +37,7 @@ libcommon_la_SOURCES += \
     base/vcp_version.c \
     base/per_display_data.c \
     base/display_retry_data.c
+
 if USE_LIBDRM_COND
 libcommon_la_SOURCES += \
     base/drm_connector_state.c

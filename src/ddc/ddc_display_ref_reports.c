@@ -88,13 +88,12 @@ void ddc_syslog_all_display_refs(DW_Context *ctx, const char * msg) {
          continue;
       }
 
+#ifdef WATCH_DISPLAYS
       bool is_laptop = false;
       if (dref->io_path.io_mode == DDCA_IO_I2C && dref->detail) {
          I2C_Bus_Info * businfo = (I2C_Bus_Info *)dref->detail;
          is_laptop = (businfo && (businfo->flags & I2C_BUS_LAPTOP));
       }
-
-#ifdef WATCH_DISPLAYS
       if (ctx && !ctx->enable_laptop_watch && is_laptop) {
          continue;
       }

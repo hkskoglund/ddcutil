@@ -77,7 +77,6 @@
 #include "i2c/i2c_strategy_dispatcher.h"
 #include "i2c/i2c_execute.h"
 #include "i2c/i2c_edid.h"
-#include "dw/dw_udev2.h" // For report_udev_events
 
 #include "i2c/i2c_bus_core.h"
 
@@ -744,7 +743,7 @@ i2c_close_bus(int busno, int fd, Call_Options callopts)
 
 STATIC bool
 is_laptop_drm_connector_name(const char * connector_name) {
-   bool debug = false || report_udev_events;
+   bool debug = false;
    // Simply checking for the core substrings is sufficient for DRM connector names
    bool result = connector_name && (strstr(connector_name, "eDP") || strstr(connector_name, "LVDS"));
 

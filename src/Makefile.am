@@ -155,8 +155,6 @@ dist-hook:
 	
 all-local:
 	@echo "(src/Makefile) all-local"
-	rm -fv base/build_details.h
-
 
 # debug-install-hook:
 #  	ls -ld $(DESTDIR)$(libdir)

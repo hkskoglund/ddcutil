@@ -553,7 +553,6 @@ static void ddci_terminate(bool wait) {
   bool debug = false;
 
   bool do_closelog = false;
-  bool watch_thread_started = false;
   bool services_completed = false;
 
   g_mutex_lock(&active_calls_mutex);
@@ -566,6 +565,7 @@ static void ddci_terminate(bool wait) {
   do_closelog =
       (syslog_level > DDCA_SYSLOG_NEVER && !atomic_load(&client_opened_syslog));
 #ifdef WATCH_DISPLAYS
+  bool watch_thread_started = false;
   watch_thread_started = api_init_watch_thread_started;
   api_init_watch_thread_started = false;
 #endif
