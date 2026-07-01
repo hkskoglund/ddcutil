@@ -6,7 +6,7 @@ $(docpkg): doxygen.stamp
 	tar chof - html | gzip -9 -c >$@
 
 doxygen.stamp: doxyfile
-	$(DOXYGEN) $(DOXYFLAGS) $<
+	$(DX_DOXYGEN) $(DOXYFLAGS) $<
 	echo Timestamp > $@
 				
 install-data-hook:
