@@ -1,2 +1,0 @@
-**ddcutil** Internal Documentation
-

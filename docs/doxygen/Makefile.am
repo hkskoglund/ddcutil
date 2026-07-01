@@ -18,6 +18,6 @@ uninstall-hook:
 CLEANFILES = doxywarn.txt doxygen.stamp $(docpkg)
 
 clean-local:
-	rm -rf html
+	rm -rf html latex
 							
 

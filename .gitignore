@@ -70,6 +70,7 @@ docs/doxygen/html
 docs/doxygen/latex
 docs/doxygen/doxywarn.txt
 docs/doxygen/doxyfile
+docs/doxygen/doxygen.stamp
 
 # Miscellaneous tools
 /heaptrack*
