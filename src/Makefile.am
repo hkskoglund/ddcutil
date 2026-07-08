@@ -63,6 +63,7 @@ $(LIBUSB_CFLAGS) \
 -I$(srcdir) \
 -I$(srcdir)/public \
 -I$(srcdir)/base \
+-I$(builddir)/base \
 -I$(srcdir)/util \
 -I$(srcdir)/usb_util \
 -I$(srcdir)/vcp \
