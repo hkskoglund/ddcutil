@@ -19,6 +19,25 @@ option(BUILD_TIMESTAMP "Include build timestamp generation" ON)
 option(DOCBASE "Install Debian doc-base files" OFF)
 option(DOXYGEN "Generate API documentation with Doxygen" OFF)
 
+if(DOXYGEN)
+  find_package(Doxygen QUIET)
+  if(NOT DOXYGEN_FOUND)
+    message(FATAL_ERROR "DOXYGEN=ON requires Doxygen to be installed")
+  endif()
+
+  set(DX_DOCDIR "${CMAKE_BINARY_DIR}/docs/doxygen")
+  set(top_srcdir "${CMAKE_SOURCE_DIR}")
+  file(MAKE_DIRECTORY "${DX_DOCDIR}")
+  configure_file("${CMAKE_SOURCE_DIR}/docs/doxygen/doxyfile.in"
+                 "${DX_DOCDIR}/doxyfile" @ONLY)
+
+  add_custom_target(doxygen-doc
+    COMMAND ${DOXYGEN_EXECUTABLE} "${DX_DOCDIR}/doxyfile"
+    WORKING_DIRECTORY "${DX_DOCDIR}"
+    COMMENT "Generate Doxygen documentation"
+    VERBATIM)
+endif()
+
 set(ENABLE_USB "auto" CACHE STRING "Enable USB support via libusb (auto/on/off)")
 set_property(CACHE ENABLE_USB PROPERTY STRINGS auto on off)
 set(ENABLE_UDEV "auto" CACHE STRING "Enable Udev support via libudev (auto/on/off)")
