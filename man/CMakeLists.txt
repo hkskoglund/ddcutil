@@ -1,0 +1,3 @@
+if(NOT INSTALL_LIB_ONLY)
+  install(FILES ddcutil.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+endif()
