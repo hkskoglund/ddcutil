@@ -17,18 +17,13 @@ ACLOCAL_AMFLAGS = -I m4 ${ACLOCAL_FLAGS}
 
 DIST_SUBDIRS = src man data docs 
 EXTRA_DIST = README.md NEWS.md CHANGELOG.md
-EXTRA_DIST += m4/ax_prog_doxygen.m4 
+EXTRA_DIST += m4/doxygen.m4 
 
 if USE_DOXYGEN
 DOXYDIR = docs
 endif
 
 SUBDIRS = src man data $(DOXYDIR)
-
-#if ENABLE_GOBJECT_COND
-DISTCHECK_CONFIGURE_FLAGS = --enable-introspection
-#endif
-EXTRA_DIST += m4/introspection.m4 
 
 if ENABLE_SHARED_LIB_COND
 libddcdocdir = $(datarootdir)/doc/libddcutil

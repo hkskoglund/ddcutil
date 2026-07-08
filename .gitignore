@@ -52,10 +52,6 @@ docs/ddcutil-c-api
 # Executable
 /src/ddcutil
 
-# Experimental API implementations
-*.typelib
-*.gir
-
 # Eclipse
 .settings/
 .autotools
@@ -66,11 +62,10 @@ docs/ddcutil-c-api
 doxydoc/html
 doxydoc/latex
 doxydoc/apidoc
-docs/doxygen/html
-docs/doxygen/latex
 docs/doxygen/doxywarn.txt
 docs/doxygen/doxyfile
 docs/doxygen/doxygen.stamp
+docs/doxygen/doxygen-doc
 
 # Miscellaneous tools
 /heaptrack*

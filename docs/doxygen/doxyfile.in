@@ -18,6 +18,9 @@ HIDE_UNDOC_NAMESPACES  = YES
 # Warning Configurations
 WARN_LOGFILE           = doxywarn.txt
 
+# Output Directory
+OUTPUT_DIRECTORY       = @DX_DOCDIR@
+
 # Target Files
 INPUT                  = @top_srcdir@/src/public/ddcutil_c_api.h \
                          @top_srcdir@/src/public/ddcutil_types.h

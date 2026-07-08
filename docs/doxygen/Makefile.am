@@ -3,7 +3,7 @@ docpkg = $(PACKAGE_TARNAME)-doxy-$(PACKAGE_VERSION).tar.gz
 doc_DATA = $(docpkg)
 
 $(docpkg): doxygen.stamp
-	tar chof - html | gzip -9 -c >$@
+	tar chof - $(DX_DOCDIR)/html | gzip -9 -c >$@
 
 doxygen.stamp: doxyfile
 	$(DX_DOXYGEN) $(DOXYFLAGS) $<
@@ -17,7 +17,11 @@ uninstall-hook:
 
 CLEANFILES = doxywarn.txt doxygen.stamp $(docpkg)
 
+@DX_RULES@
+
+MOSTLYCLEANFILES = $(DX_CLEANFILES)
+
 clean-local:
-	rm -rf html latex
+	rm -rf $(DX_DOCDIR) html latex
 							
 

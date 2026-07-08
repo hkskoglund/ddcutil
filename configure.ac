@@ -605,14 +605,13 @@ AS_IF( [test 0$DBG -ne 0],
 AS_IF([test "x$enable_doxygen" = "xyes"],
       [
         AC_MSG_NOTICE([Checking for Doxygen...])
-        FLM_PROG_TRY_DOXYGEN
 
         AS_IF( [test -n $DOXYGEN],
           [
             AC_MSG_NOTICE([Calling dx_init_doxygen...])
             DX_PDF_FEATURE(ON)
             DX_HTML_FEATURE(ON)
-            DX_INIT_DOXYGEN(ddcutil)
+            DX_INIT_DOXYGEN(ddcutil, doxyfile)
             AS_IF( [test 0$DBG -ne 0],
                [
                   AC_MSG_NOTICE([Set by dx_init_doxygen:])
