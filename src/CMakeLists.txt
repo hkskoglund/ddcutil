@@ -21,7 +21,7 @@ set(project_inc
 
 set(core_sources
   ${CMAKE_BINARY_DIR}/build_details.h
-  public/ddcutil_macros.h
+  ${CMAKE_BINARY_DIR}/src/public/ddcutil_macros.h
   util/data_structures.c
   util/ddcutil_config_file.c
   util/debug_util.c
