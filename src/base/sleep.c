@@ -98,6 +98,8 @@ void loggable_sleep(
       const char *           filename,
       const char *           format, ...)
 {
+   (void) lineno;
+   (void) filename;
    bool debug = false;
    DBGMSF(debug, "Starting. millisec=%d, opts=0x%02x", millisec, opts);
 

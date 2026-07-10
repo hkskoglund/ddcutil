@@ -158,7 +158,7 @@ bool ddcmsg(
       const char*      funcname,
       const int        lineno,
       const char*      filename,
-      char*            format,
+   const char*      format,
       ...);
 
 /** Variant of **DDCMSG** that takes an explicit trace group as an argument.
@@ -187,10 +187,10 @@ bool logable_msg(DDCA_Syslog_Level log_level,
             const char * funcname,
             const int    lineno,
             const char * filename,
-            char *       format,
+            const char * format,
             ...);
 
-void emit_terminal_error(char * format, ...);
+void emit_terminal_error(const char * format, ...);
 
 #define LOGABLE_MSG(importance, format, ...) \
    logable_msg(importance, __func__, __LINE__, __FILE__, format, ##__VA_ARGS__)
@@ -213,7 +213,7 @@ bool dbgtrc(
         const char *     funcname,
         const int        lineno,
         const char *     fn,
-        char *           format,
+   const char *     format,
         ...);
 
 bool dbgtrc_ret_ddcrc(
@@ -223,7 +223,7 @@ bool dbgtrc_ret_ddcrc(
         const int        lineno,
         const char *     fn,
         int              rc,
-        char *           format,
+   const char *     format,
         ...);
 
 #ifdef UNNECESSARY
@@ -235,7 +235,7 @@ bool dbgtrc_ret_bool(
         const int        lineno,
         const char *     fn,
         bool             result,
-        char *           format,
+   const char *     format,
         ...);
 #endif
 
@@ -246,7 +246,7 @@ bool dbgtrc_returning_errinfo(
         const int        lineno,
         const char *     fn,
         Error_Info *     errs,
-        char *           format,
+   const char *     format,
         ...);
 
 bool dbgtrc_returning_string(
@@ -256,7 +256,7 @@ bool dbgtrc_returning_string(
         const int        lineno,
         const char *     fn,
         const char *     retval_expression,
-        char *           format,
+   const char *     format,
         ...);
 
 /* __assert_fail() is not part of the C spec, it is part of the Linux
@@ -601,7 +601,7 @@ void program_logic_error(
       const char * funcname,
       const int    lineno,
       const char * fn,
-      char *       format,
+   const char * format,
       ...);
 
 /** @def PROGRAM_LOGIC_ERROR(format,...)

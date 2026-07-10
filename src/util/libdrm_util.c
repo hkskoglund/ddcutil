@@ -221,18 +221,18 @@ char * interpret_property_flags(uint32_t flags) {
    uint32_t extended_type = flags & DRM_MODE_PROP_EXTENDED_TYPE;
    if (extended_type) {
       if (strlen(buf) > 0)
-         STRLCAT(buf, ", ", bufsz);
+         (void)g_strlcat(buf, ", ", bufsz);
       char * extended_name = "other extended type";
       if (extended_type == DRM_MODE_PROP_OBJECT)
          extended_name = "DRM_MODE_PROP_OBJECT";
       else if (extended_type == DRM_MODE_PROP_SIGNED_RANGE)
          extended_name = "DRM_MODE_PROP_SIGNED_RANGE";
-      STRLCAT(buf, extended_name, bufsz);
+      (void)g_strlcat(buf, extended_name, bufsz);
    }
    if (flags & DRM_MODE_PROP_ATOMIC) {
       if (strlen(buf) > 0)
-         STRLCAT(buf, ", ", bufsz);
-      STRLCAT(buf,  "DRM_MODE_PROP_ATOMIC", bufsz);
+         (void)g_strlcat(buf, ", ", bufsz);
+      (void)g_strlcat(buf,  "DRM_MODE_PROP_ATOMIC", bufsz);
    }
    return buf;
 }

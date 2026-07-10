@@ -298,7 +298,7 @@ get_fallback_hiddev_edid(int fd, struct hiddev_devinfo * dev_info) {
             DBGMSG("Using EDID for /dev/i2c-%d", bus_info->busno);
             parsed_edid = bus_info->edid;
             edid_source = "I2C";
-            // STRLCPY(parsed_edid->edid_source, "I2C", EDID_SOURCE_FIELD_SIZE);
+            // G_STRLCPY(parsed_edid->edid_source, "I2C", EDID_SOURCE_FIELD_SIZE);
             // result = NULL;   // for testing - both i2c and X11 methods work
          }
          else {    // ADL
@@ -315,7 +315,7 @@ get_fallback_hiddev_edid(int fd, struct hiddev_devinfo * dev_info) {
             if (adlno.iAdapterIndex >= 0)   {    //  {-1,-1} means unset
                parsed_edid = adlshim_get_parsed_edid_by_adlno(adlno.iAdapterIndex, adlno.iDisplayIndex);
                edid_source = "ADL";
-                  // STRLCPY(parsed_edid->edid_source, "ADL", EDID_SOURCE_FIELD_SIZE);
+                  // G_STRLCPY(parsed_edid->edid_source, "ADL", EDID_SOURCE_FIELD_SIZE);
             }
             // memory leak: not freeing dref because don't want to clobber parsed_edid
             // need to review Display_Ref lifecycle
@@ -335,7 +335,7 @@ get_fallback_hiddev_edid(int fd, struct hiddev_devinfo * dev_info) {
    if (model_sn)
       free_model_sn_pair(model_sn);
    if (parsed_edid && edid_source)
-      STRLCPY(parsed_edid->edid_source, edid_source, EDID_SOURCE_FIELD_SIZE);
+      G_STRLCPY(parsed_edid->edid_source, edid_source, EDID_SOURCE_FIELD_SIZE);
    DBGTRC_DONE(debug, TRACE_GROUP, "Returning: %p", parsed_edid);
    return parsed_edid;
 }

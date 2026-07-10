@@ -191,6 +191,7 @@ GPtrArray * get_backtrace(int stack_adjust) {
    }
    return result;
 #else
+   (void) stack_adjust;
    return NULL;
 #endif
 }

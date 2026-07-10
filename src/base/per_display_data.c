@@ -139,6 +139,7 @@ void pdd_cross_display_operation_end(const char * caller) {
  */
 
 void pdd_cross_display_operation_block(const char * caller) {
+   (void) caller;
    Thread_Output_Settings * thread_settings = get_thread_settings();
    intmax_t cur_thread_id = thread_settings->tid;
 
@@ -638,9 +639,11 @@ void pdd_apply_all_sorted(Pdd_Func func, void * arg) {
 
 // typedef void (*Pdd_Func)(Per_Display_Data * data, void * arg);
 void pdd_enable_dynamic_sleep(Per_Display_Data * pdd, void * arg) {
+   (void) arg;
    pdd->dsa2_enabled = true;
 }
 void pdd_disable_dynamic_sleep(Per_Display_Data * pdd, void * arg) {
+   (void) arg;
    pdd->dsa2_enabled = false;
 }
 void   pdd_enable_dynamic_sleep_all(bool onoff) {

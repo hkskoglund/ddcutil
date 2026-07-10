@@ -178,7 +178,7 @@ print_error_line(FILE *stream, const char *msg)
 }
 
 void
-emit_terminal_error(char * format, ...)
+emit_terminal_error(const char * format, ...)
 {
    va_list args;
    va_start(args, format);
@@ -336,7 +336,7 @@ bool ddcmsg(DDCA_Trace_Group  trace_group,
             const char * funcname,
             const int    lineno,
             const char * filename,
-            char *       format,
+            const char * format,
             ...)
 {
    bool result = false;
@@ -386,14 +386,16 @@ bool ddcmsg(DDCA_Trace_Group  trace_group,
    return result;
 }
 
-
 bool logable_msg(DDCA_Syslog_Level log_level,
             const char * funcname,
             const int    lineno,
             const char * filename,
-            char *       format,
+            const char * format,
             ...)
 {
+   (void) funcname;
+   (void) lineno;
+   (void) filename;
    bool result = true;
    va_list args;
    va_start(args, format);
@@ -604,7 +606,7 @@ static bool vdbgtrc(
         const int         lineno,
         const char *      filename,
         const char *      retval_info,
-        char *            format,
+   const char *      format,
         va_list           ap)
 {
    bool debug = false;
@@ -830,7 +832,7 @@ bool dbgtrc(
         const char *      funcname,
         const int         lineno,
         const char *      filename,
-        char *            format,
+   const char *      format,
         ...)
 {
    bool debug = false;
@@ -871,7 +873,7 @@ bool dbgtrc_ret_ddcrc(
         const int         lineno,
         const char *      filename,
         int               rc,
-        char *            format,
+   const char *      format,
         ...)
 {
    bool debug = false;
@@ -908,7 +910,7 @@ bool dbgtrc_ret_bool(
         const int         lineno,
         const char *      filename,
         bool              result,
-        char *            format,
+   const char *      format,
         ...)
 {
    bool debug = false;
@@ -953,7 +955,7 @@ bool dbgtrc_returning_errinfo(
         const int         lineno,
         const char *      filename,
         Error_Info *      errs,
-        char *            format,
+   const char *      format,
         ...)
 {
    bool debug = false;
@@ -994,7 +996,7 @@ bool dbgtrc_returning_string(
         const int         lineno,
         const char *      filename,
         const char *      retval,
-        char *            format,
+   const char *      format,
         ...)
 {
    bool debug = false;
@@ -1048,7 +1050,7 @@ void program_logic_error(
       const char * funcname,
       const int    lineno,
       const char * fn,
-      char *       format,
+   const char * format,
       ...)
 {
    // assemble the error message

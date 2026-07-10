@@ -257,25 +257,29 @@ STATIC Error_Info *
 init_failsim(Parsed_Cmd * parsed_cmd) {
    Error_Info * result = NULL;
 
-#ifdef ENABLE_FAILSIM
-   fsim_set_name_to_number_funcs(
-         status_name_to_modulated_number,
-         status_name_to_unmodulated_number);
-   if (parsed_cmd->failsim_control_fn) {
-      bool loaded = fsim_load_control_file(parsed_cmd->failsim_control_fn);
-      if (loaded) {
-         printf("Loaded failure simulation control file %s\n", parsed_cmd->failsim_control_fn);
-         fsim_report_failure_simulation_table(2);
-      }
-      else  {
-         result = ERRINFO_NEW(DDCRC_CONFIG_ERROR,
-                              "Error loading failure simulation control file %s",
-                              parsed_cmd->failsim_control_fn);
-      }
-   }
+#ifndef ENABLE_FAILSIM
+    (void)parsed_cmd;
+#else
+    fsim_set_name_to_number_funcs(
+        status_name_to_modulated_number,
+        status_name_to_unmodulated_number);
+
+    if (parsed_cmd->failsim_control_fn) {
+        bool loaded = fsim_load_control_file(parsed_cmd->failsim_control_fn);
+        if (loaded) {
+            printf("Loaded failure simulation control file %s\n",
+                   parsed_cmd->failsim_control_fn);
+            fsim_report_failure_simulation_table(2);
+        } else {
+            result = ERRINFO_NEW(
+                DDCRC_CONFIG_ERROR,
+                "Error loading failure simulation control file %s",
+                parsed_cmd->failsim_control_fn);
+        }
+    }
 #endif
 
-   return result;
+    return result;
 }
 
 
