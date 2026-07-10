@@ -390,6 +390,12 @@ assign_display_numbers(GPtrArray * display_list) {
    }
 }
 
+/** Wrapper to adapt free_display_ref() to GDestroyNotify signature. */
+STATIC void
+free_display_ref_gdestroy(gpointer data) {
+   (void) free_display_ref((Display_Ref *) data);
+}
+
 /** Detects all connected displays by querying the I2C and USB subsystems.
  *
  *  @param  open_errors_loc where to return address of #GPtrArray of #Bus_Open_Error
@@ -405,7 +411,7 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
    GPtrArray * bus_open_errors = g_ptr_array_new();
    g_ptr_array_set_free_func(bus_open_errors, (GDestroyNotify) free_bus_open_error);
    GPtrArray * display_list = g_ptr_array_new();
-   g_ptr_array_set_free_func(display_list, (GDestroyNotify) free_display_ref);
+   g_ptr_array_set_free_func(display_list, free_display_ref_gdestroy);
 
    int busct = i2c_detect_buses();
    DBGTRC(debug, DDCA_TRC_NONE, "i2c_detect_buses() returned: %d", busct);
@@ -419,7 +425,7 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
          Display_Ref * dref = NULL;
          // Do not restore serialized display ref if slave address x37 inactive
          // Prevents creating a display ref with stale contents
-         if (display_caching_enabled && (businfo->flags&I2C_BUS_ADDR_X37) && businfo->edid->bytes) {
+         if (display_caching_enabled && (businfo->flags&I2C_BUS_ADDR_X37)) {
             dref = ddc_take_deserialized_display(businfo->busno, businfo->edid->bytes);
             if (dref) {
                dref->detail = businfo;
