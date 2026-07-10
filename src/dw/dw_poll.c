@@ -321,10 +321,11 @@ static void dw_prepare_for_sleep_callback(bool preparing) {
 
 static void dispatch_watch_loop(Watch_Displays_Data *wdd) {
    switch (wdd->watch_mode) {
-   case Watch_Mode_Poll:   dw_watch_loop_poll(wdd);   break;
-   case Watch_Mode_Udev:   dw_watch_loop_udev(wdd);   break;
+   case Watch_Mode_Poll:    dw_watch_loop_poll(wdd);    break;
+   case Watch_Mode_Udev:    dw_watch_loop_udev(wdd);    break;
+   case Watch_Mode_Dynamic: dw_watch_loop_udev(wdd);    break;
 #ifdef USE_X11
-   case Watch_Mode_Xevent: dw_watch_loop_xevent(wdd); break;
+   case Watch_Mode_Xevent:  dw_watch_loop_xevent(wdd);  break;
 #endif
    default: PROGRAM_LOGIC_ERROR("Unexpected watch_mode: %d", wdd->watch_mode); break;
    }

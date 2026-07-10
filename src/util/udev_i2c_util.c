@@ -109,7 +109,7 @@ report_i2c_udev_device_summaries(GPtrArray * summaries, char * title, int depth)
       rpt_vstring(depth,"No devices detected");
    else {
       rpt_vstring(depth,"%-11s %-10s %-35s %s", "Subsystem", "Sysname", "Sysattr Name", "Devpath");
-      for (int ndx = 0; ndx < summaries->len; ndx++) {
+      for (guint ndx = 0; ndx < summaries->len; ndx++) {
          Udev_Device_Summary * summary = g_ptr_array_index(summaries, ndx);
          assert( memcmp(summary->marker, UDEV_DEVICE_SUMMARY_MARKER, 4) == 0);
          // udev_i2c_device_summary_busno(summary);   // ???
@@ -125,7 +125,7 @@ GPtrArray * get_i2c_smbus_devices_using_udev() {
    bool debug = false;
    GPtrArray * summaries = get_i2c_devices_using_udev();
    if (summaries) {
-      for (int ndx = summaries->len-1; ndx >= 0; ndx--) {
+      for (guint ndx = summaries->len-1; ndx >= 0; ndx--) {
          Udev_Device_Summary * summary = g_ptr_array_index(summaries, ndx);
          assert(memcmp(summary->marker, UDEV_DEVICE_SUMMARY_MARKER, 4) == 0);
          if ( !str_starts_with(summary->sysattr_name, "SMBus") ) {
@@ -207,7 +207,7 @@ get_i2c_device_numbers_using_udev_w_sysattr_name_filter(Sysattr_Name_Filter keep
 
    GPtrArray * summaries = get_i2c_devices_using_udev();
    if (summaries) {
-      for (int ndx = 0; ndx < summaries->len; ndx++) {
+      for (guint ndx = 0; ndx < summaries->len; ndx++) {
          Udev_Device_Summary * summary = g_ptr_array_index(summaries, ndx);
          bool keep = true;
          if (keep_func)

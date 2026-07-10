@@ -111,7 +111,7 @@ void validate_retcode_range_table() {
    int ndx = 0;
    for (;ndx < retcode_range_ct; ndx++) {
       // printf("ndx=%d, id=%d, base=%d\n", ndx, retcode_range_table[ndx].id, retcode_range_table[ndx].base);
-      assert( retcode_range_table[ndx].id == ndx);
+      assert( retcode_range_table[ndx].id == (Retcode_Range_Id)ndx);
    }
 }
 
@@ -161,7 +161,7 @@ int modulate_rc(int rc, Retcode_Range_Id range_id){
    if (debug)
       printf("(%s) rc=%d, range_id=%d\n", __func__, rc, range_id);
 
-   assert(range_id < retcode_range_ct);
+   assert(range_id < (Retcode_Range_Id)retcode_range_ct);
 
    int base = retcode_range_table[range_id].base;
    if (rc != 0) {
@@ -188,7 +188,7 @@ int modulate_rc(int rc, Retcode_Range_Id range_id){
  * argument to this function.
  */
 int demodulate_rc(int rc, Retcode_Range_Id range_id) {
-   assert(range_id < retcode_range_ct);
+   assert((int)range_id < retcode_range_ct);
    assert(abs(rc) >= retcode_range_table[range_id].base);
 
    int base = retcode_range_table[range_id].base;
@@ -213,7 +213,7 @@ Retcode_Range_Id get_modulation(Public_Status_Code rc) {
    int abs_rc = abs(rc);
    for (;ndx < retcode_range_ct; ndx++) {
       if (abs_rc >= retcode_range_table[ndx].base && abs_rc <= retcode_range_table[ndx].max) {
-         assert(retcode_range_table[ndx].id == ndx);
+         assert((int)retcode_range_table[ndx].id == ndx);
          return (Retcode_Range_Id)ndx;
       }
    }
@@ -283,6 +283,9 @@ static char * psc_format_internal(Public_Status_Code psc, int type) {
             break;
          case 2: // psc_name_code
             snprintf(workbuf, GSC_WORKBUF_SIZE, "%s(%d)", pinfo->name, psc);
+            break;
+         default:
+            snprintf(workbuf, GSC_WORKBUF_SIZE, "%d", psc);
             break;
       }
    } else {

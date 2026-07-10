@@ -437,11 +437,11 @@ STATIC Error_Info *check_supported_feature(Display_Handle *dh, bool newly_added,
         if (newly_added) {
           // If the display was just added, it might be slow to respond even if
           // it appears to be disconnected. Give it a chance to stabilize.
-          char *msg =
+          char *msg2 =
               g_strdup("Additional 1 second sleep for newly added display");
-          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "%s (A)", msg);
-          SLEEP_MILLIS_WITH_SYSLOG(1000, "%s (C)", msg);
-          free(msg);
+          DBGTRC_NOPREFIX(debug, TRACE_GROUP, "%s (A)", msg2);
+          SLEEP_MILLIS_WITH_SYSLOG(1000, "%s (C)", msg2);
+          free(msg2);
         }
         // turn off optimization in case it's on
         if (dynamic_sleep_active) {
@@ -558,6 +558,7 @@ static void update_initial_ddc_communication_flags(Display_Ref *dref,
 static Error_Info *run_initial_supported_feature_check(Display_Handle *dh,
                                                        bool newly_added,
                                                        bool debug) {
+  (void)debug;
   uint16_t shsl;
   Error_Info *ddc_excp =
       check_supported_feature(dh, newly_added, VCP_CODE_BRIGHTNESS, &shsl);

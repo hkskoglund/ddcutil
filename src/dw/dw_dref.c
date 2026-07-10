@@ -214,7 +214,7 @@ Display_Ref * dw_remove_display_by_businfo(I2C_Bus_Info * businfo) {
    // Iterate through the array and remove all Display_Refs for the given busno.
    // We iterate backwards or use remove_index_fast to handle array modification during iteration.
    // Using a forward loop with index adjustment is also an option.
-   for (int ndx = 0; ndx < all_display_refs->len; ) {
+   for (guint ndx = 0; ndx < all_display_refs->len; ) {
       Display_Ref * cur_dref = g_ptr_array_index(all_display_refs, ndx);
        Display_Ref_Snapshot dref_state;
        dref_snapshot(cur_dref, &dref_state);

@@ -58,7 +58,7 @@ void ldbus_unregister_prepare_for_sleep_callback(PREPARE_FOR_SLEEP_CALLBACK func
 void invoke_prepare_for_sleep_callbacks(bool preparing) {
    g_mutex_lock(&sleep_callback_mutex);
    if (prepare_for_sleep_callbacks) {
-      for (int ndx = 0; ndx < prepare_for_sleep_callbacks->len; ndx++) {
+      for (guint ndx = 0; ndx < prepare_for_sleep_callbacks->len; ndx++) {
          PREPARE_FOR_SLEEP_CALLBACK func =
                g_ptr_array_index(prepare_for_sleep_callbacks, ndx);
          func(preparing);

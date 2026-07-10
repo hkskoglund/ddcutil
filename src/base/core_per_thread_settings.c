@@ -296,7 +296,10 @@ char * output_level_name(DDCA_Output_Level val) {
          break;
       case DDCA_OL_VV:
          result = "Very Verbose";
-      // default unnecessary, case exhausts enum
+         break;
+      default:
+         result = "Unknown";
+         break;
    }
    return result;
 }

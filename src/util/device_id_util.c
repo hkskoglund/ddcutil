@@ -142,7 +142,7 @@ sit_add(Simple_Id_Table * simple_table, gushort id, char * name) {
 
 static void report_simple_id_table(Simple_Id_Table * simple_table, int depth) {
    rpt_structure_loc("Simple_Id_Table", simple_table, depth);
-   for (int ndx = 0; ndx < simple_table->len; ndx++) {
+   for (guint ndx = 0; ndx < simple_table->len; ndx++) {
       Simple_Id_Table_Entry * cur_entry = g_ptr_array_index(simple_table, ndx);
       rpt_vstring(depth+1, "0x%04x -> |%s|", cur_entry->id, cur_entry->name);
    }
@@ -151,7 +151,7 @@ static void report_simple_id_table(Simple_Id_Table * simple_table, int depth) {
 
 static char * get_simple_id_name(Simple_Id_Table * simple_table, gushort id) {
    char * result = NULL;
-   for (int ndx = 0; ndx < simple_table->len; ndx++) {
+   for (guint ndx = 0; ndx < simple_table->len; ndx++) {
       Simple_Id_Table_Entry * cur_entry = g_ptr_array_index(simple_table, ndx);
       if (cur_entry->id == id) {
          result = cur_entry->name;
@@ -211,8 +211,8 @@ load_simple_id_segment(
              (char *) g_ptr_array_index(all_lines,cur_pos));
    }
    bool more = true;
-   int linect = all_lines->len;
-   while (more && cur_pos < linect) {
+   gint linect = (gint) all_lines->len;
+   while (more && cur_pos < (guint)linect) {
       char * a_line = g_ptr_array_index(all_lines, cur_pos++);
       rtrim_in_place(a_line);
       // printf("(%s) curpos=%d, a_line=|%s|\n", __func__, cur_pos-1, a_line);
@@ -245,7 +245,7 @@ load_simple_id_segment(
       free(aname);
    }
 
-   if (cur_pos <= linect)
+   if (cur_pos <= (guint)linect)
       cur_pos--;
    *end_pos = cur_pos;
    if (debug)
@@ -433,15 +433,15 @@ load_device_ids(Device_Id_Type id_type, GPtrArray * all_lines) {
     int total_subsys  = 0;
 
     MLM_Level usb_id_levels[] = {
-          {"vendor", 5000, 0},
-          {"product",  20, 0},
-          {"interface", 10, 0}
+          {"vendor", 5000, 0, NULL},
+          {"product",  20, 0, NULL},
+          {"interface", 10, 0, NULL}
     };
 
     MLM_Level pci_id_levels[] = {
-          {"vendor",   10000, 0},
-          {"device",      20, 0},
-          {"subsystem",    5, 0}
+          {"vendor",   10000, 0, NULL},
+          {"device",      20, 0, NULL},
+          {"subsystem",    5, 0, NULL}
     };
 
 #define MAX_LEVELS 5
@@ -620,14 +620,14 @@ static void load_file_lines(Device_Id_Type id_type, GPtrArray * all_lines) {
 
       // cast to avoid warning re loss of sign in implicit conversion
       // signed int is more than ample to hold number of lines
-      int linect = all_lines->len;
+      guint linect = all_lines->len;
       while (linendx < linect) {
             //printf("(%s) Before find_next_segment_start(), linendx=%d: |%s|\n",
             //       __func__, linendx, (char *) g_ptr_array_index(all_lines, linendx));
          linendx = find_next_segment_start(all_lines, linendx, tagbuf);
             // printf("(%s) Next segment starts at line %d: |%s|\n",
             //        __func__, linendx, (char *) g_ptr_array_index(all_lines, linendx));
-         if (linendx >= linect)
+         if ((int)linendx >= (int)linect)
             break;
 
          if ( streq(tagbuf,"HID") ) {
@@ -666,8 +666,8 @@ static void load_file_lines(Device_Id_Type id_type, GPtrArray * all_lines) {
                                                     hid_usages_table0.level_detail);
 #endif
              MLM_Level hut_level_desc[] = {
-                   {"usage page", 20, 0},
-                   {"usage_id",   20, 0}
+                   {"usage page", 20, 0, NULL},
+                   {"usage_id",   20, 0, NULL}
              };
 
              hid_usages_table = mlm_create(
@@ -723,17 +723,17 @@ static void load_id_file(Device_Id_Type id_type){
          printf("(%s) File not found or empty, creating dummy mlm", __func__);
       if (id_type == ID_TYPE_PCI) {
          MLM_Level pci_id_levels[] = {
-               {"vendor",   10000, 0},
-               {"device",      20, 0},
-               {"subsystem",    5, 0}
+               {"vendor",   10000, 0, NULL},
+               {"device",      20, 0, NULL},
+               {"subsystem",    5, 0, NULL}
          };
           pci_vendors_mlm = mlm_create("PCI Devices", 3, pci_id_levels);
       }
       else {
          MLM_Level usb_id_levels[] = {
-               {"vendor", 5000, 0},
-               {"product",  20, 0},
-               {"interface", 10, 0}
+               {"vendor", 5000, 0, NULL},
+               {"product",  20, 0, NULL},
+               {"interface", 10, 0, NULL}
          };
          usb_vendors_mlm = mlm_create("USB Devices", 3, usb_id_levels);
       }
@@ -763,7 +763,7 @@ void report_device_ids_mlm(Device_Id_Type id_type) {
    int total_vendors = 0;
    int total_devices = 0;
    int total_subsys  = 0;
-   int vctr, dctr, sctr;
+   guint vctr, dctr, sctr;
    MLM_Node * cur_vendor;
    MLM_Node * cur_device;
    MLM_Node * cur_subsys;
@@ -772,12 +772,12 @@ void report_device_ids_mlm(Device_Id_Type id_type) {
       cur_vendor = g_ptr_array_index(top_level_nodes, vctr);
       printf("%04x %s\n", cur_vendor->code, cur_vendor->name);
       if (cur_vendor->children) {
-         for (dctr=0; dctr<cur_vendor->children->len; dctr++) {
+         for (dctr=0; dctr < cur_vendor->children->len; dctr++) {
             total_devices++;
             cur_device = g_ptr_array_index(cur_vendor->children, dctr);
             printf("\t%04x %s\n", cur_device->code, cur_device->name);
             if (cur_device->children) {
-               for (sctr=0; sctr<cur_device->children->len; sctr++) {
+               for (sctr=0; sctr < cur_device->children->len; sctr++) {
                   total_subsys++;
                   cur_subsys = g_ptr_array_index(cur_device->children, sctr);
                   if (id_type == ID_TYPE_PCI)
@@ -842,8 +842,8 @@ Pci_Usb_Id_Names devid_get_pci_names(
    names2.subsys_or_interface_name = mlm_names.names[2];
    if (levelct == 3 && mlm_names.levels == 2) {
       // couldn't find the subsystem, see if at least we can look up the subsystem vendor
-      guint ids[1] = {subvendor_id};
-      Multi_Level_Names mlm_names3 = mlm_get_names2(pci_vendors_mlm, 1, ids);
+      guint subvendor_ids[1] = {subvendor_id};
+      Multi_Level_Names mlm_names3 = mlm_get_names2(pci_vendors_mlm, 1, subvendor_ids);
       if (mlm_names3.levels == 1) {
          names2.subsys_or_interface_name = mlm_names3.names[0];
       }

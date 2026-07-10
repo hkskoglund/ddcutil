@@ -1830,7 +1830,7 @@ void generic_register_callback(GPtrArray **registered_callbacks_loc,
   }
 
   bool new_registration = true;
-  for (int ndx = 0; ndx < (*registered_callbacks_loc)->len; ndx++) {
+  for (guint ndx = 0; ndx < (*registered_callbacks_loc)->len; ndx++) {
     if (func == g_ptr_array_index(*registered_callbacks_loc, ndx)) {
       new_registration = false;
       break;

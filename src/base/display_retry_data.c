@@ -72,9 +72,7 @@ void drd_report_all_display_retry_data(int depth) {
    rpt_label(depth, "Per display retry data");
    assert(per_display_data_hash);
    pdd_cross_display_operation_block(__func__);
-   // bool this_function_locked = pdd_lock_if_unlocked();
    pdd_apply_all_sorted(&wrap_report_display_retry_data, GINT_TO_POINTER(depth+1) );
-   // pdd_unlock_if_needed(this_function_locked);
 
    DBGMSF(debug, "Done");
 }
@@ -248,7 +246,7 @@ void report_display_try_typed_data_by_data(
    // bool debug = false;
    int d1 = depth+1;
    int d2 = depth+2;
-   ASSERT_IFF( (retry_type == -1), for_all_displays_total );
+   ASSERT_IFF( (retry_type == (Retry_Operation)(-1)), for_all_displays_total );
    // bool this_function_locked = pdd_lock_if_unlocked();
 
    int total_attempts_for_one_type =  get_display_total_tries_for_one_type_by_data(retry_type, data);

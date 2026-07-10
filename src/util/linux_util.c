@@ -120,7 +120,7 @@ int get_kernel_config_parm(const char * parm_name, char * buffer, int bufsz)
       char * value = aline + strlen(search_str);
       DBGF(debug, "strlen(search_str)=%ld aline=%p->|%s|, value=%p->|%s|",
                    (unsigned long)strlen(search_str), aline, aline, value, value);
-      assert(strlen(value) < bufsz);
+      assert(strlen(value) < (size_t)bufsz);
       // snprintf(buffer, bufsz, "%s", value);
       strcpy(buffer, value);
       rc = 1;
@@ -506,7 +506,7 @@ GPtrArray* rpt_lsof_collect0(const char * fqfn, GPtrArray * collector) {
    if (conflicts) {
       if (conflicts->len  > 0) {
          g_ptr_array_add(collector,  g_strdup_printf("file %s also open by:", fqfn));
-         for (int ndx = 0; ndx < conflicts->len; ndx++) {
+         for (guint ndx = 0; ndx < conflicts->len; ndx++) {
             g_ptr_array_add(collector,
                   g_strdup_printf("   %s", (char*)g_ptr_array_index(conflicts, ndx)));
          }
@@ -567,7 +567,7 @@ GPtrArray * rpt_facl_collect0(const char * fqfn, GPtrArray * collector, int dept
     Null_Terminated_String_Array ntsa = strsplit(text, "\n\r");
     GPtrArray * lines = ntsa_to_g_ptr_array(ntsa);
     // DBG("lines->len = %d", lines->len);
-    for (int ndx = 0; ndx < lines->len; ndx++) {
+    for (guint ndx = 0; ndx < lines->len; ndx++) {
        char * s = g_strdup_printf("%*s%s", depth, " ", ntsa[ndx]);
        // DBG("s: %s", s);
        g_ptr_array_add(collector, s);
@@ -749,7 +749,7 @@ void diagnose_open_failure_to_syslog(const char * fqfn, const char * msg) {
 
    GPtrArray * lines = diagnose_open_failure_collect(fqfn, msg, NULL);
    //  rpt_facl_collect0(fqfn, lines, 1);
-   for (int ndx = 0; ndx < lines->len; ndx++) {
+   for (guint ndx = 0; ndx < lines->len; ndx++) {
       char * cur_line = g_ptr_array_index(lines,ndx);
       // DBG("cur_line |%s|", cur_line);
       char * s = g_strdup_printf("[%6jd] %*s%s",

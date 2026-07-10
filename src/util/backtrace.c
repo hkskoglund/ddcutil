@@ -211,7 +211,7 @@ void backtrace_to_syslog(int syslog_priority, int stack_adjust) {
    else {
       syslog(syslog_priority, "Current call stack:");
 
-      for (int ndx = 0; ndx < callstack->len; ndx++) {
+      for (guint ndx = 0; ndx < callstack->len; ndx++) {
          syslog(syslog_priority, "   %s", (char *) g_ptr_array_index(callstack, ndx));
       }
       g_ptr_array_set_free_func(callstack, g_free);

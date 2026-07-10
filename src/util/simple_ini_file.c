@@ -142,6 +142,8 @@ bool validate_section_name(char *          section_name,
                            int             valid_section_key_pairs_ct,
                            GPtrArray *     errmsgs)
 {
+   (void)lineno;  // currently unused
+   (void)errmsgs;  // currently unused
    bool debug = false;
    bool found = false;
    for (int ndx = 0; ndx < valid_section_key_pairs_ct; ndx++) {
@@ -176,6 +178,8 @@ bool validate_section_key(char *          section_key,
                           int             valid_section_key_pairs_ct,
                           GPtrArray *     errmsgs)
 {
+   (void)lineno;  // currently unused
+   (void)errmsgs;  // currently unused
    bool debug = false;
    bool found = false;
    for (int ndx = 0; ndx < valid_section_key_pairs_ct; ndx++) {

@@ -464,13 +464,13 @@ dsa2_reset_results_table(int busno, DDCA_Sleep_Multiplier sleep_multiplier)
    rtable = new_results_table(busno);
    results_tables[busno] = rtable;
 
-   int initial_step = (sleep_multiplier >= 0)
-                         ? dsa2_multiplier_to_step(sleep_multiplier)
-                         : dsa2_multiplier_to_step(1.0f);
-   // DBGTRC_EXECUTED(debug, DDCA_TRC_NONE, "sleep_multiplier=%4.2f, initial_step=%d, step_last=%d");
-   rtable->initial_step = initial_step;
-   rtable->cur_step = initial_step;
-   rtable->cur_retry_loop_step = initial_step;
+   int step = (sleep_multiplier >= 0)
+                  ? dsa2_multiplier_to_step(sleep_multiplier)
+                  : initial_step;
+   // DBGTRC_EXECUTED(debug, DDCA_TRC_NONE, "sleep_multiplier=%4.2f, step=%d, step_last=%d");
+   rtable->initial_step = step;
+   rtable->cur_step = step;
+   rtable->cur_retry_loop_step = step;
    rtable->state = RTABLE_BUS_DETECTED;
    rtable->edid_checksum_byte = get_edid_checkbyte(busno);
    rtable->adjustments_down = 0;
@@ -1345,7 +1345,7 @@ dsa2_restore_persistent_stats() {
       goto bye;
    }
 
-   for (int linendx = 1; linendx < line_array->len; linendx++) {
+   for (guint linendx = 1; linendx < line_array->len; linendx++) {
       char * cur_line = g_ptr_array_index(line_array, linendx);
       // DBGMSG("cur_line = |%s|", cur_line);
       if (strlen(cur_line) >= 1 && cur_line[0] != '#' && cur_line[0] != '*') {
@@ -1359,20 +1359,20 @@ dsa2_restore_persistent_stats() {
          if (format_id == 2)
             min_pieces = 5;
 
-         bool ok = (piecect >= min_pieces);
-         if (ok) {
+         bool piece_ok = (piecect >= min_pieces);
+         if (piece_ok) {
             busno = i2c_name_to_busno(pieces[fieldndx++]);    // field 0
-            ok = (busno >= 0 && busno <= I2C_BUS_MAX);
-            if (ok) 
+            piece_ok = (busno >= 0 && busno <= I2C_BUS_MAX);
+            if (piece_ok) 
                rtable = new_results_table(busno);
             // rtable->initial_step_from_cache = true;
          }
-         assert(!ok || rtable);
+         assert(!piece_ok || rtable);
 
-         ok = ok && any_one_byte_hex_string_to_byte_in_buf(pieces[fieldndx++], &rtable->edid_checksum_byte);  // field 1
+         piece_ok = piece_ok && any_one_byte_hex_string_to_byte_in_buf(pieces[fieldndx++], &rtable->edid_checksum_byte);  // field 1
 
-         ok = ok && str_to_int(pieces[fieldndx++], &rtable->cur_step, 10);  // field 2
-         if (ok) {
+         piece_ok = piece_ok && str_to_int(pieces[fieldndx++], &rtable->cur_step, 10);  // field 2
+         if (piece_ok) {
             if (rtable->cur_step > step_last) {
                DBGTRC_NOPREFIX(debug, TRACE_GROUP, "busno=%d, resetting invalid cur_step from %d to %d !!!",
                      busno, rtable->cur_step, step_last);
@@ -1438,7 +1438,7 @@ dsa2_restore_persistent_stats() {
 bye:
    if (!all_ok) {
       result = ERRINFO_NEW(DDCRC_BAD_DATA, "Error(s) reading cached performance stats file %s", stats_fn);
-      for (int ndx = 0; ndx < errmsgs->len; ndx++) {
+      for (guint ndx = 0; ndx < errmsgs->len; ndx++) {
          Error_Info * err = ERRINFO_NEW(DDCRC_BAD_DATA, g_ptr_array_index(errmsgs, ndx));
          errinfo_add_cause(result, err);
       }

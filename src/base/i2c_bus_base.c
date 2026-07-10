@@ -95,6 +95,7 @@ const char * drm_connector_found_by_name(Drm_Connector_Found_By found_by) {
    case DRM_CONNECTOR_NOT_FOUND:      result = "DRM_CONNECTOR_NOT_FOUND";      break;
    case DRM_CONNECTOR_FOUND_BY_BUSNO: result = "DRM_CONNECTOR_FOUND_BY_BUSNO"; break;
    case DRM_CONNECTOR_FOUND_BY_EDID:  result = "DRM_CONNECTOR_FOUND_BY_EDID";  break;
+   default:                           result = NULL;                           break;
    }
    return result;
 }
@@ -107,6 +108,7 @@ const char * drm_connector_found_by_public_name(Drm_Connector_Found_By found_by)
    case DRM_CONNECTOR_NOT_FOUND:      result = "Not found";      break;
    case DRM_CONNECTOR_FOUND_BY_BUSNO: result = "I2C bus number"; break;
    case DRM_CONNECTOR_FOUND_BY_EDID:  result = "EDID";           break;
+   default:                           result = NULL;             break;
    }
    return result;
 }
@@ -338,7 +340,7 @@ i2c_find_bus_info_in_gptrarray_by_busno(GPtrArray * buses, int busno) {
 
    I2C_Bus_Info * result = NULL;
    if (buses) {
-      for (int ndx = 0; ndx < buses->len; ndx++) {
+      for (guint ndx = 0; ndx < buses->len; ndx++) {
          I2C_Bus_Info * cur_info = g_ptr_array_index(buses, ndx);
          if (cur_info->busno == busno) {
             result = cur_info;
@@ -360,7 +362,7 @@ int   i2c_find_bus_info_index_in_gptrarray_by_busno(GPtrArray * buses, int busno
 
    int result = -1;
    if (buses) {
-      for (int ndx = 0; ndx < buses->len; ndx++) {
+      for (guint ndx = 0; ndx < buses->len; ndx++) {
          I2C_Bus_Info * cur_info = g_ptr_array_index(buses, ndx);
          if (cur_info->busno == busno) {
             result = ndx;
@@ -414,7 +416,7 @@ I2C_Bus_Info * i2c_find_businfo_by_drm_connector_id(int drm_connector_id) {
    I2C_Bus_Info * result = NULL;
    g_mutex_lock(&all_i2c_buses_mutex);
    if (all_i2c_buses) {
-      for (int ndx = 0; ndx < all_i2c_buses->len; ndx++) {
+      for (guint ndx = 0; ndx < all_i2c_buses->len; ndx++) {
          I2C_Bus_Info * businfo = g_ptr_array_index(all_i2c_buses, ndx);
          if (businfo->drm_connector_id == drm_connector_id) {
             result = businfo;
@@ -599,6 +601,7 @@ const char * x37_detection_state_name(X37_Detection_State state) {
    case X37_Not_Recorded:  s = "X37_Not_Recorded"; break;
    case X37_Not_Detected:  s = "X37_Not_Detected"; break;
    case X37_Detected:      s = "X37_Detected";     break;
+   default:                s = NULL;               break;
    }
    return s;
 }

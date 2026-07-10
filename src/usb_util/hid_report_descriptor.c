@@ -188,7 +188,7 @@ void report_hid_field(Parsed_Hid_Field * hf, int depth) {
    }
    else {
       if (hf->extended_usages) {
-         for (int ndx = 0; ndx < hf->extended_usages->len; ndx++) {
+         for (guint ndx = 0; ndx < hf->extended_usages->len; ndx++) {
             uint32_t extusage = g_array_index(hf->extended_usages, uint32_t, ndx);
             ucode_name = devid_usage_code_name_by_extended_id(extusage);
             if (!ucode_name)
@@ -258,7 +258,7 @@ void dbgrpt_parsed_hid_report(Parsed_Hid_Report * hr, int depth) {
                    hr->report_type, hid_report_type_name(hr->report_type) );
    if (hr->hid_fields && hr->hid_fields->len > 0) {
       // rpt_title("Fields: (alt) ", d1);
-      for (int ndx=0; ndx<hr->hid_fields->len; ndx++) {
+      for (guint ndx=0; ndx<hr->hid_fields->len; ndx++) {
          report_hid_field( g_ptr_array_index(hr->hid_fields, ndx), d1);
       }
    }
@@ -318,7 +318,7 @@ void report_hid_collection(Parsed_Hid_Collection * col, int depth) {
          rpt_title("Contained collections: ", d1);
       else
          child_depth = depth;
-      for (int ndx = 0; ndx < col->child_collections->len; ndx++) {
+      for (guint ndx = 0; ndx < col->child_collections->len; ndx++) {
          Parsed_Hid_Collection * a_child = g_ptr_array_index(col->child_collections, ndx);
          report_hid_collection(a_child, child_depth);
       }
@@ -328,7 +328,7 @@ void report_hid_collection(Parsed_Hid_Collection * col, int depth) {
       if (col->is_root_collection)
          printf("(%s) ERROR: Dummy root collection contains reports\n", __func__);
       rpt_title("Reports:", d1);
-      for (int ndx = 0; ndx < col->reports->len; ndx++)
+      for (guint ndx = 0; ndx < col->reports->len; ndx++)
          dbgrpt_parsed_hid_report(g_ptr_array_index(col->reports, ndx), d1);
    }
    else
@@ -355,14 +355,14 @@ static void accumulate_report_descriptors_for_collection(
                Parsed_Hid_Collection * col, Byte report_type_flags, GPtrArray * accumulator)
 {
    if (col->child_collections && col->child_collections->len > 0) {
-      for (int ndx = 0; ndx < col->child_collections->len; ndx++) {
+      for (guint ndx = 0; ndx < col->child_collections->len; ndx++) {
          Parsed_Hid_Collection * a_child = g_ptr_array_index(col->child_collections, ndx);
          accumulate_report_descriptors_for_collection(a_child, report_type_flags, accumulator);
       }
    }
 
    if (col->reports && col->reports->len > 0) {
-      for (int ndx = 0; ndx < col->reports->len; ndx++) {
+      for (guint ndx = 0; ndx < col->reports->len; ndx++) {
          Parsed_Hid_Report * rpt = g_ptr_array_index(col->reports, ndx);
          if ( (rpt->report_type == HID_REPORT_TYPE_INPUT   && (report_type_flags & HIDF_REPORT_TYPE_INPUT  )) ||
               (rpt->report_type == HID_REPORT_TYPE_OUTPUT  && (report_type_flags & HIDF_REPORT_TYPE_OUTPUT )) ||
@@ -453,7 +453,7 @@ find_hid_report(Parsed_Hid_Collection * col, Byte report_type, uint16_t report_i
    Parsed_Hid_Report * result = NULL;
 
    if (col->reports->len) {
-      for (int ndx=0; ndx < col->reports->len && !result; ndx++) {
+      for (guint ndx=0; ndx < col->reports->len && !result; ndx++) {
          Parsed_Hid_Report * cur = g_ptr_array_index(col->reports, ndx);
          if (cur->report_type == report_type && cur->report_id == report_id)
             result = cur;
@@ -749,7 +749,7 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
                                                        0);
             if (cur_locals->usages && cur_locals->usages->len > 0) {
                hf->extended_usages = g_array_new(true, true, sizeof(uint32_t));
-               for (int ndx = 0; ndx < cur_locals->usages->len; ndx++) {
+               for (guint ndx = 0; ndx < cur_locals->usages->len; ndx++) {
                   uint32_t ausage = g_array_index(cur_locals->usages, uint32_t, ndx);
                   uint32_t extusage = extended_usage(cur_globals->usage_page,
                                                      ausage,
@@ -1014,7 +1014,7 @@ bool is_monitor_by_parsed_hid_report_descriptor(Parsed_Hid_Descriptor * phd) {
    bool is_monitor = false;
 
    Parsed_Hid_Collection * root_collection = phd->root_collection;
-   for (int ndx = 0; ndx < root_collection->child_collections->len; ndx++) {
+   for (guint ndx = 0; ndx < root_collection->child_collections->len; ndx++) {
       Parsed_Hid_Collection * col = g_ptr_array_index(root_collection->child_collections, ndx);
       if (col->extended_usage == (0x0080 << 16 | 0x0001) ) {
          is_monitor = true;
@@ -1056,7 +1056,7 @@ void dbgrpt_vcp_code_report(Vcp_Code_Report * vcr, int depth) {
 void dbgrpt_vcp_code_report_array(GPtrArray * vcr_array, int depth) {
    rpt_vstring(depth, "Vcp_Code_Report array at %p contains %d entries:", vcr_array, vcr_array->len);
    int d1 = depth+1;
-   for (int ndx=0; ndx < vcr_array->len; ndx++) {
+   for (guint ndx=0; ndx < vcr_array->len; ndx++) {
       dbgrpt_vcp_code_report( g_ptr_array_index(vcr_array, ndx), d1);
    }
 }
@@ -1076,7 +1076,7 @@ void summarize_vcp_code_report(Vcp_Code_Report * vcr, int depth) {
 void summarize_vcp_code_report_array(GPtrArray * vcr_array, int depth) {
    // rpt_vstring(depth, "VCP code reports:");
    // int d1 = depth+1;
-   for (int ndx=0; ndx < vcr_array->len; ndx++) {
+   for (guint ndx=0; ndx < vcr_array->len; ndx++) {
       summarize_vcp_code_report( g_ptr_array_index(vcr_array, ndx), depth);
    }
 }
@@ -1099,7 +1099,7 @@ Parsed_Hid_Collection * get_monitor_application_collection(Parsed_Hid_Descriptor
    Parsed_Hid_Collection * result = NULL;
 
    Parsed_Hid_Collection * root_collection = phd->root_collection;
-   for (int ndx = 0; ndx < root_collection->child_collections->len; ndx++) {
+   for (guint ndx = 0; ndx < root_collection->child_collections->len; ndx++) {
       Parsed_Hid_Collection * col = g_ptr_array_index(root_collection->child_collections, ndx);
       if (debug)
          printf("(%s) extended_usage = 0x%08x\n", __func__, col->extended_usage);
@@ -1147,7 +1147,7 @@ GPtrArray * get_vcp_code_reports(Parsed_Hid_Descriptor * phd) {
    // report has only one field
 
    if (col && col->reports) {
-      for (int ndx = 0; ndx < col->reports->len; ndx++) {
+      for (guint ndx = 0; ndx < col->reports->len; ndx++) {
          Parsed_Hid_Report * rpt = g_ptr_array_index(col->reports, ndx);
          if (rpt->report_type == HID_REPORT_TYPE_FEATURE) {
             if (rpt->hid_fields && rpt->hid_fields->len == 1) {
@@ -1207,7 +1207,7 @@ Parsed_Hid_Report * find_edid_report_descriptor(Parsed_Hid_Descriptor * phd) {
    Parsed_Hid_Report * edid_report = NULL;
 
    if (col && col->reports) {
-     for (int ndx = 0; ndx < col->reports->len; ndx++) {
+     for (guint ndx = 0; ndx < col->reports->len; ndx++) {
         Parsed_Hid_Report * rpt = g_ptr_array_index(col->reports, ndx);
         if (rpt->report_type == HID_REPORT_TYPE_FEATURE) {
            if (rpt->hid_fields && rpt->hid_fields->len == 1) {

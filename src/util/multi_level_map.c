@@ -139,7 +139,7 @@ void report_mlm_node(
    // MLM_Level level_detail = header->level_detail[level];
    rpt_vstring(depth, "%04x  %s", entry->code, entry->name);
    if (entry->children) {
-      for (int ndx=0; ndx<entry->children->len; ndx++) {
+      for (guint ndx=0; ndx<entry->children->len; ndx++) {
          report_mlm_node(
                header,
                level+1,
@@ -163,7 +163,7 @@ void report_multi_level_map(Multi_Level_Map * header, int depth) {
    rpt_vstring(d1, "%-20s:  %s", "Segment tag", header->segment_tag);
    rpt_int("Number of level 0 entries:", NULL, header->root->len, d1);
 
-   for (int ndx=0; ndx < header->root->len; ndx++) {
+   for (guint ndx=0; ndx < header->root->len; ndx++) {
       report_mlm_node(
             header,
             0,
@@ -184,7 +184,7 @@ MLM_Node * mlm_find_child(GPtrArray * nodelist, guint id) {
       printf("(%s) Starting, id=0x%08x\n", __func__, id);
    MLM_Node * result = NULL;
 
-   for (int ndx = 0; ndx < nodelist->len; ndx++) {
+   for (guint ndx = 0; ndx < nodelist->len; ndx++) {
       MLM_Node * cur_entry = g_ptr_array_index(nodelist, ndx);
       if (debug) printf("(%s) Comparing code=0x%04x, name=%s\n",
                  __func__, cur_entry->code, cur_entry->name);

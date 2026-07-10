@@ -241,13 +241,14 @@ bool is_card_connector_dir(const char * dirname, const char * simple_fn) {
 
 // for e.g. card0
 bool is_cardN_dir(const char * dirname, const char * simple_fn) {
+   (void)dirname;  // currently unused
    bool result = predicate_cardN(simple_fn);
-// bool result = str_starts_with(simple_fn, "card");
    return result;
 }
 
 
 bool is_drm_dir(const char * dirname, const char * simple_fn) {
+   (void)dirname;  // currently unused
    bool result = streq(simple_fn, "drm");
    return result;
 }

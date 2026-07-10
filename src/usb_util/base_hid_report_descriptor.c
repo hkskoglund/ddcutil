@@ -400,6 +400,8 @@ void report_hid_report_item(
       break;
    }
 
+   default:
+      break;
    }
 }
 

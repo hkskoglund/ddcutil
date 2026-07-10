@@ -444,7 +444,7 @@ void dbgrpt_udev_device_summaries(GPtrArray * device_summaries, int depth) {
    }
    else {
       rpt_vstring(depth, "Udev_Device_Summary array, %d entries:", device_summaries->len);
-      for (int ndx = 0; ndx < device_summaries->len; ndx++) {
+      for (guint ndx = 0; ndx < device_summaries->len; ndx++) {
          const Udev_Device_Summary * summary = g_ptr_array_index(device_summaries, ndx);
          dbgrpt_udev_device_summary(summary, depth+1);
       }
@@ -612,6 +612,7 @@ void dbgrpt_udev_device_properties(struct udev_device* dev, int depth) {
 
 
 void dbgrpt_udev_device_sysattrs(struct udev_device* dev, int depth) {
+   (void) depth;
    struct udev_list_entry * entries = NULL;
    entries = udev_device_get_sysattr_list_entry(dev);
    //show_udev_list_entries(entries, "sysattrs");

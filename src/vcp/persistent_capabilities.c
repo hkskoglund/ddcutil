@@ -118,7 +118,7 @@ load_persistent_capabilities_file(GHashTable** capabilities_hash_loc) {
          errs = file_getlines_errinfo(data_file_name, linearray);
          free(data_file_name);
          if (!errs) {
-            for (int ndx = 0; ndx < linearray->len; ndx++) {
+            for (guint ndx = 0; ndx < linearray->len; ndx++) {
                char * aline = strtrim(g_ptr_array_index(linearray, ndx));
                // DBGMSF(debug, "Processing line %d: %s", ndx+1, aline);
                if (strlen(aline) > 0 && aline[0] != '*' && aline[0] != '#') {

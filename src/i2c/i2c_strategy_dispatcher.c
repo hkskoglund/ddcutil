@@ -147,8 +147,10 @@ i2c_resolve_strategy(int busno) {
    switch (sid) {
       case I2C_IO_STRATEGY_FILEIO: return &i2c_file_io_strategy;
       case I2C_IO_STRATEGY_IOCTL:  return &i2c_ioctl_io_strategy;
-      default:                     return i2c_get_io_strategy();
+      case I2C_IO_STRATEGY_NOT_SET: return i2c_get_io_strategy();
+      default: return NULL;
    }
+   return NULL;
 }
 
 

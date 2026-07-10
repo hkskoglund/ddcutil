@@ -878,6 +878,7 @@ evaluate_ddc_error(
       DDC_Write_Read_Flags flags,
       bool                 debug)
 {
+   (void) expected_subtype;  // currently unused
    Retry_Evaluation result = {
       .retryable               = true,
       .counts_as_null_response = false,

@@ -122,7 +122,7 @@ void ddc_report_stats_main(DDCA_Stats_Type  stats,
    }
 
    if (stats & DDCA_STATS_ERRORS) {
-      report_all_status_counts(depth);   // error code counts
+      report_all_status_counts();   // error code counts
       rpt_nl();
    }
 

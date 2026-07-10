@@ -92,7 +92,7 @@ void report_sleep_stats(int depth) {
 void loggable_sleep(
       int                    millisec,
       Loggable_Sleep_Options opts,
-      DDCA_Syslog_Level      syslog_level,
+      DDCA_Syslog_Level      log_level,
       const char *           func,
       int                    lineno,
       const char *           filename,
@@ -103,26 +103,26 @@ void loggable_sleep(
 
    char * message = NULL;
 
-   if (opts & SLEEP_OPT_TRACEABLE || syslog_level > DDCA_SYSLOG_NEVER) {
+   if (opts & SLEEP_OPT_TRACEABLE || log_level > DDCA_SYSLOG_NEVER) {
       va_list args;
       va_start(args, format);
       message = g_strdup_vprintf(format, args);
       va_end(args);
    }
 
-   bool only_syslog = syslog_level > DDCA_SYSLOG_NEVER && dbgtrc_trace_to_syslog_only;
+   bool only_syslog = log_level > DDCA_SYSLOG_NEVER && dbgtrc_trace_to_syslog_only;
    if (opts & SLEEP_OPT_TRACEABLE && !only_syslog) {
       DBGTRC_EXECUTED(debug, DDCA_TRC_SLEEP,
                       "Sleeping for %d milliseconds. %s", millisec, message);
    }
 
-   if (syslog_level > DDCA_SYSLOG_NEVER) {
+   if (log_level > DDCA_SYSLOG_NEVER) {
       // Alternatively, use syslog() instead of SYSLOG2() to ensure that msg is
       // written to system log no matter what ddcutil log level cutoff is in effect
 #ifdef W_TID
-      SYSLOG2(syslog_level, "[%d](%s) Sleeping for %d milliseconds: %s", tid(), func, millisec, message);
+      SYSLOG2(log_level, "[%d](%s) Sleeping for %d milliseconds: %s", tid(), func, millisec, message);
 #else
-      SYSLOG2(syslog_level, "(%s) %s: Sleeping for %d milliseconds", func, message, millisec);
+      SYSLOG2(log_level, "(%s) %s: Sleeping for %d milliseconds", func, message, millisec);
 #endif
    }
 

@@ -422,13 +422,35 @@ bool validate_output_level(Parsed_Cmd* parsed_cmd) {
    Byte valid_output_levels;
    // once upon a time the switch statement really had multiple cases
    switch(parsed_cmd->cmd_id) {
-      case (CMDID_PROBE):
+      case CMDID_PROBE:
          // don't want to deal with how to report errors, handle write-only features
          // of machine readable output triggered by --terse
          valid_output_levels =                 DDCA_OL_NORMAL | DDCA_OL_VERBOSE | DDCA_OL_VV;
          break;
+      case CMDID_NONE:
+      case CMDID_DETECT:
+      case CMDID_CAPABILITIES:
+      case CMDID_GETVCP:
+      case CMDID_SETVCP:
+      case CMDID_LISTVCP:
+      case CMDID_TESTCASE:
+      case CMDID_LISTTESTS:
+      case CMDID_LOADVCP:
+      case CMDID_DUMPVCP:
+      case CMDID_VCPINFO:
+      case CMDID_READCHANGES:
+      case CMDID_CHKUSBMON:
+      case CMDID_SAVE_SETTINGS:
+      case CMDID_DISCARD_CACHE:
+      case CMDID_LIST_RTTI:
+      case CMDID_NOOP:
+      case CMDID_C1:
+      case CMDID_C2:
+      case CMDID_C3:
+      case CMDID_C4:
       default:
          valid_output_levels = DDCA_OL_TERSE | DDCA_OL_NORMAL | DDCA_OL_VERBOSE | DDCA_OL_VV;
+         break;
    }
    if (!(parsed_cmd->output_level & valid_output_levels)) {
       Cmd_Desc * cmd = get_command(parsed_cmd->cmd_id);

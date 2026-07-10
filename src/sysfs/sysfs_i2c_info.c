@@ -76,7 +76,7 @@ void dbgrpt_sysfs_i2c_info(Sysfs_I2C_Info * info, int depth) {
 void dbgrpt_all_sysfs_i2c_info(GPtrArray * infos, int depth) {
    rpt_vstring(depth, "All Sysfs_I2C_Info records");
    if (infos && infos->len > 0) {
-      for (int ndx = 0; ndx < infos->len; ndx++)
+      for (guint ndx = 0; ndx < infos->len; ndx++)
          dbgrpt_sysfs_i2c_info(g_ptr_array_index(infos,ndx), depth+1);
    }
    else
@@ -335,7 +335,7 @@ Bit_Set_256 get_possible_ddc_ci_bus_numbers_using_sysfs_i2c_info() {
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    Bit_Set_256 result = EMPTY_BIT_SET_256;
    GPtrArray * allinfo = get_all_sysfs_i2c_info(true, -1);
-   for (int ndx = 0; ndx < allinfo->len; ndx++) {
+   for (guint ndx = 0; ndx < allinfo->len; ndx++) {
       Sysfs_I2C_Info* cur = g_ptr_array_index(allinfo, ndx);
       if (!sysfs_is_ignorable_i2c_device(cur->busno))
       // if (is_potential_i2c_display(cur))

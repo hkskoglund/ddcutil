@@ -222,7 +222,7 @@ char * interpret_field_bits(__u32 flags) {
    FLAG_BIT(HID_FIELD_NULL_STATE);
    FLAG_BIT(HID_FIELD_VOLATILE);
    FLAG_BIT(HID_FIELD_BUFFERED_BYTE);
-   assert( (curpos-field_bits_buffer) < sizeof(field_bits_buffer) );
+   assert( (size_t)(curpos-field_bits_buffer) < sizeof(field_bits_buffer) );
    if (curpos != field_bits_buffer)
       *(curpos-1) = '\0';
    return field_bits_buffer;
@@ -517,7 +517,7 @@ void report_report_descriptors_for_report_type(int fd, __u32 report_type, int de
          }
       }
 
-      int fndx, undx;
+      unsigned int fndx, undx;
       if (rinfo.num_fields > 0)
          rpt_vstring(d1, "Scanning fields of report %s", hiddev_interpret_report_id(rinfo.report_id));
       for (fndx = 0; fndx < rinfo.num_fields; fndx++) {
@@ -577,7 +577,7 @@ void report_report_descriptors_for_report_type(int fd, __u32 report_type, int de
                      // printf("(%s) Value retrieved by HIDIOCGUSAGES:\n", __func__);
                      Byte * buf = calloc(1, finfo.maxusage);
 
-                     for (int ndx=0; ndx<finfo.maxusage; ndx++)
+                     for (unsigned int ndx=0; ndx<finfo.maxusage; ndx++)
                         buf[ndx] = uref_multi.values[ndx] & 0xff;
                      rpt_hex_dump(buf, finfo.maxusage, d2);
                      free(buf);
@@ -720,7 +720,7 @@ void dbgrpt_hiddev_device_by_fd(int fd, int depth) {
       rpt_title("No applications", d2);
    }
    else {
-      for (int ndx = 0; ndx < dev_info.num_applications; ndx++) {
+      for (unsigned int ndx = 0; ndx < dev_info.num_applications; ndx++) {
          int usage = ioctl(fd, HIDIOCAPPLICATION, ndx);
          // printf("(%s) HIDIOCAPPLICATION returned 0x%08x for application %d\n", __func__, usage, i);
          if (usage == -1) {

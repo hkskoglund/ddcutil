@@ -163,7 +163,7 @@ int feature_list_count(
       }
       // DBGMSG("feature_list_count() returning: %d", ct);
    }
-   assert(ct == feature_list_count_old(feature_list));
+   assert((int)ct == feature_list_count_old(feature_list));
    return ct;
 }
 

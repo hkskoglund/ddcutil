@@ -155,7 +155,7 @@ void collect_conflicting_drivers0(GPtrArray * conflicting_drivers, int busno, in
                          conflicting_drivers,    // accumulator
                          depth);
 
-   for (int ndx=old_ct; ndx < conflicting_drivers->len; ndx++) {
+   for (guint ndx=old_ct; ndx < conflicting_drivers->len; ndx++) {
       Sys_Conflicting_Driver * cur = g_ptr_array_index(conflicting_drivers, ndx);
       cur->i2c_busno = busno;
    }
@@ -181,7 +181,7 @@ GPtrArray * collect_conflicting_drivers_for_any_bus(int depth) {
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    GPtrArray* all_connectors = get_sys_drm_connectors(false);
    GPtrArray * conflicting_drivers = g_ptr_array_new_with_free_func((GDestroyNotify) free_sys_conflicting_driver);
-   for (int ndx = 0; ndx < all_connectors->len; ndx++) {
+   for (guint ndx = 0; ndx < all_connectors->len; ndx++) {
       Sys_Drm_Connector * cur = g_ptr_array_index(all_connectors, ndx);
       DBGMSF(debug, "cur->i2c_busno=%d", cur->i2c_busno);
       if (cur->i2c_busno >= 0)   // may not have been set
@@ -194,7 +194,7 @@ GPtrArray * collect_conflicting_drivers_for_any_bus(int depth) {
 
 void report_conflicting_drivers(GPtrArray * conflicts, int depth) {
    if (conflicts && conflicts->len > 0) {
-      for (int ndx=0; ndx < conflicts->len; ndx++) {
+      for (guint ndx=0; ndx < conflicts->len; ndx++) {
          Sys_Conflicting_Driver * cur = g_ptr_array_index(conflicts, ndx);
          dbgrpt_conflicting_driver(cur, depth);
       }
@@ -208,7 +208,7 @@ GPtrArray * conflicting_driver_names(GPtrArray * conflicts) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "conflicts=%p", (void*)conflicts);
    GPtrArray * result = g_ptr_array_new_with_free_func(g_free);
-   for (int ndx = 0; ndx < conflicts->len; ndx++) {
+   for (guint ndx = 0; ndx < conflicts->len; ndx++) {
       Sys_Conflicting_Driver * cur = g_ptr_array_index(conflicts, ndx);
       gaux_unique_string_ptr_array_include(result, best_conflicting_driver_name(cur));
    }

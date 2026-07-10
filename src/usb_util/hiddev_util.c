@@ -82,7 +82,7 @@ GPtrArray * get_hiddev_device_names_using_filesys() {
 
    if (debug) {
       printf("(%s) Done.     Found %d hiddev devices:\n", __func__, dev_names->len);
-      for (int ndx = 0; ndx < dev_names->len; ndx++) {
+      for (guint ndx = 0; ndx < dev_names->len; ndx++) {
          printf("              %s\n", (char *) g_ptr_array_index(dev_names,ndx));
       }
    }
@@ -149,7 +149,7 @@ get_hiddev_device_names_using_udev() {
 bye:
    if (debug) {
       printf("(%s) Done.     Found %d hiddev devices:\n", __func__, dev_names->len);
-      for (int ndx = 0; ndx < dev_names->len; ndx++) {
+      for (guint ndx = 0; ndx < dev_names->len; ndx++) {
          printf("              %s\n", (char *) g_ptr_array_index(dev_names,ndx));
       }
    }
@@ -268,7 +268,7 @@ __u32 hiddev_get_identical_ucode(int fd, struct hiddev_field_info * finfo, __u32
    // assert(finfo->flags & HID_FIELD_BUFFERED_BYTE);
    __u32 result = 0;
 
-   for (int undx = 0; undx < finfo->maxusage; undx++) {
+   for (unsigned int undx = 0; undx < finfo->maxusage; undx++) {
       struct hiddev_usage_ref uref = {
           .report_type = finfo->report_type,
           .report_id   = finfo->report_id,
@@ -324,7 +324,7 @@ Buffer * hiddev_collect_single_byte_usage_values(
    bool debug = false;
    Buffer * result = buffer_new(finfo->maxusage, __func__);
    bool ok = true;
-   __s32 common_usage_code;
+   __u32 common_usage_code;
 
    // n.b. assumes HIDIOCGREPORT has been called
 
@@ -332,7 +332,7 @@ Buffer * hiddev_collect_single_byte_usage_values(
 
    // bound is < finfo->maxusage, not <= finfo->maxusage
    // undx == finfo->maxusage returns errno=22, invalid argument
-   for (int undx = 0; undx < finfo->maxusage; undx++) {
+   for (unsigned int undx = 0; undx < finfo->maxusage; undx++) {
        struct hiddev_usage_ref uref = {
            .report_type = finfo->report_type,   // rinfo.report_type;
            .report_id =   finfo->report_id,     // rinfo.report_id;
@@ -430,7 +430,7 @@ bool hiddev_is_field_edid(int fd, struct hiddev_report_info * rinfo, int field_i
       REPORT_USB_IOCTL_ERROR("HIDIOCGFIELDINFO", errno);
    assert(rc == 0);
    if (debug) {
-      if (finfo.field_index != saved_field_index && debug) {
+      if ((int)finfo.field_index != saved_field_index && debug) {
          printf("(%s) !!! ioctl(HIDIOCGFIELDINFO) changed field_index from %d to %d\n",
                 __func__, saved_field_index, finfo.field_index);
          printf("(%s)   rinfo.num_fields=%d, finfo.maxusage=%d\n",
@@ -520,7 +520,7 @@ test_field_ucode(
       goto bye;
    }
    if (debug) {
-      if (finfo.field_index != saved_field_index && debug)
+      if (finfo.field_index != (__u32)saved_field_index && debug)
          printf("(%s) !!! ioctl(HIDIOCGFIELDINFO) changed field_index from %d to %d\n",
                 __func__, saved_field_index, finfo.field_index);
    }
@@ -535,7 +535,7 @@ test_field_ucode(
    }
    else {
       // loop over all usage codes
-      int undx;
+      unsigned int undx;
       for (undx = 0; undx < finfo.maxusage; undx++) {
          struct hiddev_usage_ref uref = {
             .report_type = report_type,
@@ -613,7 +613,7 @@ hiddev_find_report(int fd, __u32 report_type, __u32 ucode, bool match_all_ucodes
          break;
       }
 
-      for (int fndx = 0; fndx < rinfo.num_fields && field_index_found == -1; fndx++) {
+      for (unsigned int fndx = 0; fndx < rinfo.num_fields && field_index_found == -1; fndx++) {
          // finfo_found = is_field_edid(fd, &rinfo, fndx);
          // *** TEMP *** FORCE FAILURE
          finfo_found = test_field_ucode(fd, report_type, rinfo.report_id, fndx, ucode, match_all_ucodes);
@@ -746,7 +746,7 @@ get_multibyte_value_by_uref_multi(
       goto bye;
    }
    result = buffer_new(uref_multi->num_values, __func__);
-   for (int ndx=0; ndx<uref_multi->num_values; ndx++)
+   for (unsigned int ndx=0; ndx<uref_multi->num_values; ndx++)
       buffer_add(result, uref_multi->values[ndx] & 0xff);
 
 bye:

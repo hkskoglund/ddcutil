@@ -53,7 +53,7 @@ void report_dyn_feature_set(Dyn_Feature_Set * fset, int depth) {
 #endif
 
    assert( fset && memcmp(fset->marker, DYN_FEATURE_SET_MARKER, 4) == 0);
-   for (int ndx=0; ndx < fset->members_dfm->len; ndx++) {
+   for (guint ndx=0; ndx < fset->members_dfm->len; ndx++) {
       Display_Feature_Metadata * dfm_entry  = g_ptr_array_index(fset->members_dfm,ndx);
       rpt_vstring(depth,
                   "VCP code: %02X: %s",
@@ -76,7 +76,7 @@ void dbgrpt_dyn_feature_set(
 
    rpt_vstring(d0, "Subset: %d (%s)", fset->subset, feature_subset_name(fset->subset));
    rpt_label  (d0, "Members (dfm):");
-   for (int ndx=0; ndx < fset->members_dfm->len; ndx++) {
+   for (guint ndx=0; ndx < fset->members_dfm->len; ndx++) {
       Display_Feature_Metadata * dfm = g_ptr_array_index(fset->members_dfm,ndx);
       DBGMSF(debug, "dfm=%p", dfm);
       if (dfm) {
@@ -200,7 +200,7 @@ dyn_create_feature_set1(
 {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "subset_id=%d, number of members=%d",
-                              subset_id, (members_dfm) ? members_dfm->len : -1);
+                              subset_id, (members_dfm) ? (int)members_dfm->len : -1);
 
    Dyn_Feature_Set * fset = calloc(1,sizeof(Dyn_Feature_Set));
    memcpy(fset->marker, DYN_FEATURE_SET_MARKER, 4);
@@ -303,6 +303,8 @@ bool test_show_feature(
         case VCP_SUBSET_SINGLE_FEATURE:
         case VCP_SUBSET_MULTI_FEATURES:
         case VCP_SUBSET_NONE:
+           break;
+        default:
            break;
         }  // switch
         if ( ( feature_set_flags & (FSF_RW_ONLY | FSF_RO_ONLY | FSF_WO_ONLY) ) &&

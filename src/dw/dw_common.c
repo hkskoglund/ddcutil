@@ -101,9 +101,10 @@ const char *bus_status_state_name(Bus_Status_State state) {
 
 uint32_t dw_calc_watch_loop_millisec(DW_Context *ctx, DDC_Watch_Mode watch_mode) {
     switch (watch_mode) {
-        case Watch_Mode_Udev:   return ctx->udev_loop_ms;
-        case Watch_Mode_Xevent: return ctx->xevent_loop_ms;
-        case Watch_Mode_Poll:   return ctx->poll_loop_ms;
+        case Watch_Mode_Udev:    return ctx->udev_loop_ms;
+        case Watch_Mode_Xevent:  return ctx->xevent_loop_ms;
+        case Watch_Mode_Poll:    return ctx->poll_loop_ms;
+        case Watch_Mode_Dynamic: return ctx->poll_loop_ms;
         default:
             PROGRAM_LOGIC_ERROR("Unexpected watch_mode: %d", watch_mode);
             return DEFAULT_POLL_WATCH_LOOP_MILLISEC;
@@ -234,7 +235,7 @@ Bus_Transition dw_step_bus_machine(DW_Context *ctx, Bus_Status_State state, uint
         return (Bus_Transition){ .next_state = BUS_ST_EMPTY };
     }
 
-    int stabilization_ms = unstable_bus ? DW_STABILIZATION_MS_DP_AUX : DW_STABILIZATION_MS_STANDARD;
+    uint32_t stabilization_ms = unstable_bus ? DW_STABILIZATION_MS_DP_AUX : DW_STABILIZATION_MS_STANDARD;
     Bus_Transition transition = { .next_state = state };
 
     switch (state) {
@@ -259,7 +260,7 @@ Bus_Transition dw_step_bus_machine(DW_Context *ctx, Bus_Status_State state, uint
         case BUS_ST_RECHECKING:
             if (!snapshot->hardware_present) {
                 transition.next_state = BUS_ST_DETACHING;
-            } else if (snapshot->ddc_working || elapsed_ms >= stabilization_ms) {
+            } else if (snapshot->ddc_working || elapsed_ms >= (uint32_t)stabilization_ms) {
                 transition.next_state = BUS_ST_READY;
                 transition.emit_connected = true;
             }
@@ -281,6 +282,9 @@ Bus_Transition dw_step_bus_machine(DW_Context *ctx, Bus_Status_State state, uint
                 transition.emit_disconnected = true;
             }
             break;
+
+        default:
+            break;
     }
 
     return transition;
@@ -298,7 +302,7 @@ static Display_Ref *get_or_create_dref(int busno, Bus_Snapshot *snapshot) {
     return dref;
 }
 
-static void handle_connected_event(DW_Context *dw_ctx, int busno, const Bus_Snapshot *snapshot) {
+static void handle_connected_event(DW_Context *ctx, int busno, const Bus_Snapshot *snapshot) {
     Display_Ref *dref = get_or_create_dref(busno, (Bus_Snapshot*)snapshot);
     if (!dref) return;
 
@@ -314,18 +318,18 @@ static void handle_connected_event(DW_Context *dw_ctx, int busno, const Bus_Snap
     SYSLOG2(DDCA_SYSLOG_NOTICE, "Bus %d CONNECTED (model: %s, ddc_working: %s)",
             busno, model_name ? model_name : "N/A", sbool(ddc_working));
     
-    dw_emit_display_status_event(dw_ctx, DDCA_EVENT_DISPLAY_CONNECTED, drm_connector, dref, io_path);
+    dw_emit_display_status_event(ctx, DDCA_EVENT_DISPLAY_CONNECTED, drm_connector, dref, io_path);
     if (ddc_working) {
-        dw_emit_display_status_event(dw_ctx, DDCA_EVENT_DDC_ENABLED, drm_connector, dref, io_path);
+        dw_emit_display_status_event(ctx, DDCA_EVENT_DDC_ENABLED, drm_connector, dref, io_path);
     }
     
     g_free(model_name);
     g_free(drm_connector);
     dref_unref(dref);
-    ddc_syslog_all_display_refs(dw_ctx, "After display connected");
+    ddc_syslog_all_display_refs(ctx, "After display connected");
 }
 
-static void handle_disconnected_event(DW_Context *dw_ctx, int busno, Bus_Machine_Context *mctx) {
+static void handle_disconnected_event(DW_Context *ctx, int busno, Bus_Machine_Context *mctx) {
     I2C_Bus_Info *businfo = i2c_find_bus_info_by_busno(busno);
     if (!businfo) return;
 
@@ -341,14 +345,14 @@ static void handle_disconnected_event(DW_Context *dw_ctx, int busno, Bus_Machine
     DDCA_IO_Path io_path = removed_dref->io_path;
     dref_unlock(removed_dref);
 
-    dw_emit_display_status_event(dw_ctx, DDCA_EVENT_DISPLAY_DISCONNECTED, drm_connector, removed_dref, io_path);
+    dw_emit_display_status_event(ctx, DDCA_EVENT_DISPLAY_DISCONNECTED, drm_connector, removed_dref, io_path);
     
     g_free(drm_connector);
     dref_unref(removed_dref);
-    ddc_syslog_all_display_refs(dw_ctx, "After display disconnected");
+    ddc_syslog_all_display_refs(ctx, "After display disconnected");
 }
 
-static void handle_recheck(DW_Context *dw_ctx, int busno, Bus_Machine_Context *mctx, const Bus_Snapshot *snapshot) {
+static void handle_recheck(int busno, Bus_Machine_Context *mctx, const Bus_Snapshot *snapshot) {
     Display_Ref *dref = get_or_create_dref(busno, (Bus_Snapshot*)snapshot);
     if (!dref || snapshot->ddc_working) {
         if (dref) dref_unref(dref);
@@ -423,7 +427,7 @@ static void dw_process_single_bus(DW_Context *ctx, int bus, bool force) {
     g_mutex_unlock(&ctx->mutex);
 
     // Execute side effects
-    if (perform_recheck) handle_recheck(ctx, bus, m, &snap);
+    if (perform_recheck) handle_recheck(bus, m, &snap);
     if (transition.emit_connected) handle_connected_event(ctx, bus, &snap);
     if (transition.emit_disconnected) handle_disconnected_event(ctx, bus, m);
 
@@ -463,7 +467,7 @@ void dw_sync_bus_state_machine_with_current_displays(DW_Context *ctx) {
     
     g_mutex_lock(&all_display_refs_mutex);
     if (all_display_refs) {
-        for (int i = 0; i < all_display_refs->len; i++) {
+        for (guint i = 0; i < all_display_refs->len; i++) {
             Display_Ref *dref = g_ptr_array_index(all_display_refs, i);
             if (!dref) continue;
 

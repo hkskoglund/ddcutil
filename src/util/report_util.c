@@ -346,7 +346,7 @@ void g_ptr_array_to_syslog(
    char prefix[100] = "";
    if (ornament)
       get_msg_decoration(prefix, 100, true);
-   for (int ndx = 0; ndx < array->len; ndx++){
+   for (guint ndx = 0; ndx < array->len; ndx++){
        syslog(syslog_level,  "%s%s%s",
                           (tag) ? tag : "",
                           prefix,
@@ -698,7 +698,7 @@ void drpt_multiline(int depth, ...) {
  * @param  strings pointer to GPtrArray of strings
  */
 void xrpt_g_ptr_array(Byte opts, int depth, GPtrArray * strings) {
-   for (int ndx = 0; ndx < strings->len; ndx++) {
+   for (guint ndx = 0; ndx < strings->len; ndx++) {
       char * s = g_ptr_array_index(strings, ndx);
       // rpt_title(s, depth);
       xrpt_label_collect(opts, depth, s, NULL);
@@ -740,7 +740,7 @@ void rpt_hex_dump(const Byte * data, int size, int depth) {
    if (redirect_reports_to_syslog) {
       GPtrArray * collector = g_ptr_array_new_with_free_func(g_free);
       hex_dump_indented_collect(collector, data, size,  rpt_get_indent(depth));
-      for (int ndx = 0; ndx < collector->len; collector++) {
+      for (guint ndx = 0; ndx < collector->len; ndx++) {
          syslog(LOG_NOTICE, "%s", (char*) g_ptr_array_index(collector, ndx));
       }
       g_ptr_array_free(collector, true);
@@ -825,7 +825,7 @@ int rpt_file_contents(const char * fn, bool verbose, int depth) {
          rpt_vstring(depth, "Empty file: %s", fn);
    }
    else if (rc > 0) {
-      int ndx = 0;
+      guint ndx = 0;
       for (; ndx < line_array->len; ndx++) {
          char * curline = g_ptr_array_index(line_array, ndx);
          // trim_in_place(curline);     // strip trailing newline - now done in file_getlines()
@@ -1102,7 +1102,7 @@ Flag_Info * find_flag_info_in_dictionary(char * flag_name, Flag_Dictionary * pdi
 
 static
 void char_buf_append(char * buffer, int bufsize, char * val_to_append) {
-   assert(strlen(buffer) + strlen(val_to_append) < bufsize);
+   assert(strlen(buffer) + strlen(val_to_append) < (size_t)bufsize);
    strcat(buffer, val_to_append);
 }
 

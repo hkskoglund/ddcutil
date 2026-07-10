@@ -156,7 +156,7 @@ bool check_video_adapters_list_implements_drm(GPtrArray * adapter_devices) {
       t0 = cur_realtime_nanosec();
    DBGF(debug, "adapter_devices->len=%d at %p", adapter_devices->len, adapter_devices);
    bool result = true;
-   for (int ndx = 0; ndx < adapter_devices->len; ndx++) {
+   for (guint ndx = 0; ndx < adapter_devices->len; ndx++) {
       // char * subdir_name = NULL;
       char * adapter_dir = g_ptr_array_index(adapter_devices, ndx);
       bool has_card_subdir = card_connector_subdirs_exist(adapter_dir);

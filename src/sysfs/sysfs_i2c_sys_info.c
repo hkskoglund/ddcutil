@@ -454,6 +454,7 @@ static void report_one_bus_i2c(
       void *       data,
       int          depth)
 {
+   (void)data;  // currently unused
    bool debug = false;
    DBGMSF(debug, "dirname=%s, fn=%s", dirname, fn);
    rpt_nl();

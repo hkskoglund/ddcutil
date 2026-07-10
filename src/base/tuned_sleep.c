@@ -136,6 +136,10 @@ static int get_sleep_time(
       // 4/2020: no current use
       spec_sleep_time_millis = special_sleep_time_millis;
       break;
+   default:
+      DBGMSG("Unhandled event type: %d", event_type);
+      spec_sleep_time_millis = 0;
+      break;
    }
 
    *is_deferrable_loc = deferrable_sleep;

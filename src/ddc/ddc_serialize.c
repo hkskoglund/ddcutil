@@ -42,7 +42,7 @@ Display_Ref * ddc_find_deserialized_display(int busno, Byte* edidbytes) {
    DBGTRC_STARTING(debug, DDCA_TRC_DDCIO, "busno = %d", busno);
    Display_Ref * result = NULL;
    if (deserialized_displays) {
-      for (int ndx = 0; ndx < deserialized_displays->len; ndx++) {
+      for (guint ndx = 0; ndx < deserialized_displays->len; ndx++) {
          Display_Ref * cur = g_ptr_array_index(deserialized_displays, ndx);
          if (cur->io_path.io_mode == DDCA_IO_I2C    &&
              cur->io_path.path.i2c_busno == busno   &&
@@ -446,7 +446,7 @@ char * ddc_serialize_displays_and_buses() {
    GPtrArray* all_displays = ddc_get_all_display_refs();
    json_t* jdisplays = json_array();
 
-   for (int ndx = 0; ndx < all_displays->len; ndx++) {
+   for (guint ndx = 0; ndx < all_displays->len; ndx++) {
       Display_Ref * dref = g_ptr_array_index(all_displays, ndx);
       if (dref->flags & DREF_DDC_COMMUNICATION_WORKING) {
          json_t* node = serialize_one_display(dref);
@@ -532,13 +532,13 @@ GPtrArray * ddc_deserialize_displays_or_buses(const char * jstring, Serialize_Mo
       goto bye;
    }
 
-   for (int dispctr = 0; dispctr < json_array_size(disp_nodes); dispctr++) {
+   for (size_t dispctr = 0; dispctr < json_array_size(disp_nodes); dispctr++) {
       json_t* one_display_or_bus = json_array_get(disp_nodes, dispctr);
       if (! (one_display_or_bus && json_is_object(one_display_or_bus))) {
          if (one_display_or_bus)
-            SEVEREMSG("%s[%d] not found", all, dispctr);
+            SEVEREMSG("%s[%zu] not found", all, dispctr);
          else
-            SEVEREMSG("%s[%d] is not an object", all, dispctr);
+            SEVEREMSG("%s[%zu] is not an object", all, dispctr);
          // json_decref(root);
          ok = false;
          goto bye;
@@ -662,7 +662,7 @@ void ddc_restore_displays_cache() {
    DBGTRC_DONE(debug, DDCA_TRC_DDCIO, "Restored %d Display_Ref records",
          deserialized_displays->len);
    if ( IS_DBGTRC(debug, DDCA_TRC_DDCIO)) {
-      for (int ndx = 0; ndx < deserialized_displays->len; ndx++) {
+      for (guint ndx = 0; ndx < deserialized_displays->len; ndx++) {
          Display_Ref * dref = g_ptr_array_index(deserialized_displays, ndx);
          DBGMSG(" Display_Ref: %s", dref_repr_t(dref));
       }
@@ -711,12 +711,12 @@ void terminate_ddc_serialize(bool wait) {
    DBGMSF(debug, "Starting");
    if (wait) {
       if (deserialized_buses) {
-         g_ptr_array_set_free_func(deserialized_buses, (GDestroyNotify) i2c_free_bus_info);
+         g_ptr_array_set_free_func(deserialized_buses, (GDestroyNotify)(intptr_t) i2c_free_bus_info);
          g_ptr_array_free(deserialized_buses,   true);
          deserialized_buses    = NULL;
       }
       if (deserialized_displays) {
-         g_ptr_array_set_free_func(deserialized_displays, (GDestroyNotify) free_display_ref);
+         g_ptr_array_set_free_func(deserialized_displays, (GDestroyNotify)(intptr_t) free_display_ref);
          g_ptr_array_free(deserialized_displays, true);
          deserialized_displays = NULL;
       }

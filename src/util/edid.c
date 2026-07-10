@@ -184,6 +184,7 @@ static void get_edid_descriptor_strings(
          case 0xff:   nameslot = snbuf;     break;      // monitor serial number
          case 0xfe:   nameslot = otherbuf;  break;      // arbitrary ASCII string
          case 0xfc:   nameslot = namebuf;   break;      // monitor name
+         default:     break;
          }
 
          if (nameslot) {
@@ -371,7 +372,7 @@ char * base_asciify(char * s) {
    ndx = 0;
    while(s[ndx]) {
       // printf("s[ndx] = %u\n", (unsigned char)s[ndx]);
-      bool is_printable = s[ndx] >=32 && s[ndx] < 128 ;
+      bool is_printable = (unsigned char)s[ndx] >= 32 && (unsigned char)s[ndx] < 128 ;
       if ( is_printable) {
          result[respos++] = s[ndx];
       }
@@ -513,6 +514,9 @@ void report_parsed_edid_base(
                   break;
                case 0x07:
                   strcat(explbuf, " (x07 reserved)");
+                  break;
+               default:
+                  break;
                }
             }
          }

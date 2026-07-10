@@ -307,7 +307,7 @@ usb_get_usage_value_by_vcprec(
    assert(vcprec->rinfo->report_type == vcprec->report_type);
    assert(vcprec->rinfo->report_type == HID_REPORT_TYPE_FEATURE ||
           vcprec->rinfo->report_type == HID_REPORT_TYPE_INPUT);   // *** CG19 ***
-   assert(vcprec->rinfo->report_id   == vcprec->report_id);
+   assert(vcprec->rinfo->report_id   == (__u32)vcprec->report_id);
 
    DBGMSF(debug, "report_type=%d (%s), report_id=%d, field_index=%d, usage_index=%d",
                  vcprec->report_type,
@@ -382,7 +382,7 @@ usb_set_usage_value_by_vcprec(
    assert(vcprec->rinfo->report_type == vcprec->report_type);
    assert(vcprec->report_type == HID_REPORT_TYPE_FEATURE ||
           vcprec->report_type == HID_REPORT_TYPE_OUTPUT);    // CG19
-   assert(vcprec->rinfo->report_id   == vcprec->report_id);
+   assert(vcprec->rinfo->report_id   == (__u32)vcprec->report_id);
 
    DBGMSF(debug, "report_type=%d (%s), report_id=%d, field_index=%d, usage_index=%d, new_value=%d",
                  vcprec->report_type,
@@ -470,7 +470,7 @@ usb_get_nontable_vcp_value(
          // usage 0 returns correct value, usage 1 returns 0
          // is usage 1 for writing?
 
-         for (int ndx=0; ndx<vcp_recs->len; ndx++) {
+         for (guint ndx=0; ndx<vcp_recs->len; ndx++) {
             Usb_Monitor_Vcp_Rec * vcprec = g_ptr_array_index(vcp_recs,ndx);
             assert( memcmp(vcprec->marker, USB_MONITOR_VCP_REC_MARKER,4) == 0 );
 
@@ -566,6 +566,10 @@ Public_Status_Code usb_get_vcp_value(
 #endif
          psc = DDCRC_REPORTED_UNSUPPORTED;  // TEMP - should test known features first
          break;
+
+   default:
+         psc = DDCRC_INVALID_OPERATION;
+         break;
    }
 
    *pvalrec = valrec;
@@ -632,7 +636,7 @@ usb_set_nontable_vcp_value(
          // when writing, usage 0 works properly
          //  usage 1, at least for brightness, sets control to max value
 
-         for (int ndx=0; ndx<vcp_recs->len; ndx++) {
+         for (guint ndx=0; ndx<vcp_recs->len; ndx++) {
             Usb_Monitor_Vcp_Rec * vcprec = g_ptr_array_index(vcp_recs,ndx);
             assert( memcmp(vcprec->marker, USB_MONITOR_VCP_REC_MARKER,4) == 0 );
             if (vcprec->report_type == HID_REPORT_TYPE_INPUT)

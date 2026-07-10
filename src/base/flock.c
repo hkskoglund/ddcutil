@@ -69,7 +69,7 @@ void show_flock(const char * filename, bool dest_syslog) {
       rpt_label(1, "Could not retrieve process IDs holding the lock.");
       goto bye;
    }
-   for (int ndx = 0; ndx < pids->len; ndx++) {
+   for (guint ndx = 0; ndx < pids->len; ndx++) {
       char * spid = g_ptr_array_index(pids, ndx);
       rpt_vstring(2, "%s", spid);
       
@@ -77,7 +77,7 @@ void show_flock(const char * filename, bool dest_syslog) {
       execute_shell_cmd_rpt(cmd, 1); // *** TEMP ***
       
       GPtrArray * status_lines = execute_shell_cmd_collect(cmd);
-      for (int k = 0; k < status_lines->len; k ++) {
+      for (guint k = 0; k < status_lines->len; k ++) {
          rpt_vstring(2, "%s", (char*) g_ptr_array_index(status_lines, k));
       }
       rpt_nl();
@@ -107,7 +107,7 @@ void show_lsof(const char * filename) {
    g_snprintf(cmd, sizeof(cmd), "lsof %s", filename);
    
    GPtrArray* lsof_lines = execute_shell_cmd_collect(cmd);
-   for (int ndx = 0; ndx < lsof_lines->len; ndx++) {
+   for (guint ndx = 0; ndx < lsof_lines->len; ndx++) {
       MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "   %s", (char*) g_ptr_array_index(lsof_lines, ndx));
    }
    g_ptr_array_free(lsof_lines, true);
@@ -127,7 +127,7 @@ void explore_flock(int fd, const char * filename) {
    GPtrArray * pids_locking_inode = execute_shell_cmd_collect(cmd);
    if (pids_locking_inode) {
       rpt_vstring(1, "Processing locking inode %jd:", inode);
-      for (int ndx = 0; ndx < pids_locking_inode->len; ndx++) {
+      for (guint ndx = 0; ndx < pids_locking_inode->len; ndx++) {
          // cast to avoid coverity warning:
          rpt_vstring(2, "%s", (char*) g_ptr_array_index(pids_locking_inode, ndx));
       }
@@ -139,7 +139,7 @@ void explore_flock(int fd, const char * filename) {
    
    GPtrArray * pids = execute_shell_cmd_collect(cmd);
    if (pids) {
-      for (int ndx = 0; ndx < pids->len; ndx++) {
+      for (guint ndx = 0; ndx < pids->len; ndx++) {
          // cast to avoid coverity warning
          rpt_vstring(3, "%s", (char *) g_ptr_array_index(pids, ndx));
       }

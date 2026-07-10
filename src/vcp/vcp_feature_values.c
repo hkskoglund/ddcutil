@@ -31,6 +31,9 @@ char * vcp_value_type_name(DDCA_Vcp_Value_Type value_type) {
    case DDCA_TABLE_VCP_VALUE:
       result = "Table";
       break;
+   default:
+      result = NULL;
+      break;
    }
    return result;
 }
@@ -49,6 +52,9 @@ char * vcp_value_type_id(DDCA_Vcp_Value_Type  value_type) {
       break;
    case DDCA_TABLE_VCP_VALUE:
       result = "DDCA_TABLE_VCP_VALUE";
+      break;
+   default:
+      result = NULL;
       break;
    }
    return result;
@@ -172,7 +178,7 @@ char * summarize_single_vcp_value_r(
                                0);                   //    bufsz
 
             int space_remaining = bufsz - strlen(buffer);
-            if ( strlen(buf0) < space_remaining )
+            if ( (int)strlen(buf0) < space_remaining )
                strcat(buffer, buf0);
             else {
                strncat(buffer, buf0, space_remaining-4);
@@ -473,7 +479,7 @@ int vcp_value_set_size(Vcp_Value_Set vset){
 
 DDCA_Any_Vcp_Value *
 vcp_value_set_get(Vcp_Value_Set vset, int ndx){
-   assert(0 <= ndx && ndx < vset->len);
+   assert(0 <= ndx && (guint)ndx < vset->len);
    return g_ptr_array_index(vset, ndx);
 }
 
@@ -481,7 +487,7 @@ vcp_value_set_get(Vcp_Value_Set vset, int ndx){
 void dbgrpt_vcp_value_set(Vcp_Value_Set vset, int depth) {
    rpt_vstring(depth, "Vcp_Value_Set at %p", vset);
    rpt_vstring(depth+1, "value count: %d", vset->len);
-   for(int ndx = 0; ndx<vset->len; ndx++) {
+   for(guint ndx = 0; ndx<vset->len; ndx++) {
       dbgrpt_single_vcp_value( g_ptr_array_index(vset, ndx), depth+1);
    }
 }

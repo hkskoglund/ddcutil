@@ -52,7 +52,7 @@ void show_backtrace(int stack_adjust) {
    }
    else {
       rpt_label(depth, "Current call stack (using backtrace()):");
-      for (int ndx = 0; ndx < callstack->len; ndx++) {
+      for (guint ndx = 0; ndx < callstack->len; ndx++) {
          const char *s = (const char *)g_ptr_array_index(callstack, ndx);
          if (s && *s) {
             rpt_vstring(depth, "   %s", s);

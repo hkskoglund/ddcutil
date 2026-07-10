@@ -132,7 +132,7 @@ dbgrpt_usb_monitor_info(Usb_Monitor_Info * moninfo, int depth) {
       if (monrecs) {
          rpt_vstring(d1, "vcp_codes[0x%02x]=%p is a GPtrArray with %d records:",
                feature_code, monrecs, monrecs->len);
-         for (int ndx=0; ndx<monrecs->len; ndx++) {
+         for (guint ndx=0; ndx<monrecs->len; ndx++) {
             dbgrpt_usb_monitor_vcp_rec( g_ptr_array_index(monrecs, ndx), d2);
          }
       }
@@ -177,7 +177,7 @@ report_usb_monitors(GPtrArray * monitors, int depth) {
    const int d1 = depth+1;
 
    rpt_vstring(depth, "GPtrArray of %d Usb_Monitor_Info at %p", monitors->len, monitors);
-   for (int ndx = 0; ndx < monitors->len; ndx++) {
+   for (guint ndx = 0; ndx < monitors->len; ndx++) {
       dbgrpt_usb_monitor_info( g_ptr_array_index(monitors, ndx), d1);
    }
 }
@@ -233,7 +233,7 @@ collect_vcp_reports(int fd) {
           if (rinfo.num_fields == 0)
              break;
 
-          int fndx, undx;
+          unsigned int fndx, undx;
           for (fndx = 0; fndx < rinfo.num_fields; fndx++) {
              // printf("(%s) field index = %d\n", __func__, fndx);
              struct hiddev_field_info finfo = {
@@ -257,7 +257,7 @@ collect_vcp_reports(int fd) {
                        .field_index = fndx,
                        .usage_index = undx
                 };
-                int rc = hiddev_get_usage_code(fd, &uref, CALLOPT_ERR_MSG);
+                rc = hiddev_get_usage_code(fd, &uref, CALLOPT_ERR_MSG);
                 if (rc < 0)
                    continue;
                 if ( (uref.usage_code & 0xffff0000) != 0x00820000)  // Monitor VESA Virtual Controls page
@@ -467,7 +467,7 @@ get_usb_monitor_list() {
    usb_open_errors = g_ptr_array_new_with_free_func(destroy_bus_open_error);
 
    GPtrArray * hiddev_names = get_hiddev_device_names();
-   for (int devname_ndx = 0; devname_ndx < hiddev_names->len; devname_ndx++) {
+   for (guint devname_ndx = 0; devname_ndx < hiddev_names->len; devname_ndx++) {
       char * hiddev_fn = g_ptr_array_index(hiddev_names, devname_ndx);
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Examining device: %s", hiddev_fn);
 
@@ -586,7 +586,7 @@ get_usb_monitor_list() {
          devinfo = NULL;        // so that struct not freed
 
          // Distribute the accumulated vcp reports by feature code
-         for (int ndx = 0; ndx < vcp_reports->len; ndx++) {
+         for (guint ndx = 0; ndx < vcp_reports->len; ndx++) {
              Usb_Monitor_Vcp_Rec * cur_vcp_rec = g_ptr_array_index(vcp_reports, ndx);
              Byte curvcp = cur_vcp_rec->vcp_code;
              GPtrArray * cur_code_table_entry = moninfo->vcp_codes[curvcp];
@@ -665,11 +665,11 @@ usb_find_monitor_by_busnum_devnum(int busnum, int devnum) {
    DBGTRC_STARTING(debug, TRACE_GROUP, "busnum=%d, devnum=%d", busnum, devnum);
    assert(usb_monitors);
    Usb_Monitor_Info * result = NULL;
-   for (int ndx = 0; ndx < usb_monitors->len; ndx++) {
+   for (guint ndx = 0; ndx < usb_monitors->len; ndx++) {
       struct usb_monitor_info * curmon = g_ptr_array_index(usb_monitors, ndx);
       struct hiddev_devinfo * devinfo = curmon->hiddev_devinfo;
-      if (busnum == devinfo->busnum &&
-          devnum == devinfo->devnum)
+      if ((unsigned int)busnum == devinfo->busnum &&
+          (unsigned int)devnum == devinfo->devnum)
       {
          result = curmon;
          break;

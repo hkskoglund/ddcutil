@@ -124,7 +124,7 @@ static uint64_t ipow(const uint64_t base, guint n)
    uint64_t p = base;
    if (n == 0)
       return 1;
-   for (int i = 1; i < n; ++i)
+   for (guint i = 1; i < n; ++i)
       p *= base;
    return p;
 }

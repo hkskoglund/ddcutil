@@ -241,7 +241,7 @@ ddc_get_nontable_vcp_value_full(
            expected_subtype,
            Write_Read_Flags_None,
            &response_packet_ptr,
-           -1
+           explicit_max_tries
         );
    ASSERT_IFF(excp, !response_packet_ptr);
    if ( IS_DBGTRC(debug, TRACE_GROUP)) {
@@ -265,14 +265,6 @@ ddc_get_nontable_vcp_value_full(
       Public_Status_Code psc =
             get_interpreted_vcp_code(response_packet_ptr, true /* make_copy */, &parsed_response);   // ???
       if (psc == 0) {
-#ifdef NO_LONGER_NEEDED
-         if (parsed_response->vcp_code != feature_code) {
-            DBGMSG("!!! WTF! requested feature_code = 0x%02x, but code in response is 0x%02x",
-                   feature_code, parsed_response->vcp_code);
-            call_tuned_sleep_i2c(SE_POST_READ);
-            goto retry;
-         }
-#endif
 
          if (!parsed_response->valid_response)  {
             excp = ERRINFO_NEW(DDCRC_DDC_DATA, "Invalid getvcp response");  // was DDCRC_INVALID_DATA
@@ -449,6 +441,11 @@ ddc_get_vcp_value(
                 ddc_excp = ERRINFO_NEW(DDCRC_UNIMPLEMENTED,
                                         "Table features not supported for USB connection");
                 break;
+
+          default:
+                ddc_excp = ERRINFO_NEW(DDCRC_INVALID_OPERATION,
+                                        "Invalid call_type for USB connection");
+                break;
           }
 #else
       PROGRAM_LOGIC_ERROR("ddcutil not built with USB support");
@@ -482,6 +479,11 @@ ddc_get_vcp_value(
                valrec = create_table_vcp_value_by_buffer(feature_code, buffer);
                buffer_free(buffer, __func__);
             }
+            break;
+
+      default:
+            ddc_excp = ERRINFO_NEW(DDCRC_INVALID_OPERATION,
+                                    "Invalid call_type");
             break;
       }
 
@@ -561,7 +563,7 @@ is_rereadable_feature(
    };
 
    bool result = true;
-   for (int ndx = 0; ndx < ARRAY_SIZE(unrereadable_features); ndx++) {
+   for (size_t ndx = 0; ndx < ARRAY_SIZE(unrereadable_features); ndx++) {
       if ( unrereadable_features[ndx] == opcode ) {
           result = false;
           DBGMSF(debug, "Unreadable opcode 0x%02x", opcode);
@@ -639,6 +641,9 @@ single_vcp_value_equal(
       case(DDCA_TABLE_VCP_VALUE):
             result = (vrec1->val.t.bytect == vrec2->val.t.bytect) &&
                      (memcmp(vrec1->val.t.bytes, vrec2->val.t.bytes, vrec1->val.t.bytect) == 0 );
+            break;
+      default:
+            break;
       }
    }
 

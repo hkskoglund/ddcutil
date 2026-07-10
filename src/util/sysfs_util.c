@@ -549,7 +549,7 @@ rpt_attr_edid(
           if (redirect_reports_to_syslog) {
              GPtrArray * collector = g_ptr_array_new_with_free_func(g_free);
              hex_dump_indented_collect(collector, edid->data, edid->len, depth+4);
-             for (int ndx = 0; ndx < collector->len; ndx++) {
+             for (guint ndx = 0; ndx < collector->len; ndx++) {
                 syslog(LOG_NOTICE, "%s", (char*) g_ptr_array_index(collector, ndx));
              }
           }

@@ -140,8 +140,8 @@ has_duplicate_edids(GPtrArray * drefs) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "drefs->len = %d", drefs->len);
    bool found_duplicate = false;
-   for (int i = 0; i < drefs->len; i++) {
-      for (int j = i+1; j < drefs->len; j++) {
+   for (guint i = 0; i < drefs->len; i++) {
+      for (guint j = i+1; j < drefs->len; j++) {
          if (drefs_edid_equal(g_ptr_array_index(drefs, i), g_ptr_array_index(drefs, j)) ) {
             found_duplicate = true;
             break;
@@ -195,7 +195,7 @@ filter_phantom_displays(GPtrArray * all_displays) {
       }
 
       // Second pass: Categorize displays into valid/invalid
-      for (int ndx = 0; ndx < all_displays->len; ndx++) {
+      for (guint ndx = 0; ndx < all_displays->len; ndx++) {
          Display_Ref * dref = g_ptr_array_index(all_displays, ndx);
          if (dref->io_path.io_mode == DDCA_IO_I2C) {
             TRACED_ASSERT( memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0 );
@@ -209,9 +209,9 @@ filter_phantom_displays(GPtrArray * all_displays) {
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "%d valid displays, %d invalid displays",
                                  valid_displays->len, invalid_displays->len);
       if (invalid_displays->len > 0  && valid_displays->len > 0 ) {
-         for (int invalid_ndx = 0; invalid_ndx < invalid_displays->len; invalid_ndx++) {
+         for (guint invalid_ndx = 0; invalid_ndx < invalid_displays->len; invalid_ndx++) {
             Display_Ref * invalid_ref = g_ptr_array_index(invalid_displays, invalid_ndx);
-            for (int valid_ndx = 0; valid_ndx < valid_displays->len; valid_ndx++) {
+            for (guint valid_ndx = 0; valid_ndx < valid_displays->len; valid_ndx++) {
                Display_Ref *  valid_ref = g_ptr_array_index(valid_displays, valid_ndx);
                if (is_phantom_display(invalid_ref, valid_ref)) {
                   invalid_ref->dispno = DISPNO_PHANTOM;    // -2
@@ -221,7 +221,7 @@ filter_phantom_displays(GPtrArray * all_displays) {
          }
       }
 
-      for (int ndx = 0; ndx < valid_displays->len; ndx++) {
+      for (guint ndx = 0; ndx < valid_displays->len; ndx++) {
          Display_Ref * dref = g_ptr_array_index(valid_displays, ndx);
          I2C_Bus_Info * businfo = dref->detail;
          char * bus_name = get_i2c_device_sysfs_name(businfo->busno);
@@ -235,9 +235,9 @@ filter_phantom_displays(GPtrArray * all_displays) {
       if (valid_mst_displays->len > 0 && valid_non_mst_displays->len > 0) {
          // handle remote possibility of 2 monitors with identical edid:
          if (!has_duplicate_edids(valid_non_mst_displays)) {
-            for (int mst_ndx = 0; mst_ndx < valid_mst_displays->len; mst_ndx++) {
+            for (guint mst_ndx = 0; mst_ndx < valid_mst_displays->len; mst_ndx++) {
                Display_Ref * valid_mst_display_ref = g_ptr_array_index(valid_mst_displays, mst_ndx);
-               for (int non_mst_ndx = 0; non_mst_ndx < valid_non_mst_displays->len; non_mst_ndx++) {
+               for (guint non_mst_ndx = 0; non_mst_ndx < valid_non_mst_displays->len; non_mst_ndx++) {
                   Display_Ref * valid_non_mst_display_ref =
                         g_ptr_array_index(valid_non_mst_displays, non_mst_ndx);
                   Parsed_Edid * pedid1 = valid_mst_display_ref->pedid;

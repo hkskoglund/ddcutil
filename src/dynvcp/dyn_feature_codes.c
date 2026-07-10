@@ -453,6 +453,7 @@ dyn_format_feature_detail(
        char * *                  aformatted_data
      )
 {
+   (void)vcp_version;  // currently unused
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "valrec: ");
    if (debug || IS_TRACING() ) {

@@ -131,7 +131,6 @@ Parsed_Cmd *  new_parsed_cmd() {
    if (DEFAULT_ENABLE_CACHED_CAPABILITIES)
       parsed_cmd->flags |= CMD_FLAG_ENABLE_CACHED_CAPABILITIES;
 
-   // parsed_cmd->watch_mode = Watch_Mode_Dynamic;
    parsed_cmd->xevent_watch_loop_millisec = DEFAULT_XEVENT_WATCH_LOOP_MILLISEC;
    parsed_cmd->poll_watch_loop_millisec   = DEFAULT_POLL_WATCH_LOOP_MILLISEC;
    return parsed_cmd;
@@ -222,8 +221,8 @@ void dbgrpt_parsed_cmd(Parsed_Cmd * parsed_cmd, int depth) {
       rpt_nl();
       rpt_label(depth, "Commands");
       rpt_int("setvcp value count:",NULL, parsed_cmd->setvcp_values->len,                       d1);
-           for (int ndx = 0; ndx < parsed_cmd->setvcp_values->len; ndx++) {
-              Parsed_Setvcp_Args * elem = &g_array_index(parsed_cmd->setvcp_values, Parsed_Setvcp_Args, ndx);
+           for (guint ndx2 = 0; ndx2 < parsed_cmd->setvcp_values->len; ndx2++) {
+              Parsed_Setvcp_Args * elem = &g_array_index(parsed_cmd->setvcp_values, Parsed_Setvcp_Args, ndx2);
               rpt_vstring(d2, "feature_code: 0x%02x, relative: %s, value: %s",
                               elem->feature_code,
                               setvcp_value_type_name(elem->feature_value_type),
@@ -282,10 +281,10 @@ void dbgrpt_parsed_cmd(Parsed_Cmd * parsed_cmd, int depth) {
       rpt_vstring(d1, "ignored_hiddevs                                          : 0x%08x = |%s|",
             parsed_cmd->ignored_hiddevs, buf2);
       rpt_int( "ignored_vid_pid_ct", NULL, parsed_cmd->ignored_usb_vid_pid_ct, d1);
-      for (int ndx = 0; ndx < parsed_cmd->ignored_usb_vid_pid_ct; ndx++) {
-         Vid_Pid_Value v = parsed_cmd->ignored_usb_vid_pids[ndx];
+      for (int ndx3 = 0; ndx3 < parsed_cmd->ignored_usb_vid_pid_ct; ndx3++) {
+         Vid_Pid_Value v = parsed_cmd->ignored_usb_vid_pids[ndx3];
          rpt_vstring(d1, "ignored_vid_pids[%d]                                      : %04x:%04x",
-                     ndx, VID_PID_VALUE_TO_VID(v), VID_PID_VALUE_TO_PID(v) );
+                     ndx3, VID_PID_VALUE_TO_VID(v), VID_PID_VALUE_TO_PID(v) );
       }
 
 

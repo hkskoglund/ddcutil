@@ -554,7 +554,7 @@ Error_Info * errinfo_new_with_causes_gptr(
    va_start(ap, detail);
    Error_Info * result = errinfo_newv(status_code, func, detail, ap);
    va_end(ap);
-   for (int ndx = 0; ndx < causes->len; ndx++) {
+   for (guint ndx = 0; ndx < causes->len; ndx++) {
          errinfo_add_cause(result, errinfo_copy(g_ptr_array_index(causes,ndx)));
    }
 
@@ -910,7 +910,7 @@ void
 errinfo_report_to_syslog(int syslog_priority, const Error_Info * erec, int depth) {
    GPtrArray * collector = g_ptr_array_new_with_free_func(g_free);
    errinfo_report_collect(erec, collector, depth);
-   for (int ndx = 0; ndx < collector->len; ndx++) {
+   for (guint ndx = 0; ndx < collector->len; ndx++) {
       char * line = g_ptr_array_index(collector, ndx);
       syslog(syslog_priority, "%s", line);
    }

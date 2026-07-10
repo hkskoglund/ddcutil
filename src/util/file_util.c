@@ -295,7 +295,7 @@ read_file_single_string(const char * filename, bool verbose) {
      buffer = malloc (length+1);
      assert(buffer);
      size_t len1 = fread(buffer, 1, length, fp);   // len1 assignment to avoid unused result error
-     assert(len1 == length);
+     assert((long)len1 == length);
      fclose (fp);
      buffer[len1] = '\0';    // ensure there's a trailing null
    }
@@ -395,7 +395,7 @@ get_filenames_by_filter(
 
    if (debug) {
       DBG("Found %d file names:", devnames->len);
-      for (int ndx = 0; ndx < devnames->len; ndx++)
+      for (guint ndx = 0; ndx < devnames->len; ndx++)
          printf("   %s\n", (char *) g_ptr_array_index(devnames, ndx) );
    }
    return devnames;
@@ -589,7 +589,7 @@ dir_ordered_foreach(
       else
          g_ptr_array_sort(simple_filenames, indirect_strcmp);
 
-      for (int ndx = 0; ndx < simple_filenames->len; ndx++) {
+      for (guint ndx = 0; ndx < simple_filenames->len; ndx++) {
          char * fn = g_ptr_array_index(simple_filenames, ndx);
          func(dirname, fn, accumulator, depth);
       }
@@ -636,7 +636,7 @@ dir_ordered_foreach_with_arg(
       else
          g_ptr_array_sort(simple_filenames, indirect_strcmp);
 
-      for (int ndx = 0; ndx < simple_filenames->len; ndx++) {
+      for (guint ndx = 0; ndx < simple_filenames->len; ndx++) {
          char * fn = g_ptr_array_index(simple_filenames, ndx);
          DBGF(debug, "Calling Dir_Foreach_Func, dirname=%s, fn=%s", __func__, dirname, fn);
          func(dirname, fn, accumulator, depth);
@@ -693,7 +693,7 @@ dir_filtered_ordered_foreach(
       else
          g_ptr_array_sort(simple_filenames, indirect_strcmp);
 
-      for (int ndx = 0; ndx < simple_filenames->len; ndx++) {
+      for (guint ndx = 0; ndx < simple_filenames->len; ndx++) {
          char * fn = g_ptr_array_index(simple_filenames, ndx);
          func(dirname, fn, accumulator, depth);
       }
@@ -855,7 +855,7 @@ filter_and_limit_g_ptr_array2(
       max_size = -limit;
    GPtrArray * new_array = g_ptr_array_sized_new(max_size);
    g_ptr_array_set_free_func(new_array, g_free);
-   for (int ndx = 0; ndx < line_array->len; ndx++) {
+   for (guint ndx = 0; ndx < line_array->len; ndx++) {
       char * s = g_ptr_array_index(line_array, ndx);
       assert(s);
       DBGF(debug, "s=|%s|", s);
@@ -867,7 +867,7 @@ filter_and_limit_g_ptr_array2(
    }
    // g_ptr_array_remove_range(line_array, 0, line_array->len);
    g_ptr_array_set_size(line_array, 0);
-   for (int ndx = 0; ndx < new_array->len; ndx++) {
+   for (guint ndx = 0; ndx < new_array->len; ndx++) {
       g_ptr_array_add(line_array, g_ptr_array_index(new_array, ndx));
    }
    g_ptr_array_free(new_array, false);

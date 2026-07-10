@@ -430,7 +430,7 @@ dbgrpt_i2c_rdwr_ioctl_data(int depth, struct i2c_rdwr_ioctl_data * data) {
    int d1 = depth+1;
    int d2 = depth+2;
    rpt_vstring(d1, "nmsgs:    %d", data->nmsgs);
-   for (int ndx = 0; ndx < data->nmsgs; ndx++) {
+   for (unsigned int ndx = 0; ndx < data->nmsgs; ndx++) {
       struct i2c_msg  cur = data->msgs[ndx];
       rpt_vstring(d1, "i2c_msg[%d]", ndx);
       dbgrpt_i2c_msg(d2, cur);

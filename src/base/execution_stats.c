@@ -101,7 +101,7 @@ void reset_io_event_stats() {
    DBGMSF(debug, "Starting");
 
    g_mutex_lock(&io_event_stats_mutex);
-   for (int ndx = 0; ndx < IO_EVENT_TYPE_CT; ndx++) {
+   for (size_t ndx = 0; ndx < IO_EVENT_TYPE_CT; ndx++) {
       io_event_stats[ndx].call_count   = 0;
       io_event_stats[ndx].call_nanosec = 0;
    }
@@ -137,7 +137,7 @@ int max_event_name_length() {
 
 static int total_io_event_count() {
    int total = 0;
-   int ndx = 0;
+   size_t ndx = 0;
    for (;ndx < IO_EVENT_TYPE_CT; ndx++)
       total += io_event_stats[ndx].call_count;
    return total;
@@ -175,6 +175,7 @@ void log_io_call(
         uint64_t             start_time_nanos,
         uint64_t             end_time_nanos)
 {
+   (void)location;  // currently unused
    bool debug = false || debug_io_event_stats_mutex;
 
    uint64_t elapsed_nanos = (end_time_nanos-start_time_nanos);
@@ -202,7 +203,7 @@ void report_io_call_stats(int depth) {
    rpt_title("Call Stats:", depth);
    int total_ct = 0;
    uint64_t total_nanos = 0;
-   int ndx = 0;
+   size_t ndx = 0;
    // int max_name_length = max_event_name_length();
    // not working as variable length string specifier
    // DBGMSG("max_name_length=%d", max_name_length);
@@ -242,7 +243,7 @@ get_non_sleep_call_totals () {
    Non_Sleep_Call_Totals totals;
    totals.count = 0;
    totals.nanos = 0;
-   for (int ndx = 0; ndx < IO_EVENT_TYPE_CT; ndx++) {
+   for (int ndx = 0; ndx < (int)IO_EVENT_TYPE_CT; ndx++) {
       if (io_event_stats[ndx].call_count > 0) {
          IO_Event_Type_Stats* curstat = &io_event_stats[ndx];
          totals.count += curstat->call_count;
@@ -419,7 +420,7 @@ void report_specific_status_counts(Status_Code_Counts * pcounts, int depth) {
    g_list_free(glist);
    if (debug) {
       DBGMSG("Keys.  keyct=%d", keyct);
-      for (int ndx = 0; ndx < keyct; ndx++) {
+      for (unsigned int ndx = 0; ndx < keyct; ndx++) {
          DBGMSG( "keysp[%d]:  %p  %d",
                  ndx, keysp[ndx], GPOINTER_TO_INT(keysp[ndx]) );
       }
@@ -429,7 +430,7 @@ void report_specific_status_counts(Status_Code_Counts * pcounts, int depth) {
    if (keyct > 0) {
       qsort(keysp, keyct, sizeof(gpointer), compare);    // sort keys
       rpt_vstring(depth, "Count   Status Code                          Description");
-      int ndx;
+      unsigned int ndx;
       for (ndx=0; ndx<keyct; ndx++) {
          gpointer keyp = keysp[ndx];
          long key = GPOINTER_TO_INT(keyp);                  // DDCA_Status_Code
@@ -464,9 +465,8 @@ void report_specific_status_counts(Status_Code_Counts * pcounts, int depth) {
  *
  *  @param depth logical_indentation_depth
  */
-void report_all_status_counts(int depth) {
+void report_all_status_counts() {
    report_specific_status_counts(primary_error_code_counts, 0);
-   // show_specific_status_counts(secondary_status_code_counts);    // not used
 
    rpt_nl();
    report_specific_status_counts(retryable_error_code_counts, 0);
@@ -488,7 +488,7 @@ int get_true_io_error_count(Status_Code_Counts * pcounts) {
 
      int summed_ct = 0;
 
-     int ndx;
+     unsigned int ndx;
      for (ndx=0; ndx<keyct; ndx++) {
         gpointer keyp = keysp[ndx];
         int key = GPOINTER_TO_INT(keyp);
@@ -522,9 +522,9 @@ static const char * sleep_event_names[] = {
 static int
 max_sleep_event_name_size() {
    int result = 0;
-   for (int ndx = 0; ndx < SLEEP_EVENT_ID_CT; ndx++) {
-      if (strlen(sleep_event_names[ndx]) > result)
-         result = strlen(sleep_event_names[ndx]);
+   for (int ndx = 0; ndx < (int)SLEEP_EVENT_ID_CT; ndx++) {
+      if ((int)strlen(sleep_event_names[ndx]) > result)
+         result = (int)strlen(sleep_event_names[ndx]);
    }
    return result;
 }
@@ -553,7 +553,7 @@ void reset_sleep_event_counts() {
    DBGMSF(debug, "Starting");
 
    g_mutex_lock(&sleep_stats_mutex);
-   for (int ndx = 0; ndx < SLEEP_EVENT_ID_CT; ndx++) {
+   for (size_t ndx = 0; ndx < SLEEP_EVENT_ID_CT; ndx++) {
       sleep_event_cts_by_id[ndx] = 0;
    }
    g_mutex_unlock(&sleep_stats_mutex);
@@ -584,7 +584,7 @@ void report_execution_stats(int depth) {
    rpt_vstring(d1, "Total sleep events:   %5d", total_sleep_event_ct);
    rpt_nl();
    rpt_title("Sleep Event type      Count", d1);
-   for (int id=0; id < SLEEP_EVENT_ID_CT; id++) {
+   for (size_t id=0; id < SLEEP_EVENT_ID_CT; id++) {
       rpt_vstring(d1, "%-*s  %4d", sleep_name_field_size, sleep_event_names[id], sleep_event_cts_by_id[id]);
    }
 }

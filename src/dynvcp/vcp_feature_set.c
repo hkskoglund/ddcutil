@@ -77,7 +77,7 @@ int get_vcp_feature_set_size(VCP_Feature_Set * fset) {
 
 void report_vcp_feature_set(VCP_Feature_Set* fset, int depth) {
    assert( fset && memcmp(fset->marker, VCP_FEATURE_SET_MARKER, 4) == 0);
-   int ndx = 0;
+   guint ndx = 0;
    for (; ndx < fset->members->len; ndx++) {
       VCP_Feature_Table_Entry * vcp_entry = NULL;
       vcp_entry = g_ptr_array_index(fset->members,ndx);
@@ -100,7 +100,7 @@ void dbgrpt_vcp_feature_set(VCP_Feature_Set* fset, int depth) {
    if (fset->members->len == 0)
       rpt_label(d1, "No members");
    else {
-      for (int ndx = 0; ndx < fset->members->len; ndx++) {
+      for (guint ndx = 0; ndx < fset->members->len; ndx++) {
          VCP_Feature_Table_Entry * vcp_entry = g_ptr_array_index(fset->members,ndx);
          rpt_vstring(d1,
                      "VCP code: %02X: %s",

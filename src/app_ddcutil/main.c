@@ -1133,7 +1133,7 @@ main(int argc, char *argv[]) {
       consolidated_i2c_sysfs_report(0);
 #ifdef USE_LIBDRM
       if (use_drm_connector_states)
-         report_drm_connector_states(0);
+         report_drm_connector_states();
 #endif
       // rpt_label(0, "*** Tests Done ***");
       // rpt_nl();

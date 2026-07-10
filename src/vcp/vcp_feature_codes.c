@@ -68,7 +68,7 @@ static VCP_Feature_Table_Entry * vcp_feature_ptr_map[256];
  */
 static char * str_comma_cat_r(char * val, char * buf, int bufsz) {
    size_t cursz = strlen(buf);
-   assert(cursz + 2 + strlen(val) + 1 <= bufsz);
+   assert(cursz + 2 + strlen(val) + 1 <= (size_t)bufsz);
    if (cursz > 0)
       strcat(buf, ", ");
    strcat(buf, val);
@@ -143,7 +143,7 @@ char * get_feature_name_by_id_only(Byte feature_id) {
    VCP_Feature_Table_Entry * vcp_entry = vcp_find_feature_by_hexid(feature_id);
    if (vcp_entry)
       result = get_non_version_specific_feature_name(vcp_entry);
-   else if (0xe0 <= feature_id && feature_id <= 0xff)
+   else if (feature_id >= 0xe0)
       result = "manufacturer specific feature";
    else
       result = "unrecognized feature";
@@ -161,7 +161,7 @@ char * get_feature_name_by_id_and_vcp_version(Byte feature_id, DDCA_MCCS_Version
       if (!result)
          result = get_non_version_specific_feature_name(vcp_entry);    // fallback
    }
-   else if (0xe0 <= feature_id && feature_id <= 0xff)
+   else if (feature_id >= 0xe0)
       result = "Manufacturer specific feature";
    else
       result = "Unrecognized feature";
@@ -783,6 +783,7 @@ get_table_feature_detail_function(
       VCP_Feature_Table_Entry *  vfte,
       DDCA_MCCS_Version_Spec     vcp_version)
 {
+   (void)vcp_version;   // unused
    assert(vfte);
 
    // TODO: REVIEW COMMENT
@@ -1152,6 +1153,7 @@ bool default_table_feature_detail_function(
       DDCA_MCCS_Version_Spec  vcp_version,
       char **                 presult)
 {
+   (void)vcp_version;   // unused
    *presult = hexstring2(data->bytes, data->len, " " /*spacer*/, false /* upper case */, NULL, 0);
    return true;
 }
@@ -1338,6 +1340,7 @@ bool format_feature_detail_debug_sl_sh(
         char *                   buffer,
         int                      bufsz)
 {
+   (void)vcp_version;   // unused
     snprintf(buffer, bufsz,
              "SL: 0x%02x ,  SH: 0x%02x",
              code_info->sl,
@@ -1354,6 +1357,7 @@ bool format_feature_detail_debug_continuous(
         char *                   buffer,
         int                      bufsz)
 {
+   (void)vcp_version;   // unused
    snprintf(buffer, bufsz,
             "mh=0x%02x, ml=0x%02x, sh=0x%02x, sl=0x%02x, max value = %5d, cur value = %5d",
             code_info->mh,        code_info->ml,
@@ -1366,6 +1370,7 @@ bool format_feature_detail_debug_continuous(
 bool format_feature_detail_debug_bytes(
         Nontable_Vcp_Value * code_info, DDCA_MCCS_Version_Spec vcp_version, char * buffer, int bufsz)
 {
+   (void)vcp_version;   // unused
    snprintf(buffer, bufsz,
             "mh=0x%02x, ml=0x%02x, sh=0x%02x, sl=0x%02x",
             code_info->mh, code_info->ml, code_info->sh, code_info->sl);
@@ -1385,6 +1390,7 @@ bool format_feature_detail_sl_byte(
         char *                   buffer,
         int                      bufsz)
 {
+   (void)vcp_version;   // unused
     bool debug = false;
     DBGMSF(debug, "vcp_code=0x%02x, sl=0x%02x", code_info->vcp_code, code_info->sl);
 
@@ -1401,6 +1407,7 @@ bool format_feature_detail_sh_sl_bytes(
         char *                   buffer,
         int                      bufsz)
 {
+   (void)vcp_version;   // unused
     bool debug = false;
     DBGMSF(debug, "vcp_code=0x%02x, sh=0x%02x, sl=0x%02x",
                   code_info->vcp_code, code_info->sh, code_info->sl);
@@ -1465,15 +1472,6 @@ bool format_feature_detail_sl_lookup_with_sh(
 }
 
 
-// wrong, needs to be per-display
-void register_dynamic_sl_values(
-      DDCA_Vcp_Feature_Code feature_code,
-      DDCA_Feature_Value_Entry * table)
-{
-}
-
-
-
 /* Standard feature detail formatting function for a feature marked
  * as Continuous.
  *
@@ -1492,6 +1490,7 @@ bool format_feature_detail_standard_continuous(
         char *                   buffer,
         int                      bufsz)
 {
+   (void) vcp_version;   // unused
    // TODO: calculate cv, mv here from bytes
    int cv = code_info->cur_value;
    int mv = code_info->max_value;
@@ -1524,6 +1523,7 @@ bool format_feature_detail_ushort(
         char *                  buffer,
         int                     bufsz)
 {
+   (void) vcp_version;   // unused
    int cv = code_info->cur_value;
    snprintf(buffer, bufsz, "%5d (0x%04x)", cv, cv);
    return true;
@@ -1542,6 +1542,7 @@ format_feature_detail_x02_new_control_value(    // 0x02
         char *                  buffer,
         int                     bufsz)
 {
+   (void)vcp_version;   // unused
    char * name = NULL;
    switch(code_info->sl) {
       case 0x01: name = "No new control values";                            break;
@@ -1564,6 +1565,7 @@ format_feature_detail_x0b_color_temperature_increment(
       char *                    buffer,
       int                       bufsz)
 {
+   (void)vcp_version;   // unused
    if (code_info->cur_value == 0 ||
        code_info->cur_value > 5000
       )
@@ -1582,6 +1584,7 @@ format_feature_detail_x0c_color_temperature_request(
       char *                    buffer,
       int                       bufsz)
 {
+   (void)vcp_version;   // unused
    // int increments = code_info->cur_value;
    snprintf(buffer, bufsz,
             "3000 + %d * (feature 0B color temp increment) degree(s) Kelvin",
@@ -1746,6 +1749,7 @@ format_feature_detail_x72_gamma(
       char *                   buffer,
       int                      bufsz)
 {
+   (void)vcp_version;   // unused
    assert (code_info->vcp_code == 0x72);
 
    char formatted_sh_sl[20];
@@ -1954,6 +1958,7 @@ format_feature_detail_xac_horizontal_frequency(
       char *                  buffer,
       int                     bufsz)
 {
+   (void)vcp_version;   // unused
   assert (code_info->vcp_code == 0xac);
   // this is R/O field, so max value is irrelevant
   if (code_info->mh == 0xff &&
@@ -1987,6 +1992,7 @@ format_feature_detail_6_axis_hue(
       char *                   buffer,
       int                      bufsz)
 {
+   (void)vcp_version;   // unused
    Byte vcp_code = code_info->vcp_code;
    Byte sl       = code_info->sl;
 
@@ -2030,6 +2036,7 @@ format_feature_detail_xae_vertical_frequency(
       char *                  buffer,
       int                     bufsz)
 {
+   (void)vcp_version;   // unused
   assert (code_info->vcp_code == 0xae);
   if (code_info->mh == 0xff &&
       code_info->ml == 0xff &&
@@ -2057,6 +2064,7 @@ format_feature_detail_xbe_link_control(
         char *                  buffer,
         int                     bufsz)
 {
+   (void)vcp_version;   // unused
    // test bit 0
    // but in MCCS spec is bit 0 the high order bit or the low order bit?,
    // i.e. 0x80 or 0x01?
@@ -2101,6 +2109,7 @@ format_feature_detail_x6c_application_enable_key(
         char * buffer,
         int bufsz)
 {
+   (void)vcp_version;   // unused
    assert (code_info->vcp_code == 0xc6);
 
    snprintf(buffer, bufsz, "0x%02x%02x", code_info->sh, code_info->sl);
@@ -2112,6 +2121,7 @@ static bool
 format_feature_detail_xc8_display_controller_type(
         Nontable_Vcp_Value * info,  DDCA_MCCS_Version_Spec vcp_version, char * buffer, int bufsz)
 {
+   (void)vcp_version;   // unused   
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    assert(info->vcp_code == 0xc8);
@@ -2139,6 +2149,7 @@ static bool
 format_feature_detail_xc9_xdf_version(
         Nontable_Vcp_Value * code_info, DDCA_MCCS_Version_Spec vcp_version, char * buffer, int bufsz)
 {
+   (void)vcp_version;   // unused
    int version_number  = code_info->sh;
    int revision_number = code_info->sl;
    snprintf(buffer, bufsz, "%d.%d", version_number, revision_number);
@@ -2180,6 +2191,7 @@ format_feature_detail_xce_aux_display_size(
         char *                    buffer,
         int                       bufsz)
 {
+   (void)vcp_version;   // unused
    assert (code_info->vcp_code == 0xce);
 
    int rows = (code_info->sl & 0xc0) >> 6;

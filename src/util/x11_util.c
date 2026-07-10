@@ -262,7 +262,7 @@ GPtrArray * get_x11_edids(bool use_screen_resources_current) {
   }
 
   if (debug) {
-     int ndx = 0;
+     guint ndx = 0;
      printf("Returning %d X11_Edid_Recs\n", edid_recs->len);
      for (; ndx < edid_recs->len; ndx++) {
         X11_Edid_Rec * prec = g_ptr_array_index(edid_recs, ndx);

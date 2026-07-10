@@ -86,6 +86,9 @@ bool dpath_eq(DDCA_IO_Path p1, DDCA_IO_Path p2) {
          break;
       case DDCA_IO_USB:
          result = p1.path.hiddev_devno == p2.path.hiddev_devno;
+         break;
+      default:
+         break;
       }
    }
    return result;
@@ -360,7 +363,10 @@ char * did_repr(Display_Identifier * pdid) {
                pdid->repr = g_strdup_printf(
                         "Display Id[type=%s, hiddev_devno=%d]", did_type_name, pdid->hiddev_devno);
                break;
-
+         default:
+               pdid->repr = g_strdup_printf(
+                        "Display Id[type=%s]", did_type_name);
+               break;
          } // switch
       } // !pdid->repr
       result = pdid->repr;
@@ -568,6 +574,8 @@ Display_Selector * display_id_to_dsel(Display_Identifier * pdid) {
          dsel->serial_ascii = g_strdup(pdid->serial_ascii);
          break;
       }
+   default:
+      break;
    }
 
    DBGTRC_DONE(debug, DDCA_TRC_BASE, "Returning %p -> %s", dsel, dsel_repr_t(dsel));
@@ -641,6 +649,9 @@ char * dpath_short_name_t(DDCA_IO_Path * dpath) {
       break;
    case DDCA_IO_USB:
       g_snprintf(buf, 100, "usb /dev/usb/hiddev%d", dpath->path.hiddev_devno);
+      break;
+   default:
+      g_strlcpy(buf, "UNKNOWN", 100);
    }
    return buf;
 }
@@ -667,6 +678,10 @@ char * dpath_repr_t(DDCA_IO_Path * dpath) {
          break;
       case DDCA_IO_USB:
          snprintf(buf, 100, "Display_Path[/dev/usb/hiddev%d]", dpath->path.hiddev_devno);
+         break;
+      default:
+         snprintf(buf, 100, "Display_Path[unknown]");
+         break;
       }
    }
    else
@@ -756,10 +771,8 @@ void reset_published_dref_hash() {
    gpointer key, value;
    g_hash_table_iter_init (&iter, published_dref_hash);
    while (g_hash_table_iter_next (&iter, &key, &value)) {
-      // uint dref_id = GPOINTER_TO_UINT(key);
       Display_Ref * dref = (Display_Ref *) value;
       mark_display_ref_removed(dref);
-      // drpt_vstring(depth+1, "(reset_published_dref_hash) dref_id %d -> %s", dref_id, dref_reprx_t(dref));
    }
 
    if (IS_DBGTRC(debug, DDCA_TRC_NONE))
@@ -768,7 +781,7 @@ void reset_published_dref_hash() {
 }
 
 
-static uint next_dref_id(Display_Ref * dref) {
+static uint next_dref_id(void) {
    bool debug = false;
    g_mutex_lock (&max_dref_id_mutex);
    guint nextid = ++max_dref_id;
@@ -927,7 +940,7 @@ Display_Ref * create_base_display_ref(DDCA_IO_Path io_path) {
    Display_Ref * dref = calloc(1, sizeof(Display_Ref));
    memcpy(dref->marker, DISPLAY_REF_MARKER, 4);
    dref->io_path = io_path;
-   dref->dref_id = next_dref_id(dref);
+   dref->dref_id = next_dref_id();
    dref->ref_count = 1;
    dref->vcp_version_xdf = DDCA_VSPEC_UNQUERIED;
    dref->vcp_version_cmdline = DDCA_VSPEC_UNQUERIED;
@@ -1001,7 +1014,7 @@ Display_Ref * copy_display_ref(Display_Ref * dref) {
       DDCA_IO_Path iopath = dref->io_path;
       copy = create_base_display_ref(iopath);
       copy->usb_bus = dref->usb_bus;
-      copy->dref_id = next_dref_id(copy);
+      copy->dref_id = next_dref_id();
       copy->usb_device = dref->usb_device;
       copy->usb_hiddev_name = g_strdup(dref->usb_hiddev_name);
       copy->vcp_version_xdf = dref->vcp_version_xdf;
@@ -1490,6 +1503,10 @@ void g_ptr_array_add_dref_unique(GPtrArray * array, Display_Ref * dref) {
    }
 }
 
+static void free_display_ref_gdestroynotify(gpointer dref_ptr) {
+   free_display_ref((Display_Ref *) dref_ptr);
+}
+
 /** Adds a Display_Ref to the master list of all detected displays,
  *  ensuring that duplicate pointers are not added.
  *
@@ -1502,7 +1519,7 @@ void master_display_ref_list_add(Display_Ref * dref) {
 
    g_mutex_lock(&all_display_refs_mutex);
    if (!all_display_refs) {
-      all_display_refs = g_ptr_array_new_with_free_func((GDestroyNotify) free_display_ref);
+      all_display_refs = g_ptr_array_new_with_free_func(free_display_ref_gdestroynotify);
    }
 
    if (g_ptr_array_find(all_display_refs, dref, NULL)) {
@@ -1629,6 +1646,8 @@ void dbgrpt_display_handle(Display_Handle * dh, const char * msg, int depth) {
             rpt_vstring(d1, "usb_bus:             %d", dh->dref->usb_bus);
             rpt_vstring(d1, "usb_device:          %d", dh->dref->usb_device);
             rpt_vstring(d1, "hiddev_device_name:  %s", dh->dref->usb_hiddev_name);
+            break;
+         default:
             break;
          }
          rpt_vstring(d1, "testing_unsupported_feature_active: %s",
@@ -1768,6 +1787,7 @@ const char * watch_mode_name(DDC_Watch_Mode mode) {
    case Watch_Mode_Xevent:   result = "Watch_Mode_Xevent";   break;
    case Watch_Mode_Udev:     result = "Watch_Mode_Udev";     break;
    case Watch_Mode_Dynamic:  result = "Watch_Mode_Dynamic";  break;
+   default:                  result = NULL;                  break;
    }
    return result;
 }
@@ -1807,7 +1827,7 @@ bool ignore_mmk(Monitor_Model_Key * p_mmk) {
       DBGF(debug, "%s is valid:", repr);
       if (!ignored_mmk_table)
          ignored_mmk_table = g_ptr_array_new();
-      for (int ndx = 0; ndx < ignored_mmk_table->len; ndx++) {
+      for (guint ndx = 0; ndx < ignored_mmk_table->len; ndx++) {
          Monitor_Model_Key* p = g_ptr_array_index(ignored_mmk_table, ndx);
          if (monitor_model_key_eq(*p_mmk, *p)) {
             missing = false;
@@ -1844,7 +1864,7 @@ void dbgrpt_ignored_mmk_table(int depth) {
          rpt_vstring(depth, "%s: empty", table_name);
       else {
          rpt_vstring(depth, "%s:", table_name);
-         for (int ndx = 0; ndx < table->len; ndx++) {
+         for (guint ndx = 0; ndx < table->len; ndx++) {
              rpt_vstring(depth+1, mmk_repr(* (Monitor_Model_Key*) g_ptr_array_index(table, ndx)));
          }
       }
@@ -1866,7 +1886,7 @@ bool is_ignored_mmk(Monitor_Model_Key mmk) {
 
    bool result = false;
    if (ignored_mmk_table) {
-      for (int ndx = 0; ndx < ignored_mmk_table->len; ndx++) {
+      for (guint ndx = 0; ndx < ignored_mmk_table->len; ndx++) {
          Monitor_Model_Key* p = g_ptr_array_index(ignored_mmk_table, ndx);
          DBGF(debug, "Comparing vs p = %p -> %s", p, mmk_repr(*p));
          if (monitor_model_key_eq(mmk, *p)) {
@@ -1881,9 +1901,13 @@ bool is_ignored_mmk(Monitor_Model_Key mmk) {
 }
 
 
+static void destroy_display_ref_wrapper(gpointer data) {
+   free_display_ref((Display_Ref *) data);
+}
+
 void init_displays() {
    if (!all_display_refs) {
-      all_display_refs = g_ptr_array_new_with_free_func((GDestroyNotify) free_display_ref);
+      all_display_refs = g_ptr_array_new_with_free_func(destroy_display_ref_wrapper);
    }
    g_mutex_init(&all_display_refs_mutex);
 

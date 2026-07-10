@@ -162,6 +162,7 @@ void report_descriptor_path(Descriptor_Path * pdpath, int depth) {
 static bool possible_monitor_interface_descriptor(
       const struct libusb_interface_descriptor * inter, Descriptor_Path dpath)
 {
+   (void)dpath;  // currently unused
    bool debug = false;
    if (debug)
       printf("(%s) Starting.\n", __func__);
@@ -303,10 +304,10 @@ bool possible_monitor_dev(libusb_device * dev, bool check_forced_monitor, Descri
    libusb_free_config_descriptor(config);
 
    if (!result && check_forced_monitor) {
-      struct libusb_device_descriptor desc;
-      int rc = libusb_get_device_descriptor(dev, &desc);
-      if (rc < 0) {
-         REPORT_LIBUSB_ERROR_NOEXIT("libusb_device_descriptor", rc);
+      struct libusb_device_descriptor desc2;
+      int rc2 = libusb_get_device_descriptor(dev, &desc2);
+      if (rc2 < 0) {
+         REPORT_LIBUSB_ERROR_NOEXIT("libusb_device_descriptor", rc2);
          goto bye;
       }
       // gushort vid = desc.idVendor;
@@ -676,7 +677,7 @@ bool libusb_is_monitor_by_path(gushort busno, gushort devno, gushort intfno) {
 
                 struct libusb_device_descriptor desc;
                 // copies data into struct pointed to by desc, does not allocate:
-                int rc = libusb_get_device_descriptor(dev, &desc);
+                rc = libusb_get_device_descriptor(dev, &desc);
                 if (rc < 0) {
                    REPORT_LIBUSB_ERROR_NOEXIT("libusb_get_device_descriptor",  rc);
                    break;

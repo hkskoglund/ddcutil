@@ -42,7 +42,7 @@
 //
 
 Value_Name class_id_table[] = {
-      {LIBUSB_CLASS_PER_INTERFACE, "LIBUSB_CLASS_PER_INTERFACE"},
+      VN(LIBUSB_CLASS_PER_INTERFACE),
       VN(LIBUSB_CLASS_AUDIO),
  //   {0xff,NULL},
       VN_END
@@ -194,7 +194,7 @@ char * lookup_libusb_string(struct libusb_device_handle * dh, int string_id) {
    else {
       // 7/2017: assert was triggered by user, why?
       // replace assert by diagnostic message
-      if (rc != strlen(libusb_string_buffer)) {
+      if (rc != (int)strlen(libusb_string_buffer)) {
          printf("(%s) rc=%d, LIBUSB_STRING_BUFFER_SIZE=%d, strlen=%zu, value=|%s|\n",
                 __func__, rc, LIBUSB_STRING_BUFFER_SIZE,    strlen(libusb_string_buffer), libusb_string_buffer );
       }
@@ -267,6 +267,7 @@ void report_libusb_endpoint_descriptor(
         libusb_device_handle *                    dh,    // may be null
         int                                       depth)
 {
+   (void) dh;  // currently unused
    int d1 = depth+1;
    rpt_structure_loc("libusb_endpoint_descriptor", epdesc, depth);
 
@@ -974,9 +975,9 @@ void report_libusb_device(
    }
    else {
       struct libusb_device_handle * dh = NULL;
-      int rc = libusb_open(dev, &dh);
-      if (rc < 0) {
-         REPORT_LIBUSB_ERROR_NOEXIT("libusb_open", rc);
+      int rc2 = libusb_open(dev, &dh);
+      if (rc2 < 0) {
+         REPORT_LIBUSB_ERROR_NOEXIT("libusb_open", rc2);
          dh = NULL;   // belt and suspenders
          goto bye;
       }
@@ -991,9 +992,9 @@ void report_libusb_device(
                    (has_detach_kernel_capability) ? "Has" : "Does not have");
 
          if (has_detach_kernel_capability) {
-            rc = libusb_set_auto_detach_kernel_driver(dh, 1);
-            if (rc < 0) {
-               REPORT_LIBUSB_ERROR_NOEXIT("libusb_set_auto_detach_kernel_driver", rc);
+            rc2 = libusb_set_auto_detach_kernel_driver(dh, 1);
+            if (rc2 < 0) {
+               REPORT_LIBUSB_ERROR_NOEXIT("libusb_set_auto_detach_kernel_driver", rc2);
                libusb_close(dh);
                goto bye;
             }
@@ -1116,7 +1117,7 @@ static void report_retrieved_report_descriptor_and_probe(
       rpt_vstring(d1, "Finding HID feature reports for VCP features...");
       GPtrArray* vcp_code_report_descriptors = get_vcp_code_reports(phd);
       if (vcp_code_report_descriptors && vcp_code_report_descriptors->len > 0) {
-         for (int ndx = 0; ndx < vcp_code_report_descriptors->len; ndx++) {
+         for (guint ndx = 0; ndx < vcp_code_report_descriptors->len; ndx++) {
             Vcp_Code_Report* vcr = g_ptr_array_index(vcp_code_report_descriptors, ndx);
             // puts("");
             summarize_vcp_code_report(vcr, d2);

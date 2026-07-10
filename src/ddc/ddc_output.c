@@ -819,7 +819,6 @@ show_feature_set_values2_dfm(
             }
             else {
                // or should I check features_ct == 1?
-               VCP_Feature_Subset subset_id = feature_set->subset;
                if (subset_id == VCP_SUBSET_SINGLE_FEATURE)
                   master_status_code = psc;
                else {

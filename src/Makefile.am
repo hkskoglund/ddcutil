@@ -79,7 +79,10 @@ $(LIBUSB_CFLAGS) \
 -I$(srcdir)/test \
 -I$(srcdir)/libmain
 
-AM_CFLAGS = -Wall -std=c11 -Werror=unused-result -Wformat-security
+AM_CFLAGS = -Wall -Wextra -Wshadow -Wmissing-prototypes 
+AM_CFLAGS += -Wold-style-definition -Wswitch-default -Wswitch-enum -Wundef
+AM_CFLAGS += -Wcast-align -Wmissing-field-initializers
+AM_CFLAGS += -std=c11 -Werror=unused-result -Wformat-security
 AM_CFLAGS += -fno-common
 AM_CFLAGS += -Wimplicit-function-declaration
 AM_CFLAGS += -Wno-compound-token-split-by-macro

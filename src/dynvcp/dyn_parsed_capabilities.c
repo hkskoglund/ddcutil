@@ -227,7 +227,8 @@ report_gamma_capabilities(
    switch(gamma_mode) {
    case gfull_range:       range_name = "Full range";        break;
    case glimited_range:    range_name = "Limited range";     break;
-   case gspecific_presets: range_name = "Specific presets";
+   case gspecific_presets: range_name = "Specific presets";  break;
+   default: range_name = "Unknown";                           break;
    }
    rpt_vstring(d0, "%s of %s adjustment supported%s (%s0x%02x)",
          range_name,
@@ -592,7 +593,7 @@ void dyn_report_parsed_capabilities(
 
    if (has_error_messages) {
       rpt_label(d0, "Errors parsing capabilities string:");
-      for (int ndx = 0; ndx < pcaps->messages->len; ndx++) {
+      for (guint ndx = 0; ndx < pcaps->messages->len; ndx++) {
          rpt_label(d1, g_ptr_array_index(pcaps->messages, ndx));
       }
    }
@@ -673,7 +674,7 @@ void dyn_report_parsed_capabilities(
 
       if (pcaps->messages && pcaps->messages->len > 0) {
          rpt_label(d1, "Errors:");
-         for (int ndx = 0; ndx < pcaps->messages->len; ndx++) {
+         for (guint ndx = 0; ndx < pcaps->messages->len; ndx++) {
             char * s = g_ptr_array_index(pcaps->messages, ndx);
             rpt_label(d2, s);
          }

@@ -24,6 +24,7 @@ const char * dw_display_event_class_name(DDCA_Display_Event_Class class) {
    case DDCA_EVENT_CLASS_DPMS:               result = "DDCA_EVENT_CLASS_DPMS";               break;
    case DDCA_EVENT_CLASS_DISPLAY_CONNECTION: result = "DDCA_EVENT_CLASS_DISPLAY_CONNECTION"; break;
    case DDCA_EVENT_CLASS_UNUSED1:            result = "DDCA_EVENT_CLASS_UNUSED1";            break;
+   default:                                  result = NULL;                                  break;
    }
    return result;
 }
@@ -60,6 +61,7 @@ const char * dw_display_event_type_name(DDCA_Display_Event_Type event_type) {
    case DDCA_EVENT_DPMS_ASLEEP:          result = "DDCA_EVENT_DPMS_ASLEEP";          break;
    case DDCA_EVENT_DDC_ENABLED:          result = "DDCA_EVENT_DDC_ENABLED";          break;
    case DDCA_EVENT_UNUSED2:              result = "DDCA_EVENT_UNUSED2";              break;
+   default:                              result = NULL;                              break;
    }
    return result;
 }

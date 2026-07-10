@@ -134,7 +134,7 @@ create_dumpload_data_from_g_ptr_array(
    int     ct;
    int     linectr = 0;
 
-   while ( linectr < garray->len ) {
+   while ( linectr < (int)garray->len ) {
       char *  line = NULL;
       char    s0[32], s1[257], s2[16];
       char *  head;
@@ -861,14 +861,14 @@ convert_dumpload_data_to_string_array(Dumpload_Data * data) {
       g_ptr_array_add(strings, g_strdup(buf));
    }
 
-   for (int ndx=0; ndx < data->vcp_values->len; ndx++) {
+   for (guint ndx=0; ndx < data->vcp_values->len; ndx++) {
       // n. get_formatted_value_for_feature_table_entry() also has code for table type values
       DDCA_Any_Vcp_Value * vrec = vcp_value_set_get(data->vcp_values,ndx);
-      char buf[200];
-      snprintf(buf, 200, "VCP %02X %5d",
+      char vcp_value_buf[200];
+      snprintf(vcp_value_buf, 200, "VCP %02X %5d",
                          vrec->opcode,
                          VALREC_CUR_VAL(vrec));
-      g_ptr_array_add(strings, g_strdup(buf));
+      g_ptr_array_add(strings, g_strdup(vcp_value_buf));
    }
    return strings;
 }

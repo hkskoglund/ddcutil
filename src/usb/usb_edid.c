@@ -227,7 +227,7 @@ get_x11_edid_by_model_sn(char * model_name, char * sn_ascii) {
    // printf("EDIDs reported by X11 for connected xrandr outputs:\n");
    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Got %d X11_Edid_Recs", edid_recs->len);
 
-   for (int ndx=0; ndx < edid_recs->len; ndx++) {
+   for (guint ndx=0; ndx < edid_recs->len; ndx++) {
       X11_Edid_Rec * prec = g_ptr_array_index(edid_recs, ndx);
       // printf(" Output name: %s -> %p\n", prec->output_name, prec->edid);
       // hex_dump(prec->edid, 128);

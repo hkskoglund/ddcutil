@@ -237,16 +237,16 @@ GPtrArray * scan_sys_drm_connectors(int depth) {
    if (depth < 0 && (IS_DBGTRC(debug, TRACE_GROUP)))
       depth = 1;
 
-   GPtrArray * sys_drm_connectors = g_ptr_array_new_with_free_func(free_sys_drm_connector);
+   GPtrArray * connectors = g_ptr_array_new_with_free_func(free_sys_drm_connector);
    dir_filtered_ordered_foreach(
          "/sys/class/drm",
          is_drm_connector,      // filter function
          NULL,                  // ordering function
          one_drm_connector,
-         sys_drm_connectors,    // accumulator, GPtrArray *
+         connectors,    // accumulator, GPtrArray *
          depth);
-   DBGTRC_DONE(debug, DDCA_TRC_I2C, "size of sys_drm_connectors: %d", sys_drm_connectors->len);
-   return sys_drm_connectors;
+   DBGTRC_DONE(debug, DDCA_TRC_I2C, "size of sys_drm_connectors: %d", connectors->len);
+   return connectors;
 }
 
 
@@ -300,7 +300,7 @@ void report_sys_drm_connectors(bool verbose, int depth) {
    }
    else {
       g_ptr_array_sort(displays, sort_sys_drm_connectors);
-      for (int ndx = 0; ndx < displays->len; ndx++) {
+      for (guint ndx = 0; ndx < displays->len; ndx++) {
          Sys_Drm_Connector * cur = g_ptr_array_index(displays, ndx);
          report_one_sys_drm_connector(cur, verbose, depth);
          rpt_nl();
@@ -317,7 +317,7 @@ bool all_sys_drm_connectors_have_connector_id(bool rescan) {
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "rescan=%s", SBOOL(rescan));
    GPtrArray * connectors = get_sys_drm_connectors(rescan);
    bool result = true;
-   for (int ndx = 0; ndx < connectors->len; ndx++) {
+   for (guint ndx = 0; ndx < connectors->len; ndx++) {
       Sys_Drm_Connector * conn = g_ptr_array_index(connectors, ndx);
       if (conn->connector_id < 0)
          result = false;
@@ -332,7 +332,7 @@ Bit_Set_256 buses_having_edid_from_sys_drm_connectors(bool rescan) {
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "rescan=%s", SBOOL(rescan));
    GPtrArray * connectors = get_sys_drm_connectors(rescan);
    Bit_Set_256 result = EMPTY_BIT_SET_256;
-   for (int ndx = 0; ndx < connectors->len; ndx++) {
+   for (guint ndx = 0; ndx < connectors->len; ndx++) {
       Sys_Drm_Connector * conn = g_ptr_array_index(connectors, ndx);
       if (conn->edid_bytes)
          result = bs256_insert(result, conn->i2c_busno);
@@ -360,7 +360,7 @@ find_sys_drm_connector(int busno, Byte * edid, const char * connector_name) {
      sys_drm_connectors = scan_sys_drm_connectors(-1);
    assert(sys_drm_connectors);
    Sys_Drm_Connector * result = NULL;
-   for (int ndx = 0; ndx < sys_drm_connectors->len; ndx++) {
+   for (guint ndx = 0; ndx < sys_drm_connectors->len; ndx++) {
       Sys_Drm_Connector * cur = g_ptr_array_index(sys_drm_connectors, ndx);
       // DBGMSG("cur->busno = %d", cur->i2c_busno);
       if (busno >= 0 && cur->i2c_busno == busno) {
@@ -392,7 +392,7 @@ find_sys_drm_connector_by_connector_id(int connector_id) {
      sys_drm_connectors = scan_sys_drm_connectors(-1);
    assert(sys_drm_connectors);
    Sys_Drm_Connector * result = NULL;
-   for (int ndx = 0; ndx < sys_drm_connectors->len; ndx++) {
+   for (guint ndx = 0; ndx < sys_drm_connectors->len; ndx++) {
       Sys_Drm_Connector * cur = g_ptr_array_index(sys_drm_connectors, ndx);
       if (cur->connector_id < 0)  // driver does not set connector number, need only check once
          break;
@@ -415,7 +415,7 @@ find_sys_drm_connector_by_connector_identifier(Drm_Connector_Identifier dci) {
      sys_drm_connectors = scan_sys_drm_connectors(-1);
    assert(sys_drm_connectors);
    Sys_Drm_Connector * result = NULL;
-   for (int ndx = 0; ndx < sys_drm_connectors->len; ndx++) {
+   for (guint ndx = 0; ndx < sys_drm_connectors->len; ndx++) {
       Sys_Drm_Connector * cur = g_ptr_array_index(sys_drm_connectors, ndx);
       Drm_Connector_Identifier cur_dci = parse_sys_drm_connector_name(cur->connector_name);
       if (dci_eq(dci, cur_dci)) {

@@ -112,7 +112,7 @@
     bool result = false;
     if (adapter_paths && adapter_paths->len > 0) {
        result = true;
-       for (int ndx = 0; ndx < adapter_paths->len; ndx++) {
+       for (guint ndx = 0; ndx < adapter_paths->len; ndx++) {
           result &= adapter_supports_drm_using_drm_api(g_ptr_array_index(adapter_paths, ndx));
        }
     }
@@ -221,7 +221,7 @@ const char * drm_bus_type_name(uint8_t bus) {
        GPtrArray * dev_names = get_dri_device_names_using_filesys();
        if (dev_names->len > 0)
           result = true;
-       for (int ndx = 0; ndx < dev_names->len; ndx++) {
+       for (guint ndx = 0; ndx < dev_names->len; ndx++) {
           char * dev_name = g_ptr_array_index(dev_names, ndx);
           if (! probe_dri_device_using_drm_api( dev_name))
              result = false;
@@ -244,12 +244,12 @@ const char * drm_bus_type_name(uint8_t bus) {
     DBGF(debug, "drmAvailable() returned:  %d", drm_available);
     if (drm_available) {
        GPtrArray * dev_names = get_dri_device_names_using_filesys();
-       for (int ndx = 0; ndx < dev_names->len; ndx++) {
+       for (guint ndx = 0; ndx < dev_names->len; ndx++) {
           char * dev_name = g_ptr_array_index(dev_names, ndx);
           if ( probe_dri_device_using_drm_api( dev_name))
              ct_drivers_implementing_drm++;
        }
-       if (ct_drivers_implementing_drm == dev_names->len)
+       if (ct_drivers_implementing_drm == (int)dev_names->len)
           result = ALL;
        else if (ct_drivers_implementing_drm > 0)
           result = SOME;

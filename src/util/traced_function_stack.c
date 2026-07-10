@@ -104,12 +104,13 @@ void dbgrpt_traced_function_stack(GQueue * stack, bool reverse, bool show_tid, i
       if (queue_len > 0) {
          // printf("%"PRItid"traced function stack (addr=%p, len=%d:\n", TID(), stack, queue_len );
          if (reverse) {
-            for (int ndx =  g_queue_get_length(stack)-1; ndx >=0 ; ndx--) {
+            gint queue_len_int = (gint) g_queue_get_length(stack);
+            for (gint ndx = queue_len_int - 1; ndx >= 0; ndx--) {
                drpt_vstring(d1, "%2d: %s", ndx, (char*) g_queue_peek_nth(stack, ndx));
             }
          }
          else {
-            for (int ndx = 0; ndx < g_queue_get_length(stack); ndx++) {
+            for (guint ndx = 0; ndx < g_queue_get_length(stack); ndx++) {
                drpt_vstring(d1, "%2d: %s", ndx, (char*) g_queue_peek_nth(stack, ndx));
             }
          }
@@ -167,7 +168,7 @@ void traced_function_stack_to_syslog(GQueue* callstack, int syslog_priority, boo
       if (collector->len == 0)
          syslog(syslog_priority, "   EMPTY");
       else {
-         for (int ndx = 0; ndx < collector->len; ndx++) {
+         for (guint ndx = 0; ndx < collector->len; ndx++) {
             syslog(syslog_priority, "   %s", (char *) g_ptr_array_index(collector, ndx));
          }
       }
@@ -265,7 +266,7 @@ void restore_current_traced_function_stack(GPtrArray* stashed) {
    DBGF(debug, "Starting. Restoring stashed stack %p", stashed);
    reset_current_traced_function_stack();
    if (stashed) {
-      for (int ndx = 0; ndx < stashed->len; ndx++) {
+      for (guint ndx = 0; ndx < stashed->len; ndx++) {
          push_traced_function(g_ptr_array_index(stashed, ndx));
       }
       g_ptr_array_free(stashed, true);
@@ -298,7 +299,7 @@ static void list_traced_function_stacks() {
    }
    else {
       printf("Traced function stacks:\n");
-      for (int ndx = 0; ndx < all_traced_function_stacks->len; ndx++) {
+      for (guint ndx = 0; ndx < all_traced_function_stacks->len; ndx++) {
          All_Traced_Function_Stacks_Entry* entry = g_ptr_array_index(all_traced_function_stacks, ndx);
          printf("   thread: "PRItid"  stack: %p   initial function: %s\n",
                (intmax_t)entry->thread_id, entry->traced_function_stack, entry->initial_function);

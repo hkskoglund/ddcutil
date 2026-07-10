@@ -170,7 +170,7 @@ hiddev_get_report_info(int fd, struct hiddev_report_info * rinfo, Byte calloptio
 Status_Errno
 hiddev_get_field_info(int fd, struct hiddev_field_info * finfo, Byte calloptions)
 {
-   int saved_field_index = finfo->field_index;
+   __u32 saved_field_index = finfo->field_index;
    int rc = ioctl(fd, HIDIOCGFIELDINFO, finfo);
    if (rc != 0) {
       int errsv = errno;

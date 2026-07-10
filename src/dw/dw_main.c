@@ -413,6 +413,7 @@ bool dw_is_watch_displays_executing() {
  */
 DDCA_Status
 dw_get_active_watch_classes(DW_Context *ctx, DDCA_Display_Event_Class * classes_loc) {
+   (void)ctx;  // currently unused
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "classes_loc = %p", classes_loc);
    assert(classes_loc);

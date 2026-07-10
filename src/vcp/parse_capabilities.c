@@ -116,7 +116,7 @@ void dbgrpt_parsed_capabilities(Parsed_Capabilities * pcaps, int depth) {
           rpt_label(d1, "No messages");
        else {
           rpt_label(d1, "Messages:");
-          for (int ndx = 0; ndx < pcaps->messages->len; ndx++)
+          for (guint ndx = 0; ndx < pcaps->messages->len; ndx++)
              rpt_vstring(d2, "%s", (char *) g_ptr_array_index(pcaps->messages, ndx));
        }
    }
@@ -351,21 +351,23 @@ parse_vcp_segment(
    while (pos < end) {
       valid_feature = false;
       // strip leading blanks
-      while(*pos == ' ' && pos < end) pos++;
+      while (pos < end && *pos == ' ')
+         pos++;
       if (pos == end)
          break;
 
       char * st = pos;
-      while (*pos != ' ' && *pos != '(' && pos < end) pos++;
-      int len = pos-st;
-      DBGMSF(debug, "Found: Feature code subsegment: %.*s", len, st);
+      while (pos < end && *pos != ' ' && *pos != '(')
+         pos++;
+      int feature_code_len = pos-st;
+      DBGMSF(debug, "Found: Feature code subsegment: %.*s", feature_code_len, st);
       // If len > 2, feature codes not separated by blanks.  Take just the first 2 characters
-      if (len > 2) {
+      if (feature_code_len > 2) {
          pos = st + 2;
-         len = 2;
+         feature_code_len = 2;
       }
       bool feature_code_ok = false;
-      if (len == 2) {
+      if (feature_code_len == 2) {
          // cur_feature_id = hhc_to_byte(st);   // what if invalid hex?
          feature_code_ok = hhc_to_byte_in_buf(st, &cur_feature_id);
          if (feature_code_ok) {
@@ -375,18 +377,22 @@ parse_vcp_segment(
          }
       }
       if (!feature_code_ok) {
-         char * s = g_strdup_printf("Feature %.*s (Invalid code)", len, st);
+         char * s = g_strdup_printf("Feature %.*s (Invalid code)", feature_code_len, st);
          g_ptr_array_add(messages, s);
          // f0printf(ferr(), "Feature: %.*s (invalid code)\n", 1, st);
          if (result == CAPABILITIES_VALID)
             result = CAPABILITIES_USABLE;
       }
 
-      if (*pos == '(') {
+      if (pos < end && *pos == '(') {
          // find matching )
          char * value_end = find_closing_paren(pos, end);
          if (value_end == end) {
-            char * s = g_strdup_printf("VCP code 0x%02x: Value segment |%.*s| lacks closing parenthesis", cur_feature_id, (int)(end - pos), pos);
+            char * s = NULL;
+            if (feature_code_ok)
+               s = g_strdup_printf("VCP code 0x%02x: Value segment |%.*s| lacks closing parenthesis", cur_feature_id, (int)(end - pos), pos);
+            else
+               s = g_strdup_printf("VCP feature %.*s: Value segment |%.*s| lacks closing parenthesis", feature_code_len, st, (int)(end - pos), pos);
             g_ptr_array_add(messages, s);
             // Recover: Treat the rest of the segment as the value, or skip it
             result = CAPABILITIES_USABLE;
@@ -480,15 +486,15 @@ parse_vcp_segment_new(
 
       char * st = pos;
       while (*pos != ' ' && *pos != '(' && pos < end) pos++;
-      int len = pos-st;
-      DBGMSF(debug, "Found: Feature code subsegment: %.*s", len, st);
+      int feature_code_len = pos-st;
+      DBGMSF(debug, "Found: Feature code subsegment: %.*s", feature_code_len, st);
       // If len > 2, feature codes not separated by blanks.  Take just the first 2 characters
-      if (len > 2) {
+      if (feature_code_len > 2) {
          pos = st + 2;
-         len = 2;
+         feature_code_len = 2;
       }
       bool feature_code_ok = false;
-      if (len == 2) {
+      if (feature_code_len == 2) {
          // cur_feature_id = hhc_to_byte(st);   // what if invalid hex?
          feature_code_ok = hhc_to_byte_in_buf(st, &cur_feature_id);
          if (feature_code_ok) {
@@ -498,7 +504,7 @@ parse_vcp_segment_new(
          }
       }
       if (!feature_code_ok) {
-         char * s = g_strdup_printf("Feature %.*s (Invalid code)", len, st);
+         char * s = g_strdup_printf("Feature %.*s (Invalid code)", feature_code_len, st);
          g_ptr_array_add(messages, s);
          // f0printf(ferr(), "Feature: %.*s (invalid code)\n", 1, st);
          if (result == CAPABILITIES_VALID)
@@ -840,7 +846,7 @@ Bit_Set_256 get_parsed_capabilities_feature_ids(
    // Byte_Bit_Flags flags = bbf_create();
    Bit_Set_256 flags = EMPTY_BIT_SET_256;
    if (pcaps->vcp_features) {    // pathological case of 0 length capabilities string
-      for (int ndx = 0; ndx < pcaps->vcp_features->len; ndx++) {
+      for (guint ndx = 0; ndx < pcaps->vcp_features->len; ndx++) {
          Capabilities_Feature_Record * frec = g_ptr_array_index(pcaps->vcp_features, ndx);
          // DBGMSG("Feature 0x%02x", frec->feature_id);
 

@@ -363,6 +363,7 @@ void simple_report_one_connector(
       void *       data,
       int          depth)
 {
+   (void)data;  // currently unused
    simple_report_one_connector0(dirname, simple_fn, false, depth);
 }
 
@@ -414,6 +415,7 @@ bool check_connector_id(
       void *        accumulator,
       int           depth)
 {
+   (void)depth;  // currently unused
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "dirname=|%s|, fn=|%s|", dirname, fn);
    int debug_depth = (debug) ? 1 : -1;
@@ -442,6 +444,7 @@ bool check_busno(
       void *        accumulator,
       int           depth)
 {
+   (void)depth;  // currently unused
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "dirname=|%s|, fn=|%s|", dirname, fn);
 
@@ -535,6 +538,7 @@ bool check_connector_id_present(
       void *        accumulator,
       int           depth)
 {
+   (void)depth;  // currently unused
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "dirname=|%s|, fn=|%s|", dirname, fn);
    int debug_depth = (debug) ? 1 : -1;
@@ -758,6 +762,7 @@ void get_sysfs_drm_add_one_connector_name(
       void *       data,        // pointer to Sysfs_Connector_Names collecting connector names
       int          depth)
 {
+   (void)depth;  // currently unused
    bool debug = false;
    Sysfs_Connector_Names * accum = (Sysfs_Connector_Names*) data;
    DBGMSF(debug, "Starting. dirname=%s, simple_fn=%s", dirname, simple_fn);
@@ -783,6 +788,7 @@ bool is_card_connector_dir1(
    void *        accumulator,
    int           depth)
 {
+   (void)depth;  // currently unused
    bool debug = false;
    DBGF(debug, "dirname=%s, fn=%s, accumulator=%p", dirname, fn, accumulator);
 
@@ -935,7 +941,7 @@ char * find_sysfs_drm_connector_name_by_edid(GPtrArray* connector_names, Byte * 
    DBGTRC_STARTING(debug, DDCA_TRC_I2C, "edid=%p", edid);
 
    char * result = NULL;
-   for (int ndx = 0; ndx < connector_names->len; ndx++) {
+   for (guint ndx = 0; ndx < connector_names->len; ndx++) {
       char * connector_name = g_ptr_array_index(connector_names, ndx);
       GByteArray * sysfs_edid;
       int depth = (debug) ? 1 : -1;
@@ -995,6 +1001,7 @@ void check_connector_reliability(
             void *        accumulator,
             int           depth)
 {
+   (void)depth;  // currently unused
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "dirname=|%s|, fn=|%s|", dirname, fn);
    int debug_depth = (debug) ? 1 : -1;
@@ -1598,7 +1605,7 @@ int search_all_businfo_records_by_connector_name(char *connector_name) {
    if (busno < 0) {
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Examining businfo records...");
       // look through all businfo records for one with the connector name
-      for (int ndx = 0; ndx < all_i2c_buses->len; ndx++) {
+      for (guint ndx = 0; ndx < all_i2c_buses->len; ndx++) {
          I2C_Bus_Info *businfo = g_ptr_array_index(all_i2c_buses, ndx);
          DBGMSG("Examining businfo record for bus %d, I2C_BUS_PROBED=%s, connector_found_by=%s",
                businfo->busno, sbool(businfo->flags & I2C_BUS_PROBED),

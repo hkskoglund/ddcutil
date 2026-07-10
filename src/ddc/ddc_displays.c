@@ -130,7 +130,7 @@ ddc_async_scan(GPtrArray * all_displays) {
                                        all_displays, all_displays->len);
 
    GPtrArray * threads = g_ptr_array_new();
-   for (int ndx = 0; ndx < all_displays->len; ndx++) {
+   for (guint ndx = 0; ndx < all_displays->len; ndx++) {
       Display_Ref * dref = g_ptr_array_index(all_displays, ndx);
       TRACED_ASSERT( memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0 );
 
@@ -142,7 +142,7 @@ ddc_async_scan(GPtrArray * all_displays) {
       g_ptr_array_add(threads, th);
    }
    DBGMSF(debug, "Started %d threads", threads->len);
-   for (int ndx = 0; ndx < threads->len; ndx++) {
+   for (guint ndx = 0; ndx < threads->len; ndx++) {
       GThread * thread = g_ptr_array_index(threads, ndx);
       g_thread_join(thread);  // implicitly unrefs the GThread
    }
@@ -162,7 +162,7 @@ ddc_non_async_scan(GPtrArray * all_displays) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "checking %d displays", all_displays->len);
 
-   for (int ndx = 0; ndx < all_displays->len; ndx++) {
+   for (guint ndx = 0; ndx < all_displays->len; ndx++) {
       Display_Ref * dref = g_ptr_array_index(all_displays, ndx);
       TRACED_ASSERT( memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0 );
       Error_Info * err = ddc_initial_checks_by_dref(dref, false);
@@ -206,7 +206,7 @@ ddc_get_filtered_display_refs(bool include_invalid_displays, bool include_remove
    TRACED_ASSERT(all_display_refs);
 
    GPtrArray * result = g_ptr_array_sized_new(all_display_refs->len);
-   for (int ndx = 0; ndx < all_display_refs->len; ndx++) {
+   for (guint ndx = 0; ndx < all_display_refs->len; ndx++) {
       Display_Ref * cur = g_ptr_array_index(all_display_refs, ndx);
       if ((include_invalid_displays || cur->dispno > 0) &&
           (!(cur->disconnected) || include_removed_drefs) )
@@ -238,7 +238,7 @@ void ddc_dbgrpt_display_refs(bool include_invalid_displays, bool report_businfo,
 void ddc_dbgrpt_display_refs_summary(bool include_invalid_displays, bool report_businfo, int depth) {
    GPtrArray * drefs = ddc_get_filtered_display_refs(include_invalid_displays, /* include removed */ true);
    // rpt_vstring(depth, "Reporting %d display refs", drefs->len);
-   for (int ndx = 0; ndx < drefs->len; ndx++) {
+   for (guint ndx = 0; ndx < drefs->len; ndx++) {
       dbgrpt_display_ref_summary(g_ptr_array_index(drefs, ndx), report_businfo, depth);
    }
    g_ptr_array_free(drefs,true);
@@ -248,7 +248,7 @@ void ddc_dbgrpt_display_refs_summary(bool include_invalid_displays, bool report_
 void ddc_dbgrpt_display_refs_terse(bool include_invalid_displays, int depth) {
    GPtrArray * drefs = ddc_get_filtered_display_refs(include_invalid_displays, /* include removed */ true);
    // rpt_vstring(depth, "Reporting %d display refs", drefs->len);
-   for (int ndx = 0; ndx < drefs->len; ndx++) {
+   for (guint ndx = 0; ndx < drefs->len; ndx++) {
       rpt_vstring(depth, "%s", dref_reprx_t(g_ptr_array_index(drefs, ndx)));
    }
    g_ptr_array_free(drefs,true);
@@ -264,7 +264,7 @@ ddc_get_display_count(bool include_invalid_displays) {
    int display_ct = -1;
    if (all_display_refs) {
       display_ct = 0;
-      for (int ndx=0; ndx<all_display_refs->len; ndx++) {
+      for (guint ndx=0; ndx<all_display_refs->len; ndx++) {
          Display_Ref * dref = g_ptr_array_index(all_display_refs, ndx);
          TRACED_ASSERT(memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0);
          if (dref->dispno > 0 || include_invalid_displays) {
@@ -298,7 +298,7 @@ void dbgrpt_bus_open_errors(GPtrArray * open_errors, int depth) {
    }
    else {
       rpt_vstring(depth, "Bus open errors:");
-      for (int ndx = 0; ndx < open_errors->len; ndx++) {
+      for (guint ndx = 0; ndx < open_errors->len; ndx++) {
          Bus_Open_Error * cur = g_ptr_array_index(open_errors, ndx);
          rpt_vstring(d1, "%s bus:  %-2d, error: %d, detail: %s",
                (cur->io_mode == DDCA_IO_I2C) ? "I2C" : "hiddev",
@@ -387,7 +387,7 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
 
    int busct = i2c_detect_buses();
    DBGTRC(debug, DDCA_TRC_NONE, "i2c_detect_buses() returned: %d", busct);
-   guint busndx = 0;
+   int busndx = 0;
    for (busndx=0; busndx < busct; busndx++) {
       DBGMSF(debug, "busndx = %d", busndx);
       I2C_Bus_Info * businfo = i2c_get_bus_info_by_index(busndx);
@@ -466,7 +466,7 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
    if (detect_usb_displays) {
       GPtrArray * usb_monitors = get_usb_monitor_list();  // array of USB_Monitor_Info
       // DBGMSF(debug, "Found %d USB displays", usb_monitors->len);
-      for (int ndx=0; ndx<usb_monitors->len; ndx++) {
+      for (guint ndx=0; ndx<usb_monitors->len; ndx++) {
          Usb_Monitor_Info  * curmon = g_ptr_array_index(usb_monitors,ndx);
          TRACED_ASSERT(memcmp(curmon->marker, USB_MONITOR_INFO_MARKER, 4) == 0);
          Display_Ref * dref = create_usb_display_ref(
@@ -527,7 +527,7 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
 
       GPtrArray * usb_open_errors = get_usb_open_errors();
       if (usb_open_errors && usb_open_errors->len > 0) {
-         for (int ndx = 0; ndx < usb_open_errors->len; ndx++) {
+         for (guint ndx = 0; ndx < usb_open_errors->len; ndx++) {
             Bus_Open_Error * usb_boe = (Bus_Open_Error *) g_ptr_array_index(usb_open_errors, ndx);
             Bus_Open_Error * boe_copy = calloc(1, sizeof(Bus_Open_Error));
             boe_copy->io_mode = DDCA_IO_USB;
@@ -552,7 +552,7 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
 
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "display_list->len=%d, ddc_detect_async_threshold=%d",
                  display_list->len, ddc_detect_async_threshold);
-   if (display_list->len >= ddc_detect_async_threshold)
+   if (display_list->len >= (guint)ddc_detect_async_threshold)
       ddc_async_scan(display_list);
    else
       ddc_non_async_scan(display_list);
@@ -561,7 +561,7 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
       set_output_level(olev);
 
    // assign display numbers
-   for (int ndx = 0; ndx < display_list->len; ndx++) {
+   for (guint ndx = 0; ndx < display_list->len; ndx++) {
       Display_Ref * dref = g_ptr_array_index(display_list, ndx);
       TRACED_ASSERT( memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0 );
       // DBGMSG("dref->flags: %s", interpret_dref_flags_t(dref->flags));
@@ -584,7 +584,7 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
    if (phantom_displays_found) {
       // in case a display other than the last was marked phantom
       int next_valid_display = 1;
-      for (int ndx = 0; ndx < display_list->len; ndx++) {
+      for (guint ndx = 0; ndx < display_list->len; ndx++) {
          Display_Ref * dref = g_ptr_array_index(display_list, ndx);
          if (dref->dispno > 0)
             dref->dispno = next_valid_display++;
@@ -630,7 +630,7 @@ ddc_ensure_displays_detected() {
    }
 
    if (all_display_refs && publish_all_display_refs) {
-      for (int ndx = 0; ndx < all_display_refs->len; ndx++) {
+      for (guint ndx = 0; ndx < all_display_refs->len; ndx++) {
          Display_Ref * dref = g_ptr_array_index(all_display_refs, ndx);
          // add_published_dref_id_by_dref is idempotent
          add_published_dref_id_by_dref(dref);
@@ -665,7 +665,7 @@ ddc_discard_detected_displays() {
 #endif
    reset_published_dref_hash();
    if (all_display_refs) {
-      for (int ndx = 0; ndx < all_display_refs->len; ndx++) {
+      for (guint ndx = 0; ndx < all_display_refs->len; ndx++) {
          Display_Ref * dref = g_ptr_array_index(all_display_refs, ndx);
          dref->flags |= DREF_TRANSIENT;  // hack to allow all Display References to be freed
 #ifdef OUT

@@ -475,7 +475,7 @@ create_dynamic_features_rec(
    Dyn_Feature_Metadata * cur_feature_metadata = NULL;
    GArray * cur_feature_values = NULL;
 
-   int     linectr = 0;
+   guint     linectr = 0;
    while ( linectr < lines->len ) {
       char *  line = g_ptr_array_index(lines,linectr);     // 0  based
       linectr++;                     // line numbers in error msgs are 1 based

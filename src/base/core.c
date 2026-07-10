@@ -78,6 +78,7 @@ const char *  execution_mode_name(Execution_Mode mode) {
    switch(mode) {
    case MODE_DDCUTIL:    name = "ddcutil";    break;
    case MODE_LIBDDCUTIL: name = "libddcutil"; break;
+   default:              name = NULL;         break;
    }
    return name;
 }
@@ -793,7 +794,7 @@ bool check_callstack(Dbgtrc_Options options, const char * funcname) {
 void output_traced_function_stack() {
    GPtrArray* contents = get_current_traced_function_stack_contents(false);
    drpt_vstring(0,  "Backtrace of function %s:", (char*) g_ptr_array_index(contents,contents->len-1));
-   for (int ndx = 0; ndx < contents->len; ndx++) {
+   for (guint ndx = 0; ndx < contents->len; ndx++) {
       drpt_vstring(2, "%s", (char*) g_ptr_array_index(contents,ndx));
    }
    g_ptr_array_free(contents, true);
@@ -1174,6 +1175,7 @@ int syslog_importance_from_ddcutil_syslog_level(DDCA_Syslog_Level level) {
    case DDCA_SYSLOG_INFO:    priority = LOG_INFO;     break;  // 6
    case DDCA_SYSLOG_VERBOSE: priority = LOG_INFO;     break;  // 6
    case DDCA_SYSLOG_DEBUG:   priority = LOG_DEBUG;    break;  // 7
+   default:                  priority = -1;           break;
    }
    return priority;
 }
@@ -1341,7 +1343,7 @@ base_errinfo_free_with_report(
             GPtrArray * collector = g_ptr_array_new_with_free_func(g_free);
             rpt_vstring_collect(0, collector, "(%s) Freeing exception:", func);
             errinfo_report_collect(erec, collector, 1);
-            for (int ndx = 0; ndx < collector->len; ndx++) {
+            for (guint ndx = 0; ndx < collector->len; ndx++) {
               syslog(LOG_NOTICE, "%s", (char*) g_ptr_array_index(collector, ndx));
             }
             g_ptr_array_free(collector, true);

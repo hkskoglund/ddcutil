@@ -232,7 +232,10 @@ if(USE_SYSTEMD)
 endif()
 
 target_compile_options(core_internal PRIVATE
-  -Wall -std=c11 -Werror=unused-result -Wformat-security -fno-common
+  -Wall -Wextra -Wshadow 
+  -Wswitch-default -Wswitch-enum -Wundef
+  -Wcast-align -Wmissing-field-initializers
+  -std=c11 -Werror=unused-result -Wformat-security -fno-common
   -Wimplicit-function-declaration -Wno-compound-token-split-by-macro -Wimplicit-fallthrough
   -Werror=implicit -Werror=incompatible-pointer-types -Werror=int-conversion
 )
@@ -307,7 +310,8 @@ if(NOT INSTALL_LIB_ONLY)
   endif()
   target_include_directories(ddcutil PRIVATE ${project_inc} ${GLIB_INCLUDE_DIRS})
   target_link_libraries(ddcutil PRIVATE core_internal ${GLIB_LIBRARIES})
-  set_target_properties(ddcutil PROPERTIES LINK_FLAGS "-pie -export-dynamic")
+  # clang rejects -export-dynamic, so pass the explicit linker option instead.
+  set_target_properties(ddcutil PROPERTIES LINK_FLAGS "-pie -Wl,--export-dynamic")
   install(TARGETS ddcutil RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 

@@ -157,7 +157,7 @@ GPtrArray * get_video_adapter_devices() {
 
    if (debug) {
       DBG("Returning %d directories:", class03_dirs->len);
-      for (int ndx = 0; ndx < class03_dirs->len; ndx++)
+      for (guint ndx = 0; ndx < class03_dirs->len; ndx++)
          rpt_vstring(2, "%s", (char*) g_ptr_array_index(class03_dirs, ndx));
    }
 

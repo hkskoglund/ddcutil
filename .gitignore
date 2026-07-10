@@ -47,6 +47,9 @@ src/base/build_details.h
 # CMake build files
 /build-cmake
 
+# Static analysis files
+/build-clang
+
 # Generated files
 ddcutil.pc
 src/public/ddcutil_macros.h

@@ -101,7 +101,7 @@ typedef struct {
 static char * get_enum_value_name(Enum_Metadata * meta, int value) {
    char * result = "UNRECOGNIZED";
    for (int i = 0; i < meta->count; i++) {
-      if (meta->values[i] == value) {
+      if (meta->values[i] == (uint64_t)value) {
          result = meta->value_names[i];
          break;
       }
@@ -193,7 +193,7 @@ static void store_property_value(
           fd, connector_state, connector_state->connector_id, prop_ptr, prop_ptr->prop_id, prop_value);
 
    int d1 = 1;
-   if (prop_ptr->prop_id == EDID_PROP_ID) {
+   if (prop_ptr->prop_id == (uint32_t)EDID_PROP_ID) {
       assert( prop_ptr->flags & DRM_MODE_PROP_BLOB);
       if (!edid_metadata) edid_metadata = prop_ptr;
       int blob_id = prop_value;
@@ -217,21 +217,21 @@ static void store_property_value(
        }
    }
 
-   else if (prop_ptr->prop_id == SUBCONNECTOR_PROP_ID) {
+   else if (prop_ptr->prop_id == (uint32_t)SUBCONNECTOR_PROP_ID) {
       assert( prop_ptr->flags & DRM_MODE_PROP_ENUM);
       if (!subconn_metadata)
          subconn_metadata = drmModePropertyRes_to_enum_metadata(prop_ptr);
       connector_state->subconnector = prop_value;
    }
 
-   else if (prop_ptr->prop_id == DPMS_PROP_ID) {
+   else if (prop_ptr->prop_id == (uint32_t)DPMS_PROP_ID) {
       assert( prop_ptr->flags & DRM_MODE_PROP_ENUM);
       if (!dpms_metadata)
          dpms_metadata = drmModePropertyRes_to_enum_metadata(prop_ptr);
       connector_state->dpms = prop_value;
    }
 
-   else if (prop_ptr->prop_id == LINK_STATUS_PROP_ID) {
+   else if (prop_ptr->prop_id == (uint32_t)LINK_STATUS_PROP_ID) {
       assert( prop_ptr->flags & DRM_MODE_PROP_ENUM);
       if (!link_status_metadata)
          link_status_metadata = drmModePropertyRes_to_enum_metadata(prop_ptr);
@@ -413,7 +413,7 @@ void dbgrpt_connector_states(GPtrArray* states) {
       rpt_nl();
    }
    rpt_structure_loc("GPtrArray", states, 0);
-   for (int ndx = 0; ndx < states->len; ndx++) {
+   for (guint ndx = 0; ndx < states->len; ndx++) {
       Drm_Connector_State * cur =  g_ptr_array_index(states, ndx);
       dbgrpt_connector_state(cur, 1);
    }
@@ -484,7 +484,7 @@ Drm_Connector_State * get_drm_connector_state_by_fd(int fd, int cardno, int conn
 
    Drm_Connector_State * result = NULL;
    if (connector_state_array)  {
-      for (int ndx = 0; ndx < connector_state_array->len; ndx++) {
+      for (guint ndx = 0; ndx < connector_state_array->len; ndx++) {
           Drm_Connector_State * cur = g_ptr_array_index(connector_state_array, ndx);
           if (cur->connector_id == connector_id) {
              result = cur;     // TODO: copy, then free array
@@ -604,7 +604,7 @@ static GPtrArray * drm_get_all_connector_states() {
    GPtrArray * devnames = get_dri_device_names_using_filesys();
    GPtrArray * allstates = g_ptr_array_new();
    g_ptr_array_set_free_func(allstates, free_drm_connector_state);
-   for (int ndx = 0; ndx < devnames->len; ndx++) {
+   for (guint ndx = 0; ndx < devnames->len; ndx++) {
       char * driname = g_ptr_array_index(devnames, ndx);
       get_drm_connector_states_by_devname(driname, verbose, allstates);
    }
@@ -647,14 +647,10 @@ void redetect_drm_connector_states() {
 
 /** Report on the DRM connector states array
  *
- *  @param  bool   refresh, if the array currently exists, erase it
- *                 and repopulate it
- *  @param  depth  logical indentation depth
- *
  *  If #all_card_connector_states is not set on entry to this
  *  function, it is not set on exit.
  */
-void report_drm_connector_states(int depth) {
+void report_drm_connector_states(void) {
    bool debug = false;
    bool preexisting = true;
    if (!all_card_connector_states) {
@@ -662,7 +658,7 @@ void report_drm_connector_states(int depth) {
       preexisting = false;
       all_card_connector_states = drm_get_all_connector_states();
    }
-   for (int ndx = 0; ndx < all_card_connector_states->len; ndx++) {
+   for (guint ndx = 0; ndx < all_card_connector_states->len; ndx++) {
       dbgrpt_connector_state(g_ptr_array_index(all_card_connector_states, ndx), 0);
    }
    if (!preexisting) {
@@ -677,12 +673,11 @@ void report_drm_connector_states(int depth) {
  *
  *  @param  bool   refresh, if the array currently exists, erase it
  *                 and repopulate it
- *  @param  depth  logical indentation depth
  *
  *  If #all_card_connector_states is not set on entry to this
  *  function, it is not set on exit.
  */
-void report_drm_connector_states_basic(bool refresh, int depth) {
+void report_drm_connector_states_basic(bool refresh) {
    if (refresh && all_card_connector_states) {
       free_drm_connector_states(all_card_connector_states);
       all_card_connector_states = NULL;
@@ -692,7 +687,7 @@ void report_drm_connector_states_basic(bool refresh, int depth) {
       all_card_connector_states = drm_get_all_connector_states();
       preexisting = false;
    }
-   for (int ndx = 0; ndx < all_card_connector_states->len; ndx++) {
+   for (guint ndx = 0; ndx < all_card_connector_states->len; ndx++) {
       Drm_Connector_State * cur = g_ptr_array_index(all_card_connector_states, ndx);
       if (cur->edid || cur->connection == DRM_MODE_CONNECTED ) {
          dbgrpt_connector_state_basic(cur, 0);
@@ -709,7 +704,7 @@ void report_drm_connector_states_basic(bool refresh, int depth) {
 
 Drm_Connector_State * find_drm_connector_state(Drm_Connector_Identifier cid) {
    Drm_Connector_State * result = NULL;
-   for (int ndx = 0; ndx < all_card_connector_states->len; ndx++) {
+   for (guint ndx = 0; ndx < all_card_connector_states->len; ndx++) {
       Drm_Connector_State * cur = g_ptr_array_index(all_card_connector_states, ndx);
       if (cur->cardno == cid.cardno) {
          if (cid.connector_id >= 0) {
@@ -719,7 +714,7 @@ Drm_Connector_State * find_drm_connector_state(Drm_Connector_Identifier cid) {
             }
          }
          else if (cid.connector_type >= 0 && cid.connector_type_id >= 0) {
-            if (cid.connector_type == cur->connector_type && cid.connector_type_id == cur->connector_type_id) {
+            if ((uint32_t)cid.connector_type == cur->connector_type && (uint32_t)cid.connector_type_id == cur->connector_type_id) {
                result = cur;
                break;
             }

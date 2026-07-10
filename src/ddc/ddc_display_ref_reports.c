@@ -218,6 +218,7 @@ get_controller_mfg_string_t(Display_Handle * dh) {
 
 
 static void report_drm_dpms_status(int depth, const char * connector_name) {
+   (void)depth;  // currently unused
    if (!connector_name) return;
 
    char * drm_dpms = NULL;
@@ -319,6 +320,8 @@ ddc_report_display_by_dref(Display_Ref * dref, int depth) {
       PROGRAM_LOGIC_ERROR("ddcutil not built with USB support");
 #endif
       break;
+   default:
+      break;
    }
 
    TRACED_ASSERT(dref->flags & (DREF_DDC_COMMUNICATION_CHECKED|DREF_DPMS_SUSPEND_STANDBY_OFF));
@@ -333,6 +336,7 @@ ddc_report_display_by_dref(Display_Ref * dref, int depth) {
          char * drm_status  = NULL;
          char * drm_dpms    = NULL;
          char * drm_enabled = NULL;
+         businfo = dref->detail;
          // char * drm_connector_name = i2c_get_drm_connector_name(businfo);
          char * drm_connector_name = businfo->drm_connector_name;
          possibly_write_detect_to_status_by_businfo(businfo);
@@ -341,8 +345,6 @@ ddc_report_display_by_dref(Display_Ref * dref, int depth) {
             RPT_ATTR_TEXT(-1, &drm_status,  "/sys/class/drm", drm_connector_name, "status");  // connected, disconnected
             RPT_ATTR_TEXT(-1, &drm_enabled, "/sys/class/drm", drm_connector_name, "enabled");  //enabled, disabled
          }
-
-         I2C_Bus_Info * businfo = dref->detail;
          if (!(businfo->flags & I2C_BUS_LVDS_OR_EDP) && businfo->flags & I2C_BUS_ADDR_X37) {
             rpt_vstring(d1, "DDC communication failed");
             if (output_level >= DDCA_OL_VERBOSE && dref->communication_error_summary) {
@@ -514,6 +516,9 @@ ddc_report_display_by_dref(Display_Ref * dref, int depth) {
                break;
             case MQ_OTHER:
                msg = quirk->quirk_msg;
+               break;
+            default:
+               break;
             }
             if (msg)
                rpt_vstring(d1, msg);
@@ -618,7 +623,7 @@ get_edid_use_record(GPtrArray * records, Byte * edid) {
          records, records->len, hexstring_t(edid+122,6));
 
    EDID_Use_Record * result = NULL;
-   for (int ndx = 0; ndx < records->len; ndx++) {
+   for (guint ndx = 0; ndx < records->len; ndx++) {
       EDID_Use_Record * cur = g_ptr_array_index(records, ndx);
       if (memcmp(cur->edid,edid,128) == 0) {
          result = cur;
@@ -676,7 +681,7 @@ static void
 report_ambiguous_connector_for_edid(GPtrArray * edid_use_records, int depth) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "edid_use_records->len = %d", edid_use_records->len);
-   for (int ndx = 0; ndx < edid_use_records->len; ndx++) {
+   for (guint ndx = 0; ndx < edid_use_records->len; ndx++) {
       EDID_Use_Record * cur_use_record = g_ptr_array_index(edid_use_records, ndx);
       if (bs256_count(cur_use_record->bus_numbers) > 1) {
          rpt_vstring(depth,"Displays with I2C bus numbers %s have identical EDIDs.",
@@ -779,6 +784,8 @@ ddc_dbgrpt_display_ref(const Display_Ref * dref, int depth) {
          PROGRAM_LOGIC_ERROR("Built without USB support");
 #endif
    break;
+   default:
+         break;
    }
 
    // set_output_level(saved_output_level);
@@ -799,7 +806,7 @@ ddc_dbgrpt_drefs(const char * msg, GPtrArray * ptrarray, int depth) {
    if (ptrarray->len == 0)
       rpt_vstring(d1, "None");
    else {
-      for (int ndx = 0; ndx < ptrarray->len; ndx++) {
+      for (guint ndx = 0; ndx < ptrarray->len; ndx++) {
          const Display_Ref * dref = g_ptr_array_index(ptrarray, ndx);
          TRACED_ASSERT(dref);
          dbgrpt_display_ref((Display_Ref *)dref, true, d1);

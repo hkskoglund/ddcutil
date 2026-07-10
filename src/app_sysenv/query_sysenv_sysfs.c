@@ -869,7 +869,7 @@ void dump_sysfs_i2c(Env_Accumulator * accum) {
    rpt_nl();
 
 #ifdef USE_LIBDRM
-   report_drm_connector_states(0);
+   report_drm_connector_states();
 #endif
 
    if (accum->is_arm) {

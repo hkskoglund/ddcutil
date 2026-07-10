@@ -179,6 +179,7 @@ const char * user_multiplier_source_name(User_Multiplier_Source source) {
    case Default:     s = "Implicit";  break;
    case Explicit:    s = "Explicit";  break;
    case Reset:       s = "Reset";     break;
+   default:          s = NULL;        break;
    }
    return s;
 }

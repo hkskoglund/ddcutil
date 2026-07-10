@@ -118,7 +118,7 @@ void dbgrpt_traced_object_table(GPtrArray * table, const char * table_name, int 
       if (table->len == 0)
          rpt_vstring(depth, "%s: empty", table_name);
       else {
-         for (int ndx = 0; ndx < table->len; ndx++)
+         for (guint ndx = 0; ndx < table->len; ndx++)
             rpt_vstring(depth+1, g_ptr_array_index(table, ndx));
       }
    }
@@ -232,8 +232,7 @@ bool add_traced_api_call(const char * funcname) {
    if (rtti_get_func_addr_by_name(funcname)) {
       if (!traced_api_call_table)
          traced_api_call_table = g_ptr_array_new();
-      // n. g_ptr_array_find_with_equal_func() requires glib 2.54
-      bool missing = (gaux_string_ptr_array_find(traced_api_call_table, funcname) < 0);
+      missing = (gaux_string_ptr_array_find(traced_api_call_table, funcname) < 0);
       if (missing)
          g_ptr_array_add(traced_api_call_table, g_strdup(funcname));
       result = true;
@@ -308,7 +307,7 @@ void add_traced_file(const char * filename) {
          bname = temp;
       }
 
-      bool missing = (gaux_string_ptr_array_find(traced_file_table, bname) < 0);
+      missing = (gaux_string_ptr_array_find(traced_file_table, bname) < 0);
       if (missing)
          g_ptr_array_add(traced_file_table, bname);
       else

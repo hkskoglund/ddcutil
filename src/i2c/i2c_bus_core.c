@@ -1071,7 +1071,7 @@ Found_Sys_Drm_Connector find_sys_drm_connector_by_busno_or_edid(
    if (!found) {
    Sysfs_Connector_Names cnames = get_sysfs_drm_connector_names();
    GPtrArray * drm_connector_names = cnames.all_connectors;
-   for (int ndx = 0; ndx < drm_connector_names->len && !found; ndx++) {
+   for (guint ndx = 0; ndx < drm_connector_names->len && !found; ndx++) {
       char * cname = g_ptr_array_index(drm_connector_names, ndx);
       if (check_busno) {
          Connector_Bus_Numbers * cbn = calloc(1, sizeof(Connector_Bus_Numbers));
@@ -1753,7 +1753,7 @@ i2c_async_scan(GPtrArray * i2c_buses) {
                                        i2c_buses, i2c_buses->len);
 
    GPtrArray * threads = g_ptr_array_new();
-   for (int ndx = 0; ndx < i2c_buses->len; ndx++) {
+   for (guint ndx = 0; ndx < i2c_buses->len; ndx++) {
       I2C_Bus_Info * businfo = g_ptr_array_index(i2c_buses, ndx);
       TRACED_ASSERT( memcmp(businfo->marker, I2C_BUS_INFO_MARKER, 4) == 0 );
 
@@ -1767,7 +1767,7 @@ i2c_async_scan(GPtrArray * i2c_buses) {
       g_ptr_array_add(threads, th);
    }
    DBGMSF(debug, "Started %d threads", threads->len);
-   for (int ndx = 0; ndx < threads->len; ndx++) {
+   for (guint ndx = 0; ndx < threads->len; ndx++) {
       GThread * thread = g_ptr_array_index(threads, ndx);
       Error_Info * err = g_thread_join(thread);  // implicitly unrefs the GThread
       ERRINFO_FREE_WITH_REPORT(err,IS_DBGTRC(debug, TRACE_GROUP) || is_report_ddc_errors_enabled());
@@ -1789,7 +1789,7 @@ i2c_non_async_scan(GPtrArray * i2c_buses) {
    DBGTRC_STARTING(debug, TRACE_GROUP, "checking %d buses", i2c_buses->len);
    Error_Info * err = NULL;
 
-   for (int ndx = 0; ndx < i2c_buses->len; ndx++) {
+   for (guint ndx = 0; ndx < i2c_buses->len; ndx++) {
       I2C_Bus_Info * businfo = g_ptr_array_index(i2c_buses, ndx);
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
             "Calling i2c_check_bus() synchronously for bus %d", businfo->busno);
@@ -1821,7 +1821,7 @@ i2c_get_device_numbers_using_udev(bool include_ignorable_devices) {
 
    GPtrArray * summaries = get_i2c_devices_using_udev();
    if (summaries) {
-      for (int ndx = 0; ndx < summaries->len; ndx++) {
+      for (guint ndx = 0; ndx < summaries->len; ndx++) {
          Udev_Device_Summary * summary = g_ptr_array_index(summaries, ndx);
          int busno = udev_i2c_device_summary_busno(summary);
          assert(busno >= 0);
@@ -1937,7 +1937,7 @@ GPtrArray * i2c_detect_buses0() {
 
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "buses->len = %d, i2c_businfo_async_threhold=%d",
          buses->len, i2c_businfo_async_threshold);
-   if (buses->len < i2c_businfo_async_threshold) {
+   if ((int)buses->len < i2c_businfo_async_threshold) {
       i2c_non_async_scan(buses);
    }
    else {
@@ -1945,14 +1945,14 @@ GPtrArray * i2c_detect_buses0() {
    }
 
    if (debug) {
-      for (int ndx = 0; ndx < buses->len; ndx++) {
+      for (guint ndx = 0; ndx < buses->len; ndx++) {
          I2C_Bus_Info * businfo = g_ptr_array_index(buses, ndx);
          i2c_dbgrpt_bus_info(businfo, true, 0);
       }
    }
 
    if (debug) {
-      for (int ndx = 0; ndx < buses->len; ndx++) {
+      for (guint ndx = 0; ndx < buses->len; ndx++) {
          I2C_Bus_Info * businfo = g_ptr_array_index(buses, ndx);
          GPtrArray * conflicts = collect_conflicting_drivers(businfo->busno, -1);
          report_conflicting_drivers(conflicts, 1);
@@ -2051,7 +2051,7 @@ Bit_Set_256 i2c_buses_bitset_from_businfo_array(GPtrArray * businfo_array, bool 
          businfo_array, businfo_array->len, SBOOL(only_connected));
 
    Bit_Set_256 result = EMPTY_BIT_SET_256;
-   for (int ndx = 0; ndx < businfo_array->len; ndx++) {
+   for (guint ndx = 0; ndx < businfo_array->len; ndx++) {
       I2C_Bus_Info * businfo = g_ptr_array_index(businfo_array, ndx);
       // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "businfo=%p", businfo);
       if (!only_connected || businfo->edid) {
@@ -2075,7 +2075,7 @@ Bit_Set_256 i2c_nonlaptop_buses_bitset_from_businfo_array(
          businfo_array, businfo_array->len, SBOOL(only_connected));
 
    Bit_Set_256 result = EMPTY_BIT_SET_256;
-   for (int ndx = 0; ndx < businfo_array->len; ndx++) {
+   for (guint ndx = 0; ndx < businfo_array->len; ndx++) {
       I2C_Bus_Info * businfo = g_ptr_array_index(businfo_array, ndx);
       // DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "businfo=%p", businfo);
       if ( (!only_connected || businfo->edid) && !(businfo->flags&I2C_BUS_LAPTOP)  ) {

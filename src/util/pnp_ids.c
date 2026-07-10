@@ -2322,7 +2322,7 @@ static void dbgrpt_ids_hash(int depth) {
       }
       g_list_free(keys_list);    // Free GList container (not the keys themselves)
       g_ptr_array_sort(keys, gaux_ptr_scomp);
-      for (int ndx = 0; ndx < keys->len; ndx++) {
+      for (guint ndx = 0; ndx < keys->len; ndx++) {
          char * next_key = g_ptr_array_index(keys, ndx);
          char * v = g_hash_table_lookup(ids_hash, next_key);
          rpt_vstring(d1, "%s -> %s", next_key, v);
@@ -2356,7 +2356,7 @@ static void load_pnp_ids_from_hwdata_file() {
       }
       else {
          ids_hash = g_hash_table_new_full(g_str_hash, g_str_equal, g_free , g_free);
-         for (int ndx = 0; ndx < lines->len; ndx++) {
+         for (guint ndx = 0; ndx < lines->len; ndx++) {
             char * s = g_ptr_array_index(lines, ndx);
             char * id = lsub(s,3);
             char * name = strtrim(s+3);

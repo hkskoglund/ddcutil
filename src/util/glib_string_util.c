@@ -152,7 +152,7 @@ char * join_string_g_ptr_array2_t(GPtrArray* strings, char * sepstr, bool sort) 
  */
 int gaux_string_ptr_array_find(GPtrArray * haystack, const char * needle) {
    int result = -1;
-   for (int ndx = 0; ndx < haystack->len; ndx++) {
+   for (guint ndx = 0; ndx < haystack->len; ndx++) {
       if (streq(needle, g_ptr_array_index(haystack, ndx))) {
          result = ndx;
          break;
@@ -180,7 +180,7 @@ bool gaux_unique_string_ptr_arrays_equal(GPtrArray *first, GPtrArray* second) {
    // assumes each entry in first and second is unique
    if (first->len == second->len) {
       result = true;
-      for (int ndx = 0; ndx < first->len; ndx++) {
+      for (guint ndx = 0; ndx < first->len; ndx++) {
          guint found_index;
          gpointer cur = g_ptr_array_index(first, ndx);
          bool found = gaux_ptr_array_find_with_equal_func(second, cur, g_str_equal, &found_index);
@@ -210,7 +210,7 @@ GPtrArray * gaux_unique_string_ptr_arrays_minus(GPtrArray *first, GPtrArray* sec
       // to consider: only allocate result if there's actually a difference
       GPtrArray * result = g_ptr_array_new_with_free_func(g_free);
       guint found_index;
-      for (int ndx = 0; ndx < first->len; ndx++) {
+      for (guint ndx = 0; ndx < first->len; ndx++) {
          gpointer cur = g_ptr_array_index(first, ndx);
          // g_ptr_array_find_with_equal_func() requires glib 2.54
          // instead use our own implementation
@@ -236,7 +236,7 @@ void gaux_unique_string_ptr_array_include(GPtrArray * arry, char * new_value) {
    assert(new_value);
    assert(arry);
    if (new_value) {   // ignore bad argument if asserts disabled
-      int ndx = 0;
+      guint ndx = 0;
       for (; ndx < arry->len; ndx++) {
          char * old_value = g_ptr_array_index(arry, ndx);
          if (streq(new_value, old_value) ) {
