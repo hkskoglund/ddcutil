@@ -8,7 +8,7 @@
                 "/usr/lib64/glib-2.0/include"
 
             ],
-            "compileCommands": "${workspaceFolder}/build/compile_commands.json", // Primary source of truth
+            "compileCommands": "${workspaceFolder}/build-cmake/compile_commands.json", // Primary source of truth
             "defines": [],
             "compilerPath": "/usr/bin/clang",
             "cStandard": "c11",
