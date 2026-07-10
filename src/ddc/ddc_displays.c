@@ -310,6 +310,86 @@ void ddc_set_async_threshold(int threshold) {
 
 static bool all_displays_asleep = true;
 
+/** Helper function to check DPMS sleep state for a display reference.
+ *  Updates global dpms_state flags and all_displays_asleep variable.
+ *
+ *  @param dref Display reference to check
+ */
+STATIC void
+check_dpms_state_for_dref(Display_Ref * dref) {
+#ifdef USE_X11
+   bool asleep = dpms_state&DPMS_STATE_X11_ASLEEP;
+   if (!asleep && !(dpms_state&DPMS_STATE_X11_CHECKED)) {
+       if (dpms_check_drm_asleep_by_dref(dref)) {
+          dpms_state |= DPMS_SOME_DRM_ASLEEP;
+       }
+       else {
+          all_displays_asleep = false;
+       }
+   }
+#else
+   if (dpms_check_drm_asleep_by_dref(dref)) {
+      dpms_state |= DPMS_SOME_DRM_ASLEEP;
+      dref->flags |= DREF_DPMS_SUSPEND_STANDBY_OFF;
+    }
+    else {
+       all_displays_asleep = false;
+    }
+#endif
+}
+
+/** Initialize display ref with parsed EDID data and detail pointer.
+ *  Shared initialization for both I2C and USB display refs.
+ *
+ *  @param dref Display reference to initialize
+ *  @param detail Bus information or USB monitor info
+ *  @param edid Parsed EDID structure
+ */
+STATIC void
+initialize_display_ref_from_edid(Display_Ref * dref, void * detail, Parsed_Edid * edid) {
+   dref->dispno = DISPNO_INVALID;
+   dref->pedid = copy_parsed_edid(edid);
+   if (dref->pedid)
+      dref->mmid = mmk_new(dref->pedid->mfg_id, dref->pedid->model_name, dref->pedid->product_code);
+   else
+      dref->mmid = mmk_new("UNK", "UNK", 0);
+   dref->detail = detail;
+   dref->flags |= DREF_DDC_IS_MONITOR_CHECKED;
+   dref->flags |= DREF_DDC_IS_MONITOR;
+}
+
+/** Assign display numbers based on device state flags.
+ *  Priority: MMK_IGNORED → DDC_DISABLED, DDC_BUSY → BUSY,
+ *  DDC_COMMUNICATION_WORKING → sequential valid numbers, others → INVALID.
+ *
+ *  @param display_list Array of display refs to number
+ */
+STATIC void
+assign_display_numbers(GPtrArray * display_list) {
+   for (guint ndx = 0; ndx < display_list->len; ndx++) {
+      Display_Ref * dref = g_ptr_array_index(display_list, ndx);
+      TRACED_ASSERT(memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0);
+      if (dref->flags & DREF_MMK_IGNORED)
+         dref->dispno = DISPNO_DDC_DISABLED;
+      else if (dref->flags & DREF_DDC_BUSY)
+         dref->dispno = DISPNO_BUSY;
+      else if (dref->flags & DREF_DDC_COMMUNICATION_WORKING)
+         dref->dispno = ++dispno_max;
+      else
+         dref->dispno = DISPNO_INVALID;
+   }
+
+   bool phantom_displays_found = filter_phantom_displays(display_list);
+   if (phantom_displays_found) {
+      int next_valid_display = 1;
+      for (guint ndx = 0; ndx < display_list->len; ndx++) {
+         Display_Ref * dref = g_ptr_array_index(display_list, ndx);
+         if (dref->dispno > 0)
+            dref->dispno = next_valid_display++;
+      }
+   }
+}
+
 /** Detects all connected displays by querying the I2C and USB subsystems.
  *
  *  @param  open_errors_loc where to return address of #GPtrArray of #Bus_Open_Error
@@ -329,8 +409,7 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
 
    int busct = i2c_detect_buses();
    DBGTRC(debug, DDCA_TRC_NONE, "i2c_detect_buses() returned: %d", busct);
-   int busndx = 0;
-   for (busndx=0; busndx < busct; busndx++) {
+   for (int busndx = 0; busndx < busct; busndx++) {
       DBGMSF(debug, "busndx = %d", busndx);
       I2C_Bus_Info * businfo = i2c_get_bus_info_by_index(busndx);
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busndx=%d, businfo=%p", busndx, businfo);
@@ -340,7 +419,7 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
          Display_Ref * dref = NULL;
          // Do not restore serialized display ref if slave address x37 inactive
          // Prevents creating a display ref with stale contents
-         if (display_caching_enabled && (businfo->flags&I2C_BUS_ADDR_X37) ) {
+         if (display_caching_enabled && (businfo->flags&I2C_BUS_ADDR_X37) && businfo->edid->bytes) {
             dref = ddc_take_deserialized_display(businfo->busno, businfo->edid->bytes);
             if (dref) {
                dref->detail = businfo;
@@ -350,45 +429,25 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
                }
                dref->drm_connector_found_by = businfo->drm_connector_found_by;
                dref->drm_connector_id = businfo->drm_connector_id;
+               // Ensure deserialized drefs have the same flags as freshly created ones
+               if (!(dref->flags & DREF_DDC_IS_MONITOR_CHECKED))
+                  dref->flags |= DREF_DDC_IS_MONITOR_CHECKED;
+               if (!(dref->flags & DREF_DDC_IS_MONITOR))
+                  dref->flags |= DREF_DDC_IS_MONITOR;
             }
          }
          if (!dref) {
             dref = create_bus_display_ref(businfo->busno);
-            dref->dispno = DISPNO_INVALID;   // -1, guilty until proven innocent
             if (businfo->drm_connector_name) {
                dref->drm_connector = g_strdup(businfo->drm_connector_name);
             }
             dref->drm_connector_found_by = businfo->drm_connector_found_by;
             dref->drm_connector_id = businfo->drm_connector_id;
-            dref->pedid = copy_parsed_edid(businfo->edid);
-            dref->mmid  = mmk_new(dref->pedid->mfg_id,
-                                                dref->pedid->model_name,
-                                                dref->pedid->product_code);
+            initialize_display_ref_from_edid(dref, businfo, businfo->edid);
             DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Setting dref->detail = %p in newly created dref", businfo);
-            dref->detail = businfo;
-            dref->flags |= DREF_DDC_IS_MONITOR_CHECKED;
-            dref->flags |= DREF_DDC_IS_MONITOR;
          }
 
-#ifdef USE_X11
-         bool asleep = dpms_state&DPMS_STATE_X11_ASLEEP;
-         if (!asleep && !(dpms_state&DPMS_STATE_X11_CHECKED)) {
-             if (dpms_check_drm_asleep_by_dref(dref)) {
-                dpms_state |= DPMS_SOME_DRM_ASLEEP;
-             }
-             else {
-                all_displays_asleep = false;
-             }
-         }
-#else
-         if (dpms_check_drm_asleep_by_dref(dref)) {
-            dpms_state |= DPMS_SOME_DRM_ASLEEP;
-            dref->flags |= DREF_DPMS_SUSPEND_STANDBY_OFF;
-          }
-          else {
-             all_displays_asleep = false;
-          }
-#endif
+         check_dpms_state_for_dref(dref);
 
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Created %s", dref_repr_t(dref));
          if (IS_DBGTRC(debug, DDCA_TRC_NONE))
@@ -415,39 +474,9 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
                                    curmon->hiddev_devinfo->busnum,
                                    curmon->hiddev_devinfo->devnum,
                                    curmon->hiddev_device_name);
-         dref->dispno = DISPNO_INVALID;   // -1
-         dref->pedid = copy_parsed_edid(curmon->edid);
-         if (dref->pedid)
-            dref->mmid  = mmk_new(
-                             dref->pedid->mfg_id,
-                             dref->pedid->model_name,
-                             dref->pedid->product_code);
-         else
-            dref->mmid = mmk_new("UNK", "UNK", 0);
-         // drec->detail.usb_detail = curmon;
-         dref->detail = curmon;
-         dref->flags |= DREF_DDC_IS_MONITOR_CHECKED;
-         dref->flags |= DREF_DDC_IS_MONITOR;
+         initialize_display_ref_from_edid(dref, curmon, curmon->edid);
 
-#ifdef USE_X11
-         bool asleep = dpms_state&DPMS_STATE_X11_ASLEEP;
-         if (!asleep && !(dpms_state&DPMS_STATE_X11_CHECKED)) {
-             if (dpms_check_drm_asleep_by_dref(dref)) {
-                dpms_state |= DPMS_SOME_DRM_ASLEEP;
-             }
-             else {
-                all_displays_asleep = false;
-             }
-         }
-#else
-         if (dpms_check_drm_asleep_by_dref(dref)) {
-            dpms_state |= DPMS_SOME_DRM_ASLEEP;
-            dref->flags |= DREF_DPMS_SUSPEND_STANDBY_OFF;
-          }
-          else {
-             all_displays_asleep = false;
-          }
-#endif
+         check_dpms_state_for_dref(dref);
          g_ptr_array_add_dref_unique(display_list, dref);
       }
 
@@ -460,6 +489,8 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
             boe_copy->io_mode = DDCA_IO_USB;
             boe_copy->devno   = usb_boe->devno;
             boe_copy->error   = usb_boe->error;
+            // Note: detail is shallow-copied. Ownership is shared between original and copy.
+            // Both structures exist within the same scope, so the pointer remains valid.
             boe_copy->detail  = usb_boe->detail;
             g_ptr_array_add(bus_open_errors, boe_copy);
          }
@@ -487,36 +518,7 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
    if (olev == DDCA_OL_VERBOSE)
       set_output_level(olev);
 
-   // assign display numbers
-   for (guint ndx = 0; ndx < display_list->len; ndx++) {
-      Display_Ref * dref = g_ptr_array_index(display_list, ndx);
-      TRACED_ASSERT( memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0 );
-      // DBGMSG("dref->flags: %s", interpret_dref_flags_t(dref->flags));
-      if (!(dref->flags & DREF_DDC_COMMUNICATION_WORKING))
-         DBGTRC(debug, DDCA_TRC_NONE,"dref=%s, DREF_DDC_COMMUNICATON_WORKING not set", dref_repr_t(dref));
-      // if (dref->flags & DREF_DPMS_SUSPEND_STANDBY_OFF)
-      //    dref->dispno = DISPNO_INVALID;  // does this need to be different?
-      if (dref->flags & DREF_MMK_IGNORED)
-         dref->dispno = DISPNO_DDC_DISABLED;
-      else if (dref->flags & DREF_DDC_BUSY)
-         dref->dispno = DISPNO_BUSY;
-      else if (dref->flags & DREF_DDC_COMMUNICATION_WORKING)
-         dref->dispno = ++dispno_max;
-      else {
-         dref->dispno = DISPNO_INVALID;   // -1;
-      }
-   }
-
-   bool phantom_displays_found = filter_phantom_displays(display_list);
-   if (phantom_displays_found) {
-      // in case a display other than the last was marked phantom
-      int next_valid_display = 1;
-      for (guint ndx = 0; ndx < display_list->len; ndx++) {
-         Display_Ref * dref = g_ptr_array_index(display_list, ndx);
-         if (dref->dispno > 0)
-            dref->dispno = next_valid_display++;
-      }
-   }
+   assign_display_numbers(display_list);
 
    if (bus_open_errors->len > 0) {
       *i2c_open_errors_loc = bus_open_errors;
