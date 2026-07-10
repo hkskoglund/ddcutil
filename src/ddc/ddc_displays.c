@@ -90,10 +90,6 @@ static bool detect_usb_displays = true;
 static bool detect_usb_displays = false;
 #endif
 
-#ifdef DONT_CHECK_EDID
-static bool allow_asleep = true;
-#endif
-
 // Externally visible globals:
 int  dispno_max = 0;                      // highest assigned display number
 bool publish_all_display_refs = false;    // hack for command C1
@@ -223,18 +219,6 @@ ddc_get_filtered_display_refs(bool include_invalid_displays, bool include_remove
 }
 
 
-#ifdef UNUSED
-void ddc_dbgrpt_display_refs(bool include_invalid_displays, bool report_businfo, int depth) {
-   GPtrArray * drefs = ddc_get_filtered_display_refs(include_invalid_displays, true);
-   rpt_vstring(depth, "Reporting %d display refs", drefs->len);
-   for (int ndx = 0; ndx < drefs->len; ndx++) {
-      dbgrpt_display_ref(g_ptr_array_index(drefs, ndx), false, depth+1);
-   }
-   g_ptr_array_free(drefs,true);
-}
-#endif
-
-
 void ddc_dbgrpt_display_refs_summary(bool include_invalid_displays, bool report_businfo, int depth) {
    GPtrArray * drefs = ddc_get_filtered_display_refs(include_invalid_displays, /* include removed */ true);
    // rpt_vstring(depth, "Reporting %d display refs", drefs->len);
@@ -325,48 +309,6 @@ void ddc_set_async_threshold(int threshold) {
 }
 
 static bool all_displays_asleep = true;
-
-#ifdef UNUSED
-Display_Ref * get_display_ref_by_businfo(I2C_Bus_Info * businfo) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "busno = %d", businfo->busno);
-   Display_Ref * dref = NULL;
-
-   DBGTRC_DONE(debug, TRACE_GROUP, "dref=%s", dref_repr_t(dref));
-   return dref;
-}
-
-Display_Ref * detect_display_by_businfo(I2C_Bus_Info * businfo) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "busno = %d", businfo->busno);
-   Display_Ref * dref = NULL;
-   if ( (businfo->flags & I2C_BUS_ADDR_0X50)  && businfo->edid ) {
-      dref = create_bus_display_ref(businfo->busno);
-      dref->dispno = DISPNO_INVALID;   // -1, guilty until proven innocent
-      if (businfo->drm_connector_name) {
-         dref->drm_connector = g_strdup(businfo->drm_connector_name);
-      }
-      dref->pedid = copy_parsed_edid(businfo->edid);    // needed?
-      dref->mmid  = mmk_new(dref->pedid->mfg_id,
-                                          dref->pedid->model_name,
-                                          dref->pedid->product_code);
-      dref->detail = businfo;
-      dref->flags |= DREF_DDC_IS_MONITOR_CHECKED;
-      dref->flags |= DREF_DDC_IS_MONITOR;
-
-      bool asleep = dpms_check_drm_asleep(businfo);
-      if (asleep) {
-         dref->flags |= DREF_DPMS_SUSPEND_STANDBY_OFF;
-      }
-      else {
-         all_displays_asleep = false;
-      }
-   }
-   DBGTRC_DONE(debug, TRACE_GROUP, "dref=%s", dref_repr_t(dref));
-   return dref;
-}
-#endif
-
 
 /** Detects all connected displays by querying the I2C and USB subsystems.
  *
@@ -487,21 +429,6 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
          dref->flags |= DREF_DDC_IS_MONITOR_CHECKED;
          dref->flags |= DREF_DDC_IS_MONITOR;
 
-#ifdef OUT
-         bool asleep = dpms_state&DPMS_STATE_X11_ASLEEP;
-         if (!asleep && !(dpms_state&DPMS_STATE_X11_CHECKED)) {
-             if (dpms_check_drm_asleep_by_dref(dref)) {
-                dpms_state |= DPMS_SOME_DRM_ASLEEP;
-                asleep = true;
-             }
-             else {
-                all_displays_asleep = false;
-             }
-         }
-         if (asleep) {
-            dref->flags |= DREF_DPMS_SUSPEND_STANDBY_OFF;
-         }
-#endif
 #ifdef USE_X11
          bool asleep = dpms_state&DPMS_STATE_X11_ASLEEP;
          if (!asleep && !(dpms_state&DPMS_STATE_X11_CHECKED)) {
@@ -668,14 +595,6 @@ ddc_discard_detected_displays() {
       for (guint ndx = 0; ndx < all_display_refs->len; ndx++) {
          Display_Ref * dref = g_ptr_array_index(all_display_refs, ndx);
          dref->flags |= DREF_TRANSIENT;  // hack to allow all Display References to be freed
-#ifdef OUT
-#ifndef NDEBUG
-         DDCA_Status ddcrc = free_display_ref(dref);
-         TRACED_ASSERT(ddcrc==0);
-#else
-         free_display_ref(dref);
-#endif
-#endif
       }
       g_mutex_lock(&all_display_refs_mutex);
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "calling g_ptr_array_free(all_display_refs, true)...");
@@ -692,37 +611,6 @@ ddc_discard_detected_displays() {
    i2c_discard_buses();
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
-
-
-#ifdef UNUSED
-/** Checks that a #Display_Ref is in array **all_displays**
- *  of all valid #Display_Ref values.
- *
- *  @param  dref  #Display_Ref
- *  @return true/false
- */
-bool
-ddc_is_known_display_ref(Display_Ref * dref) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "dref=%p -> %s", dref, dref_repr_t(dref));
-   bool result = false;
-   if (all_display_refs) {
-      for (int ndx = 0; ndx < all_display_refs->len; ndx++) {
-         Display_Ref* cur = g_ptr_array_index(all_display_refs, ndx);
-         DBGMSF(debug, "Checking vs valid dref %p", cur);
-         
-         if (cur == dref) {
-            // if (cur->dispno > 0)  // why?
-               result = true;
-            break;
-         }
-      }
-   }
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "dref=%p, dispno=%d", dref, dref->dispno);
-   return result;
-}
-#endif
-
 
 /** Replacement for #ddc_is_valid_display_ref() that returns a status code
  *  indicating why a display ref is invalid.
@@ -752,64 +640,7 @@ ddc_validate_display_ref2(Display_Ref * dref, Dref_Validation_Options validation
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Already marked removed");
          ddcrc = DDCRC_DISCONNECTED;
       }
-#ifdef DONT_CHECK_EDID
-      else if (all_video_adapters_implement_drm) {
-         int d = (debug) ? 1 : -1;
-         if (!dref->drm_connector) {
-            // start_capture(DDCA_CAPTURE_STDERR);
-            rpt_vstring(0, "Internal error in %s at line %d in file %s. dref->drm_connector == NULL",
-                         __func__, __LINE__, __FILE__);
-            SYSLOG2(DDCA_SYSLOG_ERROR,
-                  "Internal error in %s at line %d in file %s. dref->drm_connector == NULL",
-                  __func__, __LINE__, __FILE__);
-            dbgrpt_display_ref(dref, true, 1);
-            rpt_nl();
-            report_sys_drm_connectors(true, 1);
-            // Null_Terminated_String_Array lines = end_capture_as_ntsa();
-            // for (int ndx=0; lines[ndx]; ndx++) {
-            //    LOGABLE_MSG(DDCA_SYSLOG_ERROR, "%s", lines[ndx]);
-            // }
-            // ntsa_free(lines, true);
-            // ddcrc = DDCRC_INTERNAL_ERROR;
-            ddcrc = DDCRC_OK;
-         }
 
-         else {
-            if (ddcrc == 0 && (validation_options&DREF_VALIDATE_EDID)) {
-               if (is_sysfs_reliable_for_busno(DREF_BUSNO(dref))) {
-                  int maxtries = 4;
-                  int sleep_millis = 500;
-                  for (int tryctr = 0; tryctr < maxtries; tryctr++) {
-                     if (tryctr > 0) {
-                        // usleep(MILLIS2NANOS(sleep_millis));
-                        DW_SLEEP_MILLIS(sleep_millis, "Reading edid from sysfs");
-                     }
-                     possibly_write_detect_to_status_by_dref(dref);
-                     if (!RPT_ATTR_EDID(d, NULL, "/sys/class/drm/", dref->drm_connector, "edid") ) {
-                        DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "RPT_ATTR_EDID failed. tryctr=%d", tryctr);
-                        ddcrc = DDCRC_DISCONNECTED;
-                     }
-                     else {
-                        DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "RPT_ATTR_EDID succeeded. tryctr=%d", tryctr);
-                        ddcrc = DDCRC_OK;
-                        break;
-                     }
-                  }
-               }
-               else {
-                  // may be wrong if bug in driver, edid persists after disconnection
-                  MSG_W_SYSLOG(DDCA_SYSLOG_WARNING,
-                        "is_sysfs_reliable_for_busno(%d) returned false.  Assuming EDID exists",
-                        DREF_BUSNO(dref));
-               }
-            }
-         }
-         if (ddcrc == 0 && ((validation_options&DREF_VALIDATE_AWAKE) && !allow_asleep)) {
-            if (dpms_check_drm_asleep_by_dref(dref))
-               ddcrc = DDCRC_DPMS_ASLEEP;
-         }
-      }
-#endif
    }
 
    DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc, "dref=%p=%s", dref, dref_reprx_t(dref));
@@ -860,85 +691,6 @@ ddc_enable_usb_display_detection(bool onoff) {
    DBGMSF(debug, "Done.     Returning %s", psc_name_code(rc));
    return rc;
 }
-
-
-#ifdef UNUSED
-/** Indicates whether USB displays are to be detected
- *
- *  @return true/false
- */
-bool
-ddc_is_usb_display_detection_enabled() {
-   return detect_usb_displays;
-}
-#endif
-
-
-
-#ifdef UNUSED
-/** Tests if communication working for a Display_Ref
- *
- *  @param  dref   display reference
- *  @return true/false
- */
-bool is_dref_alive(Display_Ref * dref) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "dref=%s", dref_repr_t(dref));
-   Display_Handle* dh = NULL;
-   Error_Info * erec = NULL;
-   bool is_alive = true;
-   if (dref->io_path.io_mode == DDCA_IO_I2C) {   // punt on DDCA_IO_USB for now
-      bool check_needed = true;
-      if (dref->drm_connector) {
-         char * status = NULL;
-         int depth = ( IS_DBGTRC(debug, TRACE_GROUP) ) ? 2 : -1;
-         RPT_ATTR_TEXT(depth,&status, "/sys/class/drm", dref->drm_connector, "status");
-         if (!streq(status, "connected"))  // WRONG: Nvidia driver always "disconnected", check edid instead
-            check_needed = false;
-         free(status);
-      }
-      if (check_needed) {
-         erec = ddc_open_display(dref, CALLOPT_WAIT, &dh);
-         assert(!erec);
-         Parsed_Nontable_Vcp_Response * parsed_nontable_response = NULL;  // vs interpreted ..
-         erec = ddc_get_nontable_vcp_value(dh, 0x10, &parsed_nontable_response);
-         // seen: -ETIMEDOUT, DDCRC_NULL_RESPONSE then -ETIMEDOUT, -EIO, DDCRC_DATA
-         // if (erec && errinfo_all_causes_same_status(erec, 0))
-         if (erec)
-            is_alive = false;
-         ERRINFO_FREE_WITH_REPORT(erec, IS_DBGTRC(debug, TRACE_GROUP));
-         ddc_close_display_wo_return(dh);
-      }
-   }
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, is_alive, "");
-   return is_alive;
-}
-
-
-/** Check all display references to determine if they are active.
- *  Sets or clears the DREF_ALIVE flag in the display reference.
- */
-void check_drefs_alive() {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "");
-   if (ddc_displays_already_detected()) {
-      GPtrArray * all_displays = ddc_get_all_display_refs();
-      for (int ndx = 0; ndx < all_displays->len; ndx++) {
-         Display_Ref * dref = g_ptr_array_index(all_displays, ndx);
-         bool alive = is_dref_alive(dref);
-         if (alive != (dref->flags & DREF_ALIVE) )
-            (void) dref_set_alive(dref, alive);
-         DBGTRC_NOPREFIX(debug, TRACE_GROUP, "dref=%s, is_alive=%s",
-                         dref_repr_t(dref), SBOOL(dref->flags & DREF_ALIVE));
-      }
-   }
-   else {
-      DBGTRC_NOPREFIX(debug, TRACE_GROUP, "displays not yet detected");
-   }
-   DBGTRC_DONE(debug, TRACE_GROUP, "");
-}
-#endif
-
 
 void init_ddc_displays() {
    RTTI_ADD_FUNC(ddc_async_scan);
