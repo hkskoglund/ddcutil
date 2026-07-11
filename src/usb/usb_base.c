@@ -326,7 +326,7 @@ usb_is_ignored_vid_pid_value(Vid_Pid_Value vidpid) {
 
 
 void
-init_usb_base() {
+init_usb_base(void) {
    RTTI_ADD_FUNC(usb_open_hiddev_device);
    RTTI_ADD_FUNC(usb_ignore_hiddevs);
    RTTI_ADD_FUNC(usb_is_ignored_hiddev);

@@ -99,7 +99,7 @@ GPtrArray * get_hiddev_device_names_using_filesys(void) {
  * Returns:       array of hiddev path names in /dev
  */
 GPtrArray *
-get_hiddev_device_names_using_udev() {
+get_hiddev_device_names_using_udev(void) {
    bool debug = false;
    if (debug) printf("(%s) Starting...\n", __func__);
 

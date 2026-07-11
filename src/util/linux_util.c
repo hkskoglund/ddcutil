@@ -348,7 +348,7 @@ intmax_t get_thread_id(void) {
  *
  *  \return  process number
  */
-intmax_t get_process_id()
+intmax_t get_process_id(void)
 {
    pid_t pid = syscall(SYS_getpid);
    return pid;

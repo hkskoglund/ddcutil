@@ -510,7 +510,7 @@ this function can be extended to use udev or other some other mechanisms to loca
 the hiddev directory.
  */
 char *
-usb_hiddev_directory() {
+usb_hiddev_directory(void) {
    return "/dev/usb";
 }
 

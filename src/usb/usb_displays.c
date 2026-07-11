@@ -453,7 +453,7 @@ void destroy_bus_open_error(gpointer p) {
  *  The result is cached in global variables usb_monitors and usb_open_errors.
  */
 GPtrArray *
-get_usb_monitor_list() {
+get_usb_monitor_list(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
@@ -637,7 +637,7 @@ GPtrArray * get_usb_open_errors(void) {
 
 
 void
-discard_usb_monitor_list() {
+discard_usb_monitor_list(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "usb_monitors=%p, usb_open_errors=%p", usb_monitors, usb_open_errors);
 
@@ -912,7 +912,7 @@ check_usb_monitor( char * device_name ) {
 
 
 void
-init_usb_displays() {
+init_usb_displays(void) {
    RTTI_ADD_FUNC(avoid_device_by_usb_interfaces_property_string);
    RTTI_ADD_FUNC(collect_vcp_reports);
    RTTI_ADD_FUNC(create_usb_monitor_info);
@@ -930,7 +930,7 @@ init_usb_displays() {
 
 
 void
-terminate_usb_displays() {
+terminate_usb_displays(void) {
     // discard_usb_monitor_list();   // unnecessary, already called
 }
 

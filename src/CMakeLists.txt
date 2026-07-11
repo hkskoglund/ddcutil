@@ -266,7 +266,7 @@ elseif(CMAKE_C_COMPILER_ID STREQUAL "GNU")
     -Wformat=2
     -Wstrict-prototypes
     -Wmissing-prototypes
-    #-Wold-style-definition
+    -Wold-style-definition
   )
   if(ENABLE_STRICT_WARNINGS)
     target_compile_options(core_internal PRIVATE -Werror)

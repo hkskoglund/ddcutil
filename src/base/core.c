@@ -1283,7 +1283,7 @@ end_capture(void) {
 
 
 Null_Terminated_String_Array
-end_capture_as_ntsa() {
+end_capture_as_ntsa(void) {
    char * result = end_capture();
    Null_Terminated_String_Array lines = strsplit(result, "\n");
    g_free(result);

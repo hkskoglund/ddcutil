@@ -1953,7 +1953,7 @@ init_ddc_packet_io_func_name_table(void) {
 
 
 void
-init_ddc_packet_io() {
+init_ddc_packet_io(void) {
    init_ddc_packet_io_func_name_table();
    g_mutex_init(&open_displays_mutex);
 

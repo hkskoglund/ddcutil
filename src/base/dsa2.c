@@ -1081,7 +1081,7 @@ void dsa2_report_internal_all(int depth) {
  *  Caller is responsible for freeing returned value
  */
 char *
-dsa2_stats_cache_file_name() {
+dsa2_stats_cache_file_name(void) {
    return xdg_cache_home_file("ddcutil", DSA_CACHE_FILENAME);
 }
 
@@ -1101,7 +1101,7 @@ dsa2_is_from_cache(Results_Table * rtable) {
  *  @return -errno if unable to open the stats file for writing
  */
 Status_Errno
-dsa2_save_persistent_stats() {
+dsa2_save_persistent_stats(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    int result = 0;
@@ -1202,7 +1202,7 @@ bye:
  *  @retval  0     success
  */
 Status_Errno
-dsa2_erase_persistent_stats() {
+dsa2_erase_persistent_stats(void) {
    bool debug = false;
    Status_Errno result = 0;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
@@ -1275,7 +1275,7 @@ cirb_parse_and_add(Circular_Invocation_Result_Buffer * cirb, char * segment) {
  *  @return  struct Error_Info if error, NULL if no error
  */
 Error_Info *
-dsa2_restore_persistent_stats() {
+dsa2_restore_persistent_stats(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    char * stats_fn = dsa2_stats_cache_file_name();
@@ -1458,7 +1458,7 @@ void test_one_logistic(int steps) {
 /** Initialize this file.
  */
 void
-init_dsa2() {
+init_dsa2(void) {
    RTTI_ADD_FUNC(dsa2_adjust_for_rcnt_successes);
    RTTI_ADD_FUNC(dsa2_erase_persistent_stats);
    RTTI_ADD_FUNC(dsa2_get_adjusted_sleep_mult);

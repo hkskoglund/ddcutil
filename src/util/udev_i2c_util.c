@@ -85,7 +85,7 @@ compare_udev_i2c_device_summary(const void * a, const void * b) {
  * Use #free_udev_device_summaries() to free the returned data structure.
  */
 GPtrArray *
-get_i2c_devices_using_udev() {
+get_i2c_devices_using_udev(void) {
    GPtrArray * summaries = summarize_udev_subsystem_devices("i2c-dev");
    assert(summaries);
 

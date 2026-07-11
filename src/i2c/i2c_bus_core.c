@@ -170,7 +170,7 @@ simple_rw_test(int busno) {
  *          NULL if no problem
  */
 Error_Info *
-i2c_all_relevant_i2c_buses_rw() {
+i2c_all_relevant_i2c_buses_rw(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "all_i2c_buses=%p", all_i2c_buses);
    GPtrArray * err_accumulator = NULL;

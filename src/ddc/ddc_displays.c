@@ -180,7 +180,7 @@ ddc_non_async_scan(GPtrArray * all_displays) {
  *  @return **GPtrArray of #Display_Ref instances
  */
 GPtrArray *
-ddc_get_all_display_refs() {
+ddc_get_all_display_refs(void) {
    // ddc_ensure_displays_detected();
    TRACED_ASSERT(all_display_refs);
    return all_display_refs;
@@ -265,7 +265,7 @@ ddc_get_display_count(bool include_invalid_displays) {
  *  @return **GPtrArray of #Bus_Open_Error.
  */
 GPtrArray *
-ddc_get_bus_open_errors() {
+ddc_get_bus_open_errors(void) {
    return display_open_errors;
 }
 
@@ -551,7 +551,7 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
  *  Does nothing if the list has already been initialized.
  */
 void
-ddc_ensure_displays_detected() {
+ddc_ensure_displays_detected(void) {
    bool debug = false || debug_locks;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
@@ -590,7 +590,7 @@ ddc_ensure_displays_detected() {
  *  - The list of display references recognized by the API is discarded.
  */
 void
-ddc_discard_detected_displays() {
+ddc_discard_detected_displays(void) {
    bool debug = false || debug_locks;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    // grab locks to prevent any opens?
@@ -661,7 +661,7 @@ ddc_validate_display_ref2(Display_Ref * dref, Dref_Validation_Options validation
  *  @return true/false
  */
 bool
-ddc_displays_already_detected()
+ddc_displays_already_detected(void)
 {
    bool debug = false;
    DBGTRC_EXECUTED(debug, TRACE_GROUP, "Returning %s", SBOOL(all_display_refs));

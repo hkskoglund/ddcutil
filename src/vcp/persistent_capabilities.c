@@ -61,7 +61,7 @@ static void dbgrpt_capabilities_hash0(int depth, const char * msg) {
 
 /** Deletes the capabilities cache file if it exists. */
 void
-delete_capabilities_file() {
+delete_capabilities_file(void) {
    bool debug = false;
    char * fn = capabilities_cache_file_name();
    if (fn && regular_file_exists(fn)) {
