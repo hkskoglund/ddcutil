@@ -197,19 +197,6 @@ static void probe_hidraw_device(char * devname, bool show_monitors_only,  int de
    // report_hid_report_item_list(report_item_list, d2);
    bool is_monitor = is_monitor_by_tokenized_hid_report_descriptor(report_item_list);
 
-#ifdef OLD
-   Hid_Report_Descriptor_Item * cur_item = report_item_list;
-   // Look at the first Usage Page item, is it USB Monitor?
-   while (cur_item) {
-      if (cur_item->btag == 0x04) {
-         if (cur_item->data == 0x80)
-            is_monitor = true;
-         break;
-      }
-      cur_item = cur_item->next;
-   }
-#endif
-
    rpt_vstring(d1, "%s a USB connected monitor",
                     (is_monitor) ? "Is" : "Not");
 

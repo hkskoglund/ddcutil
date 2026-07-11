@@ -58,39 +58,6 @@ const char* FMT_CODE_NAME_DETAIL_W_NL  = "VCP code 0x%02x (%-30s): %s\n";
 // VCP Feature Table inquiry
 //
 
-#ifdef OLD
-/* Checks if a feature is a table type feature, given
- * the VCP version of a monitor.
- *
- * For a handful of features, whether the feature is of
- * type Table varies based on the the VCP version. This
- * function encapsulates that check.
- *
- * Arguments:
- *    frec    pointer to VCP feature table entry
- *    dh      display handle of monitor
- *
- * Returns:
- *    true if the specified feature is a table feature,
- *    false if not
- */
-bool
-is_table_feature_by_dh(
-      VCP_Feature_Table_Entry *  frec,
-      Display_Handle *           dh)
-{
-   // bool debug = false;
-   bool result = false;
-   DDCA_MCCS_Version_Spec vcp_version = get_vcp_version_by_dh(dh);
-   DDCA_Version_Feature_Flags feature_flags = get_version_sensitive_feature_flags(frec, vcp_version);
-   assert(feature_flags);
-   result = (feature_flags & DDCA_TABLE);
-   // DBGMSF(debug, "returning: %d", result);
-   return result;
-}
-#endif
-
-
 #ifdef FUTURE
 // For possible future use - currently unused
 Public_Status_Code
@@ -411,13 +378,7 @@ get_raw_value_for_feature_metadata_dfm(
       dbgrpt_single_vcp_value(*pvalrec, 1);
    }
    if (ddc_excp) {
-#ifdef OLD
-      if (debug || IS_TRACING() || report_freed_exceptions) {
-         DBGMSG("Freeing exception:");
-         errinfo_report(ddc_excp, 1);
-      }
-      errinfo_free(ddc_excp);
-#endif
+
       ERRINFO_FREE_WITH_REPORT(ddc_excp, debug || IS_TRACING() || report_freed_exceptions);
    }
    return psc;

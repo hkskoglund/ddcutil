@@ -115,36 +115,6 @@ void validate_retcode_range_table(void) {
    }
 }
 
-#ifdef OLD
-/** This function is called by modules for specific status code ranges
- *  to register the explanation routines for their
- *  status codes.  It exists to avoid circular dependencies of includes.
- *
- *  @param  id           status code range id
- *  @param  finder_func  function to return #Status_Code_Info struct for a status code,
- *                       of type #Retcode_Description_Finder
- *  @param  finder_arg_is_modulated  if true, **finder_func** takes a modulated
- *                                   status code as an argument.  If false, it
- *                                   takes an unmodualted value.
- *
- * @remark
- * This function will be executed from module initialization functions, which are called
- * from main before the command line is parsed, so trace control not yet configured
- */
-void register_retcode_desc_finder(
-        Retcode_Range_Id           id,
-        Retcode_Description_Finder finder_func,
-        bool                       finder_arg_is_modulated)
-{
-   bool debug = false;
-   if (debug)
-      printf("(%s) registering callback description finder for range id %d, finder_func=%p, finder_arg_is_modulated=%s\n",
-            __func__, id, finder_func, bool_repr(finder_arg_is_modulated));
-   retcode_range_table[id].desc_finder = finder_func;
-   retcode_range_table[id].finder_arg_is_modulated = finder_arg_is_modulated;
-}
-#endif
-
 /** Shifts a status code in the RR_BASE range to a specified range.
  *
  * @param  rc        base status code to modulate

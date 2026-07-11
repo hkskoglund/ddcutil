@@ -126,13 +126,6 @@ typedef enum {
    CMD_FLAG_WATCH_DISPLAY_EVENTS
                         =  0x8000000000000000,
 
-
-#ifdef OLD
-   CMD_FLAG_TIMEOUT_I2C_IO         = 0x400000,  // UNUSED  --timeout-i2c-io
-   CMD_FLAG_REDUCE_SLEEPS          = 0x800000,  // --sleep-less, etc
-   CMD_FLAG_NODETECT                 = 0x0080,  // UNUSED
-#endif
-
 } Parsed_Cmd_Flags;
 
 typedef enum {

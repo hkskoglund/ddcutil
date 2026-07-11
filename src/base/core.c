@@ -1382,12 +1382,6 @@ void detect_stdout_stderr_redirection(void) {
    // MSG_W_SYSLOG(DDCA_SYSLOG_ERROR, "msg_to_syslog_only = false");
 
    if (debug) {
-#ifdef OLD
-   char * initsys = execute_shell_cmd_one_line_result("ps -p 1 -o comm=");
-   DBGF(debug, "Using init system: %s", initsys);
-   // need to check if initsys is a symbolic link and if so what it points to, use stat command
-   free(initsys);
-#endif
 
       char * s = realpath("/sbin/init", NULL);
       char * initsys = NULL;

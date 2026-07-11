@@ -154,48 +154,6 @@ Value_Name drm_property_flag_table[] = {
 };
 
 
-#ifdef OLD
-char * interpret_property_flags_r(uint32_t flags, char * buffer, int bufsz) {
-#ifdef OLD
-   interpret_named_flags_old(
-            drm_property_flag_table,
-            flags,
-            buffer,
-            bufsz,
-            ", ");      //        sepstr);
-#endif
-
-   interpret_named_flags(
-             flags,
-             drm_property_flag_table,
-             ", ",              // sepstr
-             buffer,
-             bufsz );
-
-   uint32_t extended_type = flags & DRM_MODE_PROP_EXTENDED_TYPE;
-   if (extended_type) {
-      char * extended_name = "other extended type";
-      if (extended_type == DRM_MODE_PROP_OBJECT)
-         extended_name = "DRM_MODE_PROP_OBJECT";
-      else if (extended_type == DRM_MODE_PROP_SIGNED_RANGE)
-         extended_name = "DRM_MODE_PROP_SIGNED_RANGE";
-      sbuf_append(buffer, bufsz, ", ", extended_name);
-   }
-   if (flags & DRM_MODE_PROP_ATOMIC)
-      sbuf_append(buffer, bufsz, ", ", "DRM_MODE_PROP_ATOMIC");
-   return buffer;
-
-}
-#endif
-
-#ifdef OLD
-char * interpret_property_flags_old(uint32_t flags) {
-   int bufsz = 150;
-   static char property_flags_string[150];
-   return interpret_property_flags_r(flags, property_flags_string, bufsz);
-}
-#endif
-
 #ifdef FRAGMENT
 
 char * vnt_interpret_flags(
@@ -488,18 +446,6 @@ void report_drmModeConnector( int fd, drmModeConnector * p, int depth) {
    rpt_vstring(d1, "%-20s %d",       "connector_type_id:", p->connector_type_id);
 
    rpt_vstring(d1, "%-20s %u",       "encoder_id", p->encoder_id);   // current encoder
-#ifdef OLD
-   rpt_vstring(d1, "%-20s %d",       "count_encoders", p->count_encoders);
-   buf[0] = '\0';
-   if (p->count_encoders > 0) {
-      strncpy(buf,  " -> ", 100);
-      for (int ndx = 0; ndx < p->count_encoders; ndx++) {
-         snprintf(buf+strlen(buf), 100-strlen(buf), "%d  ", p->encoders[ndx]);
-      }
-   }
-   rpt_vstring(d1, "%-20s %p%s",  "encoders", p->encoders, buf);
-#endif
-
    rpt_vstring(d1, "%-20s %d",  "count_encoders", p->count_encoders);
    join_ids(buf, bufsz, p->encoders, p->count_encoders);
    rpt_vstring(d1, "%-20s %p%s",  "encoders", p->encoders, buf);

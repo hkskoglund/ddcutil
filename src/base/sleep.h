@@ -29,39 +29,6 @@ void         report_sleep_stats(int depth);
 
 // Perform sleep
 
-#ifdef OLD
-void sleep_millis(int milliseconds);
-#endif
-
-#ifdef OLD
-void sleep_millis_with_trace(
-        int          milliseconds,
-        const char * func,
-        int          lineno,
-        const char * filename,
-        const char * message);
-
-#define SLEEP_MILLIS_TRACEABLE(_millis, _msg) \
-   sleep_millis_with_trace(_millis, __func__, __LINE__, __FILE__, _msg)
-#endif
-
-#ifdef OLD
-#define SLEEP_MILLIS_WITH_SYSLOG(_millis, _msg) \
-   do { \
-      sleep_millis_with_syslog(DDCA_SYSLOG_NOTICE, __func__, __LINE__, __FILE__, _millis, _msg); \
-   } while(0)
-#define SLEEP_MILLIS_WITH_SYSLOG2(_syslog_level, _millis, _msg) \
-   do { \
-      sleep_millis_with_syslog(_syslog_level, __func__, __LINE__, __FILE__, _millis, _msg); \
-   } while(0)
-void sleep_millis_with_syslog(DDCA_Syslog_Level level, const char * func, int line, const char * file, uint millis, const char * msg);
-#endif
-
-#ifdef OLD
-void sleep_millis_with_syslog(DDCA_Syslog_Level level, const char * func, int line, const char * file, uint millis, const char * msg);
-#endif
-
-
 typedef enum {
    SLEEP_OPT_NONE      = 0,
    SLEEP_OPT_TRACEABLE = 1,

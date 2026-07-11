@@ -1640,24 +1640,6 @@ format_feature_detail_x14_select_color_preset(
          sl_msg = "Invalid SL value";
          ok = false;
       }
-#ifdef OLD
-      switch (code_info->sl) {
-      case 0x01:  sl_msg = "sRGB";             break;
-      case 0x02:  sl_msg = "Display Native";   break;
-      case 0x03:  sl_msg = "4000 K";           break;
-      case 0x04:  sl_msg = "5000 K";           break;
-      case 0x05:  sl_msg = "6500 K";           break;
-      case 0x06:  sl_msg = "7500 K";           break;
-      case 0x07:  sl_msg = "8200 K";           break;
-      case 0x08:  sl_msg = "9300 K";           break;
-      case 0x09:  sl_msg = "10000 K";           break;
-      case 0x0a:  sl_msg = "11500 K";           break;
-      case 0x0b:  sl_msg = "User 1";           break;
-      case 0x0c:  sl_msg = "User 2";           break;
-      case 0x0d:  sl_msg = "User 3";           break;
-      default:    sl_msg = "Invalid SL value"; ok = false;
-#endif
-
    }
    else {
       switch (code_info->sl) {

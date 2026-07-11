@@ -740,50 +740,6 @@ errinfo_causes_string(Error_Info * erec) {
 
    DBGF(debug, "Done.  Returning: |%s|", result);
    return result;
-
-#ifdef OLD
-   GString * gs = g_string_new(NULL);
-
-   if (erec) {
-      assert(memcmp(erec->marker, ERROR_INFO_MARKER, 4) == 0);
-
-      bool first = true;
-
-      int ndx = 0;
-      while (ndx < erec->cause_ct) {
-         int this_psc = erec->causes[ndx]->status_code;
-         int cur_ct = 1;
-
-         for (int i = ndx+1; i < erec->cause_ct; i++) {
-            if (erec->causes[i]->status_code != this_psc)
-               break;
-            cur_ct++;
-         }
-
-         if (first)
-            first = false;
-         else
-            g_string_append(gs, ", ");
-         if (errinfo_name_func)
-            g_string_append(gs, errinfo_name_func(this_psc));
-         else {
-            char buf[20];
-            snprintf(buf, 20, "%d",this_psc);
-            buf[19] = '\0';
-            g_string_append(gs, buf);
-         }
-         if (cur_ct > 1)
-            g_string_append_printf(gs, "(%d)", cur_ct);
-         ndx += cur_ct;
-      }
-   }
-
-   char * result = gs->str;
-   g_string_free(gs, false);
-
-   // DBGMSF(debug, "Done.  Returning: |%s|", result);
-   return result;
-#endif
 }
 
 

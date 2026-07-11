@@ -156,18 +156,6 @@ static void report_hid_field(Parsed_Hid_Field * hf, int depth) {
 
 
    char * ucode_name = NULL;
-#ifdef OLD
-   if (hf->extended_usage) {
-      ucode_name = devid_usage_code_name_by_extended_id(hf->extended_usage);
-      if (!ucode_name)
-         ucode_name = "(Unrecognized usage code)";
-   }
-   else
-      ucode_name = "WARNING: No usage specified for field";
-   rpt_vstring(d1, "%-20s:  0x%08x  %s", "Extended Usage",
-                   hf->extended_usage,
-                   ucode_name);
-#endif
 
    if (!hf->extended_usages && !hf->min_extended_usage && !hf->max_extended_usage) {
       rpt_vstring(d1, "WARNING: No usage specified for field");
@@ -689,33 +677,6 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
 
             // add this item/field to current report
             add_report_field(hr, hf);
-#ifdef OLD
-            int field_index = hr->hid_fields->len - 1;  // field number within report
-
-            // if multiple usages, does this apply to fields within report or
-            // occurrences within field ???
-
-            // WRONG!
-            if (cur_locals->usages && cur_locals->usages->len > 0) {
-               int usagect = cur_locals->usages->len;
-               int usagendx = (field_index < usagect) ? field_index : usagect-1;
-               uint32_t this_usage = g_array_index(cur_locals->usages, uint32_t, usagendx);
-               hf->extended_usage = extended_usage(cur_globals->usage_page,
-                                                   this_usage,
-                                                   cur_locals->usage_bsize_bytect); // or 0  to use heuristic
-               if (debug) {
-                  printf("(%s) item 0x%02x, usagect=%d, usagendx=%d, this_usage=0x%04x\n", __func__,
-                         item->btag, usagect, usagendx, this_usage);
-               }
-            }
-            else {
-               // message unnecessary here, warning will be issued by report_parsed_hid_report()
-               if (debug) {
-                  printf("(%s) Tag 0x%02x, Report id: %d  0x%02x: No usage values in cur_locals\n",
-                         __func__, item->btag, report_id, report_id);
-               }
-            }
-#endif
 
             if ( ( cur_locals->usage_minimum && !cur_locals->usage_maximum) ||
                  (!cur_locals->usage_minimum &&  cur_locals->usage_maximum) )

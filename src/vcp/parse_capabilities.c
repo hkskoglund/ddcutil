@@ -899,23 +899,6 @@ bool parsed_capabilities_supports_table_commands(Parsed_Capabilities * pcaps) {
 // Tests
 //
 
-#ifdef OLD
-void test_segment(char * text) {
-   char * start = text;
-   int len   = strlen(text);
-   Capabilities_Segment * capseg = next_capabilities_segment(start, len);
-   free(capseg);      // it's just a test function, but avoid coverity flagging memory leak
-}
-
-
-void test_segments(void) {
-   test_segment("vcp(10 20)");
-   test_segment("vcp(10 20)abc");
-   test_segment("vcp(10 20 30( asdf ))x");
-}
-#endif
-
-
 void test_parse_caps(void) {
    Parsed_Capabilities * pcaps = parse_capabilities_string(test_cap_strings[0]);
    dbgrpt_parsed_capabilities(pcaps,0);

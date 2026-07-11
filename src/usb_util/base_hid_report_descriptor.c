@@ -58,69 +58,6 @@ static Ptr_Pair item_flag_names(uint16_t flags) {
    return item_flag_names_r(flags, b1, 80, b2, 80);
 }
 
-
-
-#ifdef OLD
-static void dump_unit(unsigned int data, unsigned int len)
-{
-   char *systems[5] = { "None", "SI Linear", "SI Rotation",
-         "English Linear", "English Rotation" };
-
-   char *units[5][8] = {
-      { "None", "None", "None", "None", "None",
-            "None", "None", "None" },
-      { "None", "Centimeter", "Gram", "Seconds", "Kelvin",
-            "Ampere", "Candela", "None" },
-      { "None", "Radians",    "Gram", "Seconds", "Kelvin",
-            "Ampere", "Candela", "None" },
-      { "None", "Inch",       "Slug", "Seconds", "Fahrenheit",
-            "Ampere", "Candela", "None" },
-      { "None", "Degrees",    "Slug", "Seconds", "Fahrenheit",
-            "Ampere", "Candela", "None" },
-   };
-
-   unsigned int i;
-   unsigned int sys;
-   int earlier_unit = 0;
-
-   /* First nibble tells us which system we're in. */
-   sys = data & 0xf;
-   data >>= 4;
-
-   if (sys > 4) {
-      if (sys == 0xf)
-         printf("System: Vendor defined, Unit: (unknown)\n");
-      else
-         printf("System: Reserved, Unit: (unknown)\n");
-      return;
-   } else {
-      printf("System: %s, Unit: ", systems[sys]);
-   }
-   for (i = 1 ; i < len * 2 ; i++) {
-      char nibble = data & 0xf;
-      data >>= 4;
-      if (nibble != 0) {
-         if (earlier_unit++ > 0)
-            printf("*");
-         printf("%s", units[sys][i]);
-         if (nibble != 1) {
-            /* This is a _signed_ nibble(!) */
-
-            int val = nibble & 0x7;
-            if (nibble & 0x08)
-               val = -((0x7 & ~val) + 1);
-            printf("^%d", val);
-         }
-      }
-   }
-   if (earlier_unit == 0)
-      printf("(None)");
-   printf("\n");
-}
-
-#endif
-
-
 static char * unit_name_r(unsigned int data, unsigned int len, char * buf, int bufsz)
 {
    assert(bufsz >= 80);

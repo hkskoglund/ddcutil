@@ -150,29 +150,6 @@ static Device_Id_Xref * device_xref_new(Byte * raw_edid) {
    return xref;
 }
 
-#ifdef OLD
-/** Returns the #Device_Id_Xref for the specified EDID value.
- *  If the #Device_Id_Xref does not already exist, it is created
- *
- *  \param  raw_edid pointer 128 byte EDID
- *  \return pointer to #Device_Id_Xref
- */
-Device_Id_Xref * device_xref_get(Byte * raw_edid) {
-   if (!device_xref)
-      device_xref_init();
-
-   Device_Id_Xref * xref = device_xref_find_by_edid(raw_edid);
-   if (!xref) {
-      xref = device_xref_new(raw_edid);
-      g_ptr_array_add(device_xref, xref);
-   }
-   // else
-   //    DBGMSG("Found Device_Id_Xref %p for edid ...%s", xref, xref->edid_tag);
-   return xref;
-}
-#endif
-
-
 /** Find the #Device_Id_Xref for the specified I2C bus number
  *
  * \param  busno  I2C bus number

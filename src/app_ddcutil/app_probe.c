@@ -103,11 +103,7 @@ void app_probe_display_by_dh(Display_Handle * dh)
       f0printf(fout, "\n\nComparing declared capabilities to observed features...\n");
       Bit_Set_256 features_declared =
             get_parsed_capabilities_feature_ids(pcaps, /*readable_only=*/true);
-#ifdef OLD
-      char * s0 = bbf_to_string(features_declared);
-      f0printf(fout, "\nReadable features declared in capabilities string: %s\n", s0);
-      free(s0);
-#endif
+
       f0printf(fout, "\nReadable features declared in capabilities string: %s\n",
                      bs256_to_string_t(features_declared, "x", ", "));
 

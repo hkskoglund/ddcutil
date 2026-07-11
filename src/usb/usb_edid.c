@@ -302,24 +302,6 @@ get_fallback_hiddev_edid(int fd, struct hiddev_devinfo * dev_info) {
             // result = NULL;   // for testing - both i2c and X11 methods work
          }
          else {    // ADL
-#ifdef OLD
-            Display_Ref * dref = adlshim_find_display_by_mfg_model_sn(
-                                    NULL,              // mfg_id
-                                    model_sn->model,
-                                    model_sn->sn);
-            parsed_edid = adlshim_get_parsed_edid_by_dref(dref);
-            DDCA_Adlno adlno = adlshim_find_adlno_by_mfg_model_sn(
-                                    NULL,              // mfg_id
-                                    model_sn->model,
-                                    model_sn->sn);
-            if (adlno.iAdapterIndex >= 0)   {    //  {-1,-1} means unset
-               parsed_edid = adlshim_get_parsed_edid_by_adlno(adlno.iAdapterIndex, adlno.iDisplayIndex);
-               edid_source = "ADL";
-                  // G_STRLCPY(parsed_edid->edid_source, "ADL", EDID_SOURCE_FIELD_SIZE);
-            }
-            // memory leak: not freeing dref because don't want to clobber parsed_edid
-            // need to review Display_Ref lifecycle
-#endif
             PROGRAM_LOGIC_ERROR("ADL implementation removed");
          }
       }

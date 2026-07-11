@@ -202,13 +202,7 @@ static void probe_open_device_using_libdrm(int fd, int depth) {
       rpt_vstring(d1, "Device information:");
       rpt_vstring(d2, "bustype:                %d - %s",
             ddev->bustype, drm_bus_type_name(ddev->bustype));
-#ifdef OLD
-      rpt_vstring(d2, "bus,dev,domain,func: %d, %d, %d, %d",
-            ddev->businfo.pci->bus,
-            ddev->businfo.pci->dev,
-            ddev->businfo.pci->domain,
-            ddev->businfo.pci->func);
-#endif
+
       snprintf(busid2, sizeof(busid2), "%s:%04x:%02x:%02x.%d",
             drm_bus_type_name(ddev->bustype),
             ddev->businfo.pci->domain,

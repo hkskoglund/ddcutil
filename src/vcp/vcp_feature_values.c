@@ -96,32 +96,6 @@ void dbgrpt_single_vcp_value(
    }
 }
 
-
-#ifdef OLD   // has been merged into dbgrpt_single_vcp_value()
-void report_single_vcp_value(
-      Single_Vcp_Value * valrec,
-      int depth) {
-   int d1 = depth+1;
-   rpt_vstring(depth, "Single_Vcp_Value at %p:", valrec);
-   rpt_vstring(d1, "opcode=0x%02x, value_type=%s (0x%02x)",
-                   valrec->opcode, vcp_value_type_id(valrec->value_type), valrec->value_type);
-   if (valrec->value_type == DDCA_NON_TABLE_VCP_VALUE) {
-      rpt_vstring(d1, "mh=0x%02x, ml=0x%02x, sh=0x%02x, sl=0x%02x",
-                      valrec->val.nc.mh, valrec->val.nc.ml, valrec->val.nc.sh, valrec->val.nc.sl);
-      rpt_vstring(d1, "max_val=%d (0x%04x), cur_val=%d (0x%04x)",
-                      valrec->val.c.max_val,
-                      valrec->val.c.max_val,
-                      valrec->val.c.cur_val,
-                      valrec->val.c.cur_val);
-   }
-   else {
-      assert(valrec->value_type == DDCA_TABLE_VCP_VALUE);
-      rpt_hex_dump(valrec->val.t.bytes, valrec->val.t.bytect, d1);
-   }
-}
-#endif
-
-
 // must be #define, not const int, since used in buffer declaration
 #define SUMMARIZE_SINGLE_VCP_VALUE_BUFFER_SIZE  101
 // to expose an int rather than a define in the header file

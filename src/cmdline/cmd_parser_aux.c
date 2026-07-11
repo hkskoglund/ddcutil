@@ -309,55 +309,6 @@ static VCP_Feature_Subset find_subset(char * name, int cmd_id) {
    return result;
 }
 
-#ifdef OLD
-bool parse_feature_id_or_subset(char * val, int cmd_id, Feature_Set_Ref * fsref) {
-   bool debug = false;
-   bool ok = true;
-   VCP_Feature_Subset subset_id = find_subset(val, cmd_id);
-   if (subset_id != VCP_SUBSET_NONE)
-      fsref->subset = subset_id;
-   else {
-     Byte feature_hexid = 0;   // temp
-     ok = any_one_byte_hex_string_to_byte_in_buf(val, &feature_hexid);
-     if (ok) {
-        fsref->subset = VCP_SUBSET_SINGLE_FEATURE;
-        fsref->specific_feature = feature_hexid;
-        bs256_insert(fsref->features, feature_hexid);     // for future
-     }
-   }
-   DBGMSF(debug, "Returning: %s", sbool(ok));
-   if (ok && debug)
-      dbgrpt_feature_set_ref(fsref, 0);
-   return ok;
-}
-
-bool parse_feature_ids(char ** vals, int vals_ct, int cmd_id, Feature_Set_Ref * fsref) {
-   bool debug = false;
-   DBGMSF(debug, "Starting. vals_ct=%d, cmd_id=%d, fsref=%p", vals_ct, cmd_id, fsref);
-   bool ok = true;
-   assert(cmd_id == CMDID_GETVCP || cmd_id == CMDID_VCPINFO);
-   assert(vals_ct > 0);
-   fsref->subset = VCP_SUBSET_NONE;
-   for (int ndx = 0; ndx < vals_ct; ndx++) {
-      Byte feature_hexid = 0;   // temp
-      ok = any_one_byte_hex_string_to_byte_in_buf(vals[ndx], &feature_hexid);
-      DBGMSF(debug, "vals[ndx]=%s, ok=%s, feature_hexid=0x%02x", vals[ndx], sbool(ok), feature_hexid);
-      if (ok) {
-         fsref->features = bs256_insert(fsref->features, feature_hexid);
-      }
-   }
-   if (ok)
-      fsref->subset = VCP_SUBSET_MULTI_FEATURES;
-
-   DBGMSF(debug, "Returning: %s", sbool(ok));
-   if (ok && debug)
-      dbgrpt_feature_set_ref(fsref, 0);
-
-   return ok;
-}
-#endif
-
-
 Feature_Set_Ref * parse_feature_ids_or_subset(int cmd_id, char **vals, int vals_ct) {
    bool debug = false;
    DBGMSF(debug, "cmd_id=%d, vals[0]=%s, vals_ct=%d", cmd_id, vals[0], vals_ct);
@@ -500,46 +451,6 @@ char * commands_list_help =
 #endif
        "   discard (all|capabilities|dsa) cache(s) Delete cache files\n"
        "   traceable-functions                     List traceable functions\n";
-
-#ifdef OLD
-char * command_argument_help =
-       "Command Arguments\n"
-       "  getvcp, vcpinfo:\n"
-       "    <feature-code-or-group> can be any of the following:\n"
-       "      - the hex feature code for a specific feature, with or without a leading 0x,\n"
-       "        e.g. 10 or 0x10\n"
-       "      - KNOWN        - all feature codes known to ddcutil\n"
-       "      - ALL          - like KNOWN, but implies --show-unsupported\n"
-       "      - SCAN         - scan all feature codes 0x00..0xff\n"
-       "      - COLOR        - all color related feature codes\n"
-       "      - PROFILE      - color related codes for profile management\n"
-       "      - LUT          - LUT related features\n"
-       "      - AUDIO        - audio features\n"
-       "      - WINDOW       - window operations (e.g. PIP)\n"
-       "      - TV           - TV related settings\n"
-       "      - PRESET       - MCCS codes classed as PRESET\n"
-       "      - MANUFACTURER - manufacturer specific codes\n"
-       "      - MFG          - same as MANUFACTURER\n"
-       "      - TABLE        - Table type features\n"
-       "      - SCONT        - simple Continuous features\n"
-       "      - CCONT        - complex Continuous features\n"
-       "      - CONT         - all Continuous features\n"
-       "      - SNC          - simple Non-Continuous features\n"
-       "      - CNC          - complex Non-Continuous features, using multiple bytes\n"
-       "      - NC_WO        - write/only Non-Continuous features\n"
-       "      - NC_CONT      - features classed as NC having a continuous subrange\n"
-       "      - NC           - all Non-Continuous features\n"
-       "    Keywords can be abbreviated to the first 3 characters.\n"
-       "    Case is ignored.  e.g. \"COL\", \"pro\"\n"
-       "\n"
-       "  setvcp:\n"
-       "    <feature-code>: hexadecimal feature code, with or without a leading 0x,\n"
-       "       e.g. 10 or 0x10\n"
-       "    [+|-] optionally indicate a relative value change, must be surrounded by blanks\n"
-       "    <new-value>: a decimal number in the range 0..255, or a single byte hex value,\n"
-       "       e.g. 0x80\n"
-      ;
-#endif
 
 char * monitor_selection_option_help =
        "Monitor Selection:\n"

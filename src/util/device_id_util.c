@@ -659,12 +659,7 @@ static void load_file_lines(Device_Id_Type id_type, GPtrArray * all_lines) {
           }
 
           else if ( streq(tagbuf,"HUT") ) {
-#ifdef OLD
-             hid_usages_table = mlm_create(
-                                                    hid_usages_table0.table_name,
-                                                    hid_usages_table0.levels,
-                                                    hid_usages_table0.level_detail);
-#endif
+
              MLM_Level hut_level_desc[] = {
                    {"usage page", 20, 0, NULL},
                    {"usage_id",   20, 0, NULL}

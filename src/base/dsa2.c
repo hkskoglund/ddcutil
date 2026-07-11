@@ -773,19 +773,6 @@ dsa2_adjust_for_rcnt_successes(Results_Table * rtable) {
    int most_recent_step = latest_values[last_value_pos].required_step;
    int most_recent_tryct = latest_values[last_value_pos].tryct;
 
-#ifdef OLD
-   char  b[900]; b[0] = '\0';
-   if ( IS_DBGTRC(debug, DDCA_TRC_NONE) ) {
-      for (int ndx = 0; ndx < actual_lookback; ndx++) {
-         g_snprintf(b + strlen(b), 900-strlen(b), "%s{tryct:%d,reqd step:%d,%ld}",
-             (ndx > 0) ? ", " : "",
-             latest_values[ndx].tryct, latest_values[ndx].required_step,
-             latest_values[ndx].epoch_seconds);
-      }
-   }
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "busno=%d, actual_lookback = %d, latest_values:%s",
-         rtable->busno, actual_lookback, b);
-#endif
    if ( IS_DBGTRC(debug, DDCA_TRC_NONE) ) {
       GPtrArray * svals = g_ptr_array_new_with_free_func(g_free);
       for (int ndx = 0; ndx < actual_lookback; ndx++) {
@@ -1146,24 +1133,11 @@ dsa2_save_persistent_stats() {
    fprintf(stats_file, "* DEV  /dev/i2c device\n");
    fprintf(stats_file, "* EC   EDID check sum byte\n");
    fprintf(stats_file, "* C    current step\n");
-#ifdef OLD
-   if (format_id == 1) {
-      fprintf(stats_file, "* L    lookback\n");
-      fprintf(stats_file, "* I    interval remaining\n");
-      fprintf(stats_file, "* M    minimum ok step\n");
-      fprintf(stats_file, "* F    found failure step\n");
-      fprintf(stats_file, "* Values {epoch_seconds, try_ct, required_step}\n");
-      fprintf(stats_file, "* DEV EC C L I M F Values\n");
-   }
-   else {
-#endif
-      fprintf(stats_file, "* I    interval remaining\n");
-      fprintf(stats_file, "* L    current lookback\n");
-      fprintf(stats_file, "* DEV EC C I L Values\n");
-      fprintf(stats_file, "* Values {tries required, step, epoch seconds}\n");
-#ifdef OLD
-   }
-#endif
+
+   fprintf(stats_file, "* I    interval remaining\n");
+   fprintf(stats_file, "* L    current lookback\n");
+   fprintf(stats_file, "* DEV EC C I L Values\n");
+   fprintf(stats_file, "* Values {tries required, step, epoch seconds}\n");
 
    for (int ndx = 0; ndx <= I2C_BUS_MAX; ndx++) {
       if (results_tables[ndx]) {

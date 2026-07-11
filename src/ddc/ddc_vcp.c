@@ -856,16 +856,6 @@ ddc_set_vcp_value(
          SIMPLE_DECORATED_SYSLOGF(true, LOG_WARNING, "%s", s);
          free(s);
 
-#ifdef OLD
-         if (!is_rereadable_feature(dh, vrec->opcode) )
-            f0printf(verbose_msg_dest, ""
-                  "Feature 0x%02x does not support verification\n", vrec->opcode);
-         else
-            f0printf(verbose_msg_dest,
-                  "Feature 0x%02x, value 0x%02x does not support verification\n",
-                  vrec->opcode,
-                  vrec->val.c_nc.sl);
-#endif
       }
    }
 

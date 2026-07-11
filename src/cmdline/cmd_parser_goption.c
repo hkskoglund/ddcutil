@@ -539,40 +539,6 @@ static bool parse_watch_mode(
    return ok;
 }
 
-
-#ifdef OLD
-static bool parse_sleep_multiplier0(
-      const char*  sleep_multiplier_work,
-      Parsed_Cmd*  parsed_cmd,
-      GPtrArray*   errmsgs)
-{
-   bool debug = false;
-   bool arg_ok = false;
-
-   if (sleep_multiplier_work) {
-      DBGMSF(debug, "sleep_multiplier_work = |%s|", sleep_multiplier_work);
-      float multiplier = 0.0f;
-      arg_ok = str_to_float(sleep_multiplier_work, &multiplier);
-      if (arg_ok) {
-         if (multiplier < 0.0f || multiplier >= 100.0)
-            arg_ok = false;
-         // if (parsed_cmd->parser_mode == MODE_DDCUTIL && multiplier == 0.0f)
-         //    arg_ok = false;
-      }
-
-      if (!arg_ok) {
-         EMIT_PARSER_ERROR(errmsgs, "Invalid sleep-multiplier: %s", sleep_multiplier_work );
-      }
-      else {
-         parsed_cmd->sleep_multiplier = multiplier;
-         parsed_cmd->flags |= CMD_FLAG_EXPLICIT_SLEEP_MULTIPLIER;
-      }
-   }
-   return arg_ok;
-}
-#endif
-
-
 static void unhide_options(GOptionEntry * options) {
    GOptionEntry * cur = options;
    for (;cur->long_name;  cur++) {
@@ -1122,14 +1088,6 @@ parse_command(
          {NULL},
    };
 
-#ifdef OLD
-   GOptionEntry libddcutil_only_options[] = {
-         {"disable-api", '\0', G_OPTION_FLAG_HIDDEN,
-                              G_OPTION_ARG_NONE, &disable_api, "Completely disable API", NULL },
-         {NULL},
-   };
-#endif
-
    GOptionEntry initial_options[] = {
          // Output control
          {"verbose", 'v',  G_OPTION_FLAG_NO_ARG,
@@ -1520,11 +1478,7 @@ parse_command(
    }
    g_option_group_add_entries(all_options, common_options);
    g_option_group_add_entries(all_options, preparser_options);
-#ifdef OLD
-   if (parser_mode == MODE_LIBDDCUTIL) {
-      g_option_group_add_entries(all_options, libddcutil_only_options);
-   }
-#endif
+
 #ifndef FUTURE
    g_option_group_add_entries(all_options, debug_options);
 #endif
@@ -1768,10 +1722,6 @@ parse_command(
    SET_CMDFLAG(CMD_FLAG_THREAD_ID_TRACE,   thread_id_trace_flag);
    SET_CMDFLAG(CMD_FLAG_PROCESS_ID_TRACE,  process_id_trace_flag);
    SET_CMDFLAG(CMD_FLAG_VERIFY,            verify_flag);
-#ifdef OLD
-   SET_CMDFLAG(CMD_FLAG_NODETECT,          nodetect_flag);
-   SET_CMDFLAG(CMD_FLAG_ASYNC_I2C_CHECK,   async_check_i2c_flag);
-#endif
    SET_CMDFLAG(CMD_FLAG_REPORT_FREED_EXCP, report_freed_excp_flag);
    SET_CMDFLAG(CMD_FLAG_NOTABLE,           notable_flag);
    SET_CMDFLAG(CMD_FLAG_SHOW_UNSUPPORTED,  show_unsupported_flag);
@@ -1784,10 +1734,6 @@ parse_command(
    SET_CMDFLAG(CMD_FLAG_ENABLE_USB,        enable_usb_flag);
 #endif
    SET_CMDFLAG(CMD_FLAG_EDP_ALWAYS_LAPTOP, edp_always_laptop_flag);
-#ifdef OLD
-   SET_CMDFLAG(CMD_FLAG_TIMEOUT_I2C_IO,    timeout_i2c_io_flag);
-   SET_CMDFLAG(CMD_FLAG_REDUCE_SLEEPS,     reduce_sleeps_flag);
-#endif
    SET_CMDFLAG(CMD_FLAG_DSA2,              enable_dsa2_flag);
    SET_CMDFLAG(CMD_FLAG_DEFER_SLEEPS,      deferred_sleep_flag);
 
@@ -1945,33 +1891,6 @@ parse_command(
       parsing_ok &= ok;
       FREE(i2c_source_addr_work);
    }
-
-#ifdef OLD
-   if (i1_work) {
-      bool ok = parse_int_work(i1_work, &parsed_cmd->i1, errmsgs);
-      if (ok)
-         parsed_cmd->flags2 = parsed_cmd->flags2 | CMD_FLAG2_I1_SET;
-      parsing_ok &= ok;
-      FREE(i1_work);
-   }
-
-   if (i2_work) {
-      bool ok = parse_int_work(i2_work, &parsed_cmd->i2, errmsgs);
-      if (ok)
-         parsed_cmd->flags2 = parsed_cmd->flags2 | CMD_FLAG2_I2_SET;
-      parsing_ok &= ok;
-      FREE(i2_work);
-   }
-
-   if (i3_work) {
-      bool ok = parse_int_work(i3_work, &parsed_cmd->i3, errmsgs);
-      if (ok)
-         parsed_cmd->flags2 = parsed_cmd->flags2 | CMD_FLAG2_I3_SET;
-      parsing_ok &= ok;
-      FREE(i3_work);
-   }
-#endif
-
 
 #define SET_CMDFLAG_I(_n) \
       do { \

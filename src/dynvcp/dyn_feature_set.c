@@ -345,7 +345,6 @@ static bool test_show_feature(
 }
 
 
-// #ifdef OLD
 /** Given a feature set id for a named feature set (i.e. other than
  *  #VCP_Subset_Single_Feature), creates a #VCP_Feature_Set containing
  *  the features in the set.
@@ -710,15 +709,7 @@ create_vcp_feature_set_from_feature_set_ref(
                              feature_set_flag_names_t(flags));
 
     struct vcp_feature_set * fset = NULL;
-#ifdef OLD
-    if (fsref->subset == VCP_SUBSET_SINGLE_FEATURE) {
-       // fset = create_single_feature_set_by_hexid(fsref->specific_feature, flags & FSF_FORCE);
-       int feature_code = bs256_first_bit_set(fsref->features);
-       assert(feature_code >= 0);
-       fset = create_single_feature_set_by_hexid((Byte)feature_code, flags & FSF_FORCE);
-    }
-    else if (fsref->subset == VCP_SUBSET_MULTI_FEATURES) {
-#endif
+
     if (fsref->subset == VCP_SUBSET_SINGLE_FEATURE ||
         fsref->subset == VCP_SUBSET_MULTI_FEATURES)
     {

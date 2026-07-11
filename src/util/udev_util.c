@@ -545,36 +545,6 @@ void dbgrpt_udev_event_basic_detail(const Udev_Event_Detail * detail, int depth)
    rpt_vstring(d1, "attr_name:       %s", detail->attr_name);
 }
 
-
-#ifdef OLD
-
-// use RPT_ATTR_TEXT(depth, return value loc, syspath, "status") instead
-
-// Read sysfs "status" file for a DRM connector
-const char* get_connector_status(const char *syspath) {
-    static char status[32];
-    char path[512];
-    snprintf(path, sizeof(path), "%s/status", syspath);
-
-    FILE *f = fopen(path, "r");
-    if (!f) return "unknown";
-
-    if (fgets(status, sizeof(status), f)) {
-        // Strip newline
-        status[strcspn(status, "\n")] = 0;
-        fclose(f);
-        return status;
-    }
-
-    fclose(f);
-    return "unknown";
-}
-
-// RPT_ATTR_TEXT(depth, <value_loc>, syspath, "status");
-
-#endif
-
-
 void dbgrpt_udev_device_by_function_call(struct udev_device * dev, int depth) {
    int d0 = depth;
 

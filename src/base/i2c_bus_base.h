@@ -33,9 +33,6 @@ extern bool primitive_sysfs;
 // #define I2C_BUS_LAPTOP                (I2C_BUS_EDP|I2C_BUS_LVDS) ///< bus associated with laptop display
 #define I2C_BUS_LAPTOP                   (I2C_BUS_LVDS_OR_EDP | I2C_BUS_APPARENT_LAPTOP)
 #define I2C_BUS_DISPLAYLINK              0x0008
-#ifdef OLD
-#define I2C_BUS_SYSFS_UNRELIABLE         0x----
-#endif
 #define I2C_BUS_SYSFS_KNOWN_RELIABLE     0x0010
 #define I2C_BUS_INITIAL_CHECK_DONE       0x0020
 #define I2C_BUS_DDC_DISABLED             0x0040

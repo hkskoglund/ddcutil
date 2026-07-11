@@ -899,21 +899,6 @@ check_usb_monitor( char * device_name ) {
 
    DBGMSF(debug, "Examining device: %s", device_name);
    bool result = false;
-
-#ifdef OLD
-   if (is_possible_monitor_by_hiddev_name(device_name))  {
-      // only check if a HID device that isn't a mouse or keyboard
-      int fd = open(device_name, O_RDONLY);
-      if (fd < 1) {
-         if (ol >= DDCA_OL_VERBOSE)
-            printf("Unable to open device %s: %s\n", device_name, strerror(errno));
-      }
-      else {
-         result = is_hiddev_monitor(fd);
-      }
-      close(fd);
-   }
-#endif
    result = is_possible_monitor_by_hiddev_name(device_name);
 
    if (ol >= DDCA_OL_VERBOSE) {

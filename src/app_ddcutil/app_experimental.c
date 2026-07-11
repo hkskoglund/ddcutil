@@ -86,9 +86,6 @@ report_experimental_options(Parsed_Cmd * parsed_cmd, int depth)
    REPORT_FLAG_OPTION(30, "Unused");
 #endif
    REPORT_FLAG_OPTION(31, "fail_i2c_all_relevant_i2c_buses_rw");
-#ifdef OLD
-   REPORT_FLAG_OPTION(32, "fail_i2c_all_edids_readable_using_i2c");
-#endif
 
    rpt_vstring(depth+1, "Utility option --i2:          NULL Response Hack Millis");
    rpt_vstring(depth+1, "Utility option --i3:          flock_poll_millisec (default = %d)", DEFAULT_FLOCK_POLL_MILLISEC);

@@ -299,14 +299,6 @@ read_pci_display_controller_node(
       RPT_ATTR_TEXT(d0, NULL, nodepath, "vendor");
       RPT_ATTR_TEXT(d0, NULL, nodepath, "device");
 
-      // RPT_ATTR_TEXT(d0, NULL, nodepath, "fw_version");
-#ifdef OLD
-      char * driver_path = NULL;
-      RPT_ATTR_REALPATH(d0, &driver_path, nodepath, "driver");
-      if (driver_path && info->connector)   // why the info->connector test?
-         info->driver = g_path_get_basename(driver_path);
-      free(driver_path);
-#endif
       read_controller_driver(nodepath, info, depth);
 
       // examine all drm/cardN subnodes
@@ -365,28 +357,9 @@ get_i2c_sys_info(
          char controller_path[PATH_MAX];
          g_snprintf(controller_path, PATH_MAX, "%s/../../..", pci_i2c_device_parent);
          read_controller_driver(controller_path, result, d1);
-
-#ifdef OLD
-         char * driver_path = NULL;
-         // look in controller node:
-         RPT_ATTR_REALPATH(d1, &driver_path, pci_i2c_device_parent, "../../..", "driver");
-         result->driver = g_path_get_basename(driver_path);
-         free(driver_path);
-#endif
-
-         // free(drm_dp_aux_dir);
       }
       else {
-         // pci_i2c_device_parent is a display controller node
          read_pci_display_controller_node(pci_i2c_device_parent, busno, result, d1);
-
-
-#ifdef OLD
-         char * driver_path = NULL;
-         RPT_ATTR_REALPATH(d1, &driver_path, pci_i2c_device_parent, "driver");
-         result->driver = g_path_get_basename(driver_path);
-         free(driver_path);
-#endif
       }
       free(pci_i2c_device_parent);
    }

@@ -53,18 +53,6 @@ void rpt_set_default_ornamentation_enabled(bool onoff) {
 #define INDENT_SPACES_STACK_SIZE  16
 #define OUTPUT_DEST_STACK_SIZE 8
 
-#ifdef OLD
-static int indent_spaces_stack[INDENT_SPACES_STACK_SIZE];
-static int indent_spaces_stack_pos = -1;
-
-static FILE* output_dest_stack[OUTPUT_DEST_STACK_SIZE];
-static int   output_dest_stack_pos = -1;
-
-// work around for fact that can't initialize the initial stack entry to stdout
-static FILE* alt_initial_output_dest = NULL;
-static bool  initial_output_dest_changed = false;
-#endif
-
 static FILE* default_output_dest;
 
 /** Sets the initial report output destination for newly created threads.

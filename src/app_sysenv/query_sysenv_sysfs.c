@@ -876,11 +876,6 @@ void dump_sysfs_i2c(Env_Accumulator * accum) {
       rpt_label(0,"*** Extended dump of sysfs video devices for ARM architecture ***");
       rpt_nl();
       GPtrArray * video_devices = get_video_adapter_devices();
- #ifdef OLD
-      GPtrArray *  video_devices =   execute_shell_cmd_collect(
-            "find /sys/devices -name class | xargs grep -il 0x03 | xargs dirname");
-      // "find /sys/devices -name class | xargs grep -il 0x03 | xargs dirname | xargs ls -lR");
-#endif
 
       if (video_devices->len == 0) {
          rpt_vstring(1,"No devices with class 0x03nnnn found.");

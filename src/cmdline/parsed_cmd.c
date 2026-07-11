@@ -115,9 +115,6 @@ Parsed_Cmd *  new_parsed_cmd(void) {
    parsed_cmd->i2c_bus_check_async_min = -1;
    parsed_cmd->ddc_check_async_min = -1;
    parsed_cmd->i1 = -1;               // if set, values are >= 0
-#ifdef OLD
-   parsed_cmd->flags |= CMD_FLAG_NODETECT;
-#endif
    parsed_cmd->setvcp_values = g_array_new(false,         // not null-terminated
                                            true,          // clear to 0's
                                            sizeof(Parsed_Setvcp_Args));
@@ -185,11 +182,6 @@ dbgrpt_ntsa(int depth, char * title, gchar** values) {
 
 #define RPT_CMDFLAG(_desc, _flag, _depth) \
      rpt_vstring(_depth, "%-50s       : %s", _desc,  SBOOL(parsed_cmd->flags & _flag));
-
-#ifdef OLD
-#define RPT_CMDFLAG(_desc, _flag, _depth) \
-  rpt_str(_desc, NULL, SBOOL(parsed_cmd->flags & _flag), _depth)
-#endif
 
 #define RPT_CMDFLAG2(_desc, _flag, _depth) \
    rpt_str(_desc, NULL, SBOOL(parsed_cmd->flags2 & _flag), _depth)
@@ -329,10 +321,6 @@ void dbgrpt_parsed_cmd(Parsed_Cmd * parsed_cmd, int depth) {
       rpt_vstring(d1, "sleep multiplier                                         : %.3f", parsed_cmd->sleep_multiplier);
       rpt_vstring(d1, "min dynamic sleep multiplier                             : %.3f", parsed_cmd->min_dynamic_multiplier);
       rpt_bool("explicit sleep multiplier", NULL, parsed_cmd->flags & CMD_FLAG_EXPLICIT_SLEEP_MULTIPLIER, d1);
-#ifdef OLD
-      rpt_bool("timeout I2C IO:",   NULL, parsed_cmd->flags & CMD_FLAG_TIMEOUT_I2C_IO,          d1);
-      rpt_bool("reduce sleeps:",    NULL, parsed_cmd->flags & CMD_FLAG_REDUCE_SLEEPS,           d1);
-#endif
       rpt_bool("defer sleeps",      NULL, parsed_cmd->flags & CMD_FLAG_DEFER_SLEEPS,            d1);
       rpt_bool("dsa2 enabled",      NULL, parsed_cmd->flags & CMD_FLAG_DSA2,                    d1);
       rpt_int("i2c_bus_check_async_min", NULL, parsed_cmd->i2c_bus_check_async_min,             d1);
@@ -391,12 +379,6 @@ void dbgrpt_parsed_cmd(Parsed_Cmd * parsed_cmd, int depth) {
       rpt_label(depth, "Unsorted");
 
       rpt_bool("ddcdata",          NULL, parsed_cmd->flags & CMD_FLAG_DDCDATA,                  d1);
-
-
-#ifdef OLD
-      rpt_bool("nodetect",          NULL, parsed_cmd->flags & CMD_FLAG_NODETECT,                d1);
-#endif
-
       rpt_bool("report_freed_exceptions", NULL, parsed_cmd->flags & CMD_FLAG_REPORT_FREED_EXCP, d1);
       rpt_bool("show settings",     NULL, parsed_cmd->flags & CMD_FLAG_SHOW_SETTINGS,           d1);
 
@@ -420,29 +402,6 @@ void dbgrpt_parsed_cmd(Parsed_Cmd * parsed_cmd, int depth) {
    } \
    while(0)
 
-
-#ifdef OLD
-      rpt_nl();
-      rpt_label(depth, "Temporary Utility Variables");
-      rpt_bool("i1 set",           NULL, parsed_cmd->flags2 & CMD_FLAG2_I1_SET,       d1);
-      if (parsed_cmd->flags2 & CMD_FLAG2_I1_SET) {
-         rpt_int( "i1",             NULL, parsed_cmd->i1,                            d1);
-         rpt_int_as_hex(
-                  "i1 as hex",      NULL, parsed_cmd->i1,                            d1);
-      }
-      rpt_bool("i2 set",           NULL, parsed_cmd->flags2 & CMD_FLAG2_I2_SET,       d1);
-      if (parsed_cmd->flags2 & CMD_FLAG2_I2_SET) {
-         rpt_int( "i2",             NULL, parsed_cmd->i2,                            d1);
-         rpt_int_as_hex(
-                  "i2 as hex",      NULL, parsed_cmd->i2,                            d1);
-      }
-      rpt_bool("i3 set",           NULL, parsed_cmd->flags2 & CMD_FLAG2_I3_SET,       d1);
-      if (parsed_cmd->flags2 & CMD_FLAG2_I3_SET) {
-         rpt_int( "i3",             NULL, parsed_cmd->i3,                            d1);
-         rpt_int_as_hex(
-                  "i3 as hex",      NULL, parsed_cmd->i3,                            d1);
-      }
-#endif
 
       RPT_IVAL(1,d1);
       RPT_IVAL(2,d1);

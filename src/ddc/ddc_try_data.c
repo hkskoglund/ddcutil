@@ -374,28 +374,6 @@ static void try_data_report2(Retry_Operation retry_type, int depth) {
    unlock_if_needed(this_function_performed_lock);
 }
 
-
-#ifdef OLD
-void ddc_report_write_read_stats(int depth) {
-   try_data_report2(WRITE_READ_TRIES_OP, depth);
-}
-
-void ddc_report_write_only_stats(int depth) {
-   try_data_report2(WRITE_ONLY_TRIES_OP, depth);
-}
-
-/** Reports the statistics for multi-part reads */
-void ddc_report_multi_part_read_stats(int depth) {
-   try_data_report2(MULTI_PART_READ_OP, depth);
-}
-
-/** Reports the statistics for multi-part writes */
-void ddc_report_multi_part_write_stats(int depth) {
-   try_data_report2(MULTI_PART_WRITE_OP, depth);
-}
-#endif
-
-
 static inline void ddc_report_max_tries_for_op(Retry_Operation op, char * title, int depth) {
    Try_Data2 td = try_data[op];
    rpt_vstring(depth, "%-32s   %6d %8d %7d %7d",

@@ -238,10 +238,6 @@ dbgrpt_interpreted_nontable_vcp_response(
       Parsed_Nontable_Vcp_Response * interpreted,
       int depth);
 
-#ifdef OLD
-void   report_interpreted_aux_data(Byte response_type, void * interpreted);
-#endif
-
 Byte * get_packet_start(DDC_Packet * packet);
 int    get_packet_len(  DDC_Packet * packet);
 Byte * get_data_start(  DDC_Packet * packet);

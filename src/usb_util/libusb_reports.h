@@ -130,16 +130,6 @@ void report_libusb_devices(
         bool                                       show_hubs,
         int                                        depth);
 
-#ifdef OLD
-bool get_raw_report_descriptor_old(
-        struct libusb_device_handle * dh,
-        uint8_t                       bInterfaceNumber,
-        uint16_t                      rptlen,        // report length
-        Byte *                        dbuf,
-        int                           dbufsz,
-        int *                         pbytes_read);
-#endif
-
 bool get_raw_report_descriptor(
         struct libusb_device_handle * dh,
         uint8_t                       bInterfaceNumber,

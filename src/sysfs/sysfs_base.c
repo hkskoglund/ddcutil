@@ -1233,52 +1233,6 @@ char * sysfs_find_adapter(char * path) {
    return devpath;
 }
 
-
-#ifdef OLD
-char * sysfs_find_adapter_old(char * path) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "path=%s", path);
-   assert(path);
-   int depth = (debug) ? 2 : -1;
-
-   char * devpath = NULL;
-// #ifdef OUT
-   if ( RPT_ATTR_NOTE_SUBDIR(depth, NULL, path, "device") ) {
-       if ( RPT_ATTR_TEXT(depth, NULL, path, "device", "class") ) {
-          RPT_ATTR_REALPATH(depth, &devpath, path, "device");
-       }
-       else {
-          char p2[PATH_MAX];
-           g_snprintf(p2, PATH_MAX, "%s/device", path);
-           devpath = sysfs_find_adapter(p2);
-       }
-   }
-   else
-// #endif
-   {
-      char * rp1 = NULL;
-      char * rp2 = NULL;
-      RPT_ATTR_REALPATH(depth, &rp1, path);
-      if ( RPT_ATTR_TEXT(depth, NULL, rp1, "class")) {
-          devpath = rp1;
-      }
-      else {
-         RPT_ATTR_REALPATH(depth, &rp2, rp1, "..");
-         free(rp1);
-         DBGF(debug, "   rp2 = %s", rp2);
-         if ( RPT_ATTR_TEXT(depth, NULL, rp2, "../class"))
-            devpath = rp2;
-         else
-            free(rp2);
-      }
-   }
-
-   DBGTRC_DONE(debug,TRACE_GROUP, "Returning: %s", devpath);
-   return devpath;
-}
-#endif
-
-
 /** Gets the driver name of an I2C device,
  *  i.e. the basename of /sys/bus/i2c/devices/i2c-n/device/driver/module
  *

@@ -221,49 +221,6 @@ static void query_base_env(Env_Accumulator * accum) {
    }
 }
 
-
-#ifdef OLD
-
-/* Checks for installed packages i2c-tools and libi2c-dev
- */
-static void query_packages(void) {
-   rpt_multiline(0,
-         "ddcutil requiries package i2c-tools.  Use both dpkg and rpm to look for it.",
-          "While we're at it, check for package libi2c-dev which is used for building",
-          "ddcutil.",
-          NULL
-         );
-
-   bool ok;
-   // n. apt show produces warning msg that format of output may change.
-   // better to use dpkg
-   rpt_nl();
-   rpt_vstring(0,"Using dpkg to look for package i2c-tools...");
-   ok = execute_shell_cmd_rpt("dpkg --status i2c-tools", 1);
-   if (!ok)
-      rpt_vstring(0,"dpkg command not found");
-   else {
-      execute_shell_cmd_rpt("dpkg --listfiles i2c-tools", 1);
-   }
-
-   rpt_nl();
-   rpt_vstring(0,"Using dpkg to look for package libi2c-dev...");
-   ok = execute_shell_cmd_rpt("dpkg --status libi2c-dev", 1);
-   if (!ok)
-      rpt_vstring(0,"dpkg command not found");
-   else {
-      execute_shell_cmd_rpt("dpkg --listfiles libi2c-dev", 1);
-   }
-
-   rpt_nl();
-   rpt_vstring(0,"Using rpm to look for package i2c-tools...");
-   ok = execute_shell_cmd_rpt("rpm -q -l --scripts i2c-tools", 1);
-   if (!ok)
-      rpt_vstring(0,"rpm command not found");
-}
-#endif
-
-
 static void execute_cmd(int depth, const char * cmd) {
    char * msgbuf = g_strdup_printf("Executing: %s", cmd);
    rpt_label(depth, msgbuf);
@@ -599,17 +556,6 @@ static void query_xdg_files(int depth) {
 
 
    probe_cache_files(depth);
-#ifdef OLD
-   char * cache_fn = find_xdg_cache_file("ddcutil", "capabilities");
-   if (cache_fn) {
-      rpt_vstring(d1, "Found capabilities cache file: %s", cache_fn);
-      rpt_file_contents(cache_fn, /*verbose=*/ true, d2);
-      free(cache_fn);
-   }
-   else
-      rpt_label(d1, "Capabilities cache file not found");
-   rpt_nl();
-#endif
 
    rpt_label(d1, "Files on data path:");
    char * data_path = xdg_data_path();
@@ -880,14 +826,6 @@ void query_sysenv(bool quick_env) {
    // free_driver_name_list(accumulator->driver_list);
    // driver_list = NULL;
 
-#ifdef OLD
-   rpt_nl();
-   rpt_vstring(0,"*** Primary Check 5: Installed packages ***");
-   rpt_nl();
-   query_packages();
-   rpt_nl();
-#endif
-
    rpt_nl();
 
    rpt_vstring(0,"*** Additional probes ***");
@@ -1057,17 +995,6 @@ void query_sysenv(bool quick_env) {
          dump_sysfs_i2c(accumulator);
          rpt_nl();
       }
-
-#ifdef OLD
-      if (get_output_level() >= DDCA_OL_VV) {
-         rpt_nl();
-         rpt_label(0, "*** Calling get_sysfs_drm_card_numbers(), get_sysfs_drm_displays() from ddc_watch.c... ***");
-         Byte_Bit_Flags drm_card_numbers = get_sysfs_drm_card_numbers();
-         if (bbf_count_set(drm_card_numbers) > 0) {
-            query_drm_using_sysfs();
-         }
-      }
-#endif
 
 #ifdef TMI
 #ifdef ENABLE_UDEV
