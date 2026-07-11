@@ -1347,27 +1347,30 @@ get_i2c_device_sysfs_class(int busno)
 
    uint32_t result = 0;
 
-   static const char * path_templates[] = {
-      "/sys/bus/i2c/devices/i2c-%d",
-      "/sys/bus/i2c/devices/i2c-%d/device",
-      "/sys/bus/i2c/devices/i2c-%d/i2c-dev/i2c-%d/device",
-   };
-
-   const int path_ct =
-      sizeof(path_templates) / sizeof(path_templates[0]);
+   const int path_ct = 3;
 
    for (int pathno = 0; pathno < path_ct && result == 0; pathno++) {
 
       char path[128];
 
-      if (pathno == 2)
+      switch (pathno) {
+      case 2:
          g_snprintf(path, sizeof(path),
-                    path_templates[pathno],
+                    "/sys/bus/i2c/devices/i2c-%d/i2c-dev/i2c-%d/device",
                     busno, busno);
-      else
+         break;
+      case 1:
          g_snprintf(path, sizeof(path),
-                    path_templates[pathno],
+                    "/sys/bus/i2c/devices/i2c-%d/device",
                     busno);
+         break;
+      case 0:
+      default:
+         g_snprintf(path, sizeof(path),
+                    "/sys/bus/i2c/devices/i2c-%d",
+                    busno);
+         break;
+      }
 
       char *rpath = realpath(path, NULL);
 

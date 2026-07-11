@@ -1339,25 +1339,10 @@ bool hhs4_to_uint16(char * hhs4, uint16_t* result_loc) {
  *  @param uppercase if true, use uppercase letters
  */
 static void byte_to_hs(const unsigned char ch, char * out, bool uppercase) {
-   bool debug = false;
-   if (debug)
-      printf("(%s) out=%p\n", __func__, out);
    assert(out);
-   unsigned int hi = ch >> 4;
-   unsigned int lo = ch & 0x0f;
-   assert (hi < 16);
-   assert (lo < 16);
-   char uptable[] = {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A','B','C','D', 'E', 'F'};
-   char lotable[] = {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a','b','c','d', 'e', 'f'};
-
-   if (uppercase) {
-      out[0] = uptable[hi];
-      out[1] = uptable[lo];
-   }
-   else {
-      out[0] = lotable[hi];
-      out[1] = lotable[lo];
-   }
+   const char *table = uppercase ? "0123456789ABCDEF" : "0123456789abcdef";
+   out[0] = table[ch >> 4];
+   out[1] = table[ch & 0x0F];
    out[2] = '\0';
 }
 
@@ -1413,45 +1398,63 @@ char * hexstring2(
           char *                buffer,
           size_t                bufsz)
 {
-   // if (len > 1)
-   // printf("(%s) bytes=%p, len=%d, sepstr=|%s|, uppercase=%s, buffer=%p, bufsz=%d\n", __func__,
-   //       bytes, len, sepstr, sbool(uppercase), buffer, bufsz);
    int sepsize = 0;
-   if (sepstr) {
-      sepsize = strlen(sepstr);
+   if (sepstr)
+      sepsize = (int) strlen(sepstr);
+
+   if (len <= 0) {
+      /* empty string */
+      if (!buffer || bufsz == 0) {
+         char *tmp = malloc(1);
+         if (!tmp) return NULL;
+         tmp[0] = '\0';
+         return tmp;
+      }
+      buffer[0] = '\0';
+      return buffer;
    }
-   size_t required_size =   2*len             // hex rep of bytes
-                       + (len-1)*sepsize   // for separators
-                       + 1;                // terminating null
-   // if (len > 1)
-   // printf("(%s) required_size=%d\n", __func__, required_size);
-   // special case:
-   if (len == 0)
-      required_size = 1;
+
+   if (!bytes)
+      return NULL;
+
+   /* compute required size and check for overflow */
+   size_t n = (size_t) len;
+   size_t required_size = 0;
+   /* required = 2*n + (n-1)*sepsize + 1 */
+   if (sepsize == 0) {
+      if (n > (SIZE_MAX - 1) / 2) return NULL; /* overflow */
+      required_size = 2*n + 1;
+   } else {
+      /* (n-1)*sepsize may overflow; check conservatively */
+      if (n > 0 && (n - 1) > (SIZE_MAX / (size_t) sepsize)) return NULL;
+      size_t sep_total = (n - 1) * (size_t) sepsize;
+      if (2*n > SIZE_MAX - sep_total - 1) return NULL;
+      required_size = 2*n + sep_total + 1;
+   }
 
    if (!buffer)
       bufsz = 0;
-   assert (bufsz == 0 || bufsz >= required_size);
+   
+   if (bufsz != 0 && bufsz < required_size)
+    return NULL;
+
    if (bufsz == 0) {
       buffer = malloc(required_size);
-      // printf("(%s) allocate buffer at %p, length=%d\n", __func__, buffer, required_size);
+      if (!buffer)
+         return NULL;
    }
 
-   char * pattern = (uppercase) ? "%02X" : "%02x";
-
-   int incr1 = 2 + sepsize;
-   int i;
-   if (len == 0)
-      *buffer = '\0';
-   for (i=0; i < len; i++) {
-      // printf("(%s) i=%d, buffer+i*incr1=%p\n", __func__, i, buffer+i*incr1);
-      sprintf(buffer+i*incr1, pattern, bytes[i]);
-      if (i < (len-1) && sepstr)
-         strcat(buffer, sepstr);
+   /* write directly into buffer */
+   char *p = buffer;
+   for (int i = 0; i < len; ++i) {
+      byte_to_hs(bytes[i], p, uppercase);
+      p += 2;
+      if (i < (len - 1) && sepstr) {
+         memcpy(p, sepstr, sepsize);
+         p += sepsize;
+      }
    }
-   // printf("(%s) strlen(buffer) = %ld, required_size=%d   \n", __func__, strlen(buffer), required_size );
-   // printf("(%s)  buffer=|%s|\n", __func__, buffer );
-   assert(strlen(buffer) == required_size-1);
+   *p = '\0';
 
    return buffer;
 }
@@ -1484,61 +1487,65 @@ char * hexstring3_t(
           uint8_t               hunk_size,  // separator string frequency
           bool                  uppercase)  // use upper case hex characters
 {
-   bool debug = false;
    static GPrivate  hexstring3_key = G_PRIVATE_INIT(g_free);
    static GPrivate  hexstring3_len_key = G_PRIVATE_INIT(g_free);
 
-   if (debug)
-      printf("(%s) bytes=%p, len=%d, sepstr=|%s|, uppercase=%s\n", __func__,
-             bytes, len, sepstr, sbool(uppercase));
    if (hunk_size == 0)
       sepstr = NULL;
    else if (sepstr == NULL)
       hunk_size = 0;
 
-   int sepsize = 0;
-   if (sepstr) {
-      sepsize = strlen(sepstr);
+   size_t sepsize = (sepstr) ? strlen(sepstr) : 0;
+
+   /* compute required size exactly considering hunk_size */
+   size_t required_size = 1; /* terminating NUL for len == 0 */
+   if (len > 0) {
+      size_t n = (size_t) len;
+      if (sepsize == 0 || hunk_size == 0) {
+         if (n > (SIZE_MAX - 1) / 2) return NULL;
+         required_size = 2*n + 1;
+      } else {
+         /* number of separators = (n-1)/hunk_size rounded down */
+         size_t sep_count = (n > 1) ? ((n - 1) / (size_t) hunk_size) : 0;
+         /* check overflow */
+         if (sep_count > 0 && sepsize > SIZE_MAX / sep_count) return NULL;
+         size_t sep_total = sep_count * sepsize;
+         if (2*n > SIZE_MAX - sep_total - 1) return NULL;
+         required_size = 2*n + sep_total + 1;
+      }
    }
-   size_t required_size = 1;    // special case if len == 0
-   // excessive if hunk_size > 1, but not worth the effort to be accurate
-   if (len > 0)
-      required_size =   2*len             // hex rep of bytes
-                       + (len-1)*sepsize   // for separators
-                       + 1;                // terminating null
-   if (debug)
-      printf("(%s) sepstr=|%s|, hunk_size=%d, required_size=%zu\n",
-             __func__, sepstr, hunk_size, required_size);
 
    char * buf = get_thread_dynamic_buffer(&hexstring3_key, &hexstring3_len_key, required_size);
-   // char * buf = get_thread_private_buffer(&hexstring3_key, NULL, required_size);
+   if (!buf) return NULL;
 
-   // char * pattern = (uppercase) ? "%02X" : "%02x";
-   // if (debug)
-   //    printf("(%s) pattern=%s, buf=%p\n", __func__,  pattern, buf);
-
-   // int incr1 = 2 + sepsize;
-   *buf = '\0';
-   for (int i=0; i < len; i++) {
-      if (debug)
-         printf("(%s) i=%d, buf=%p, strlen(buf)=%ld\n", __func__, i, buf, strlen(buf));
-      // sprintf(buf+strlen(buf), pattern, bytes[i]);
-      byte_to_hs(bytes[i], buf+strlen(buf), uppercase);
-
-      bool insert_sepstr = (hunk_size == 0)
-                               ? (i < (len-1) && sepstr)
-                               : (i < (len-1) && sepstr && (i+1)%hunk_size == 0);
-      if (insert_sepstr)
-         strcat(buf, sepstr);
+   char * p = buf;
+   if (len <= 0) {
+      *p = '\0';
+      return buf;
    }
-   if (debug) {
-      printf("(%s) strlen(buf) = %zu, required_size=%zu\n", __func__, strlen(buf), required_size );
-      printf("(%s)  buf=|%s|\n", __func__, buf );
-   }
-   assert(strlen(buf) <= required_size-1);
 
-   if (debug)
-      printf("(%s) Returning: %p -> |%s|\n", __func__, buf, buf);
+   for (int i = 0; i < len; ++i) {
+      byte_to_hs(bytes[i], p, uppercase);
+      p += 2;
+
+      bool want_sep = false;
+      if (sepstr && i < (len - 1)) {
+         if (hunk_size == 0)
+            want_sep = true;
+         else if (((i + 1) % hunk_size) == 0)
+            want_sep = true;
+      }
+
+      if (want_sep) {
+         if (sepsize > 0) {
+            memcpy(p, sepstr, sepsize);
+            p += sepsize;
+         }
+      }
+   }
+   *p = '\0';
+
+   assert((size_t)(p - buf) <= required_size - 1);
    return buf;
 }
 
