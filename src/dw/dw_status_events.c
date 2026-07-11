@@ -179,7 +179,7 @@ static void dw_execute_callback_pool_func(gpointer data, gpointer user_data) {
 
 /** Blocks until the callback queue is empty and no callback functions are executing.
  */
-void dw_status_events_wait_idle() {
+void dw_status_events_wait_idle(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
@@ -470,7 +470,7 @@ void dw_emit_display_status_event(
 /** Initializes the status events subsystem.
  *  Allocates the callback queue and starts the worker thread.
  */
-void init_dw_status_events() {
+void init_dw_status_events(void) {
    static gsize initialised = 0;
    if (g_once_init_enter(&initialised)) {
       g_mutex_init(&display_detection_callbacks_mutex);

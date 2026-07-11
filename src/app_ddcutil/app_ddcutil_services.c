@@ -19,7 +19,7 @@
 #include "app_vcpinfo.h"
 #include "app_watch.h"
 
-void init_app_ddcutil_services() {
+void init_app_ddcutil_services(void) {
    init_app_capabilities();
    init_app_dumpload();
    init_app_dynamic_features();

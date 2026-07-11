@@ -24,7 +24,7 @@ extern bool stdout_stderr_redirected;
 extern __thread bool msg_decoration_suspended;
 
 char*      get_msg_decoration(char * buf, guint bufsize, bool dest_syslog);
-char*      formatted_wall_time();
+char*      formatted_wall_time(void);
 
 #ifdef __cplusplus
 }

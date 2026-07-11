@@ -9,7 +9,7 @@
 
 #include "public/ddcutil_types.h"
 
-void init_api_capabilities();
+void init_api_capabilities(void);
 
 #endif /* API_CAPABILITIES_INTERNAL_H_ */
 

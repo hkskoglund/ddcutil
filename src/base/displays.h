@@ -34,7 +34,7 @@ extern bool        debug_locks;
 
 // *** Initialization ***
 
-void init_displays();
+void init_displays(void);
 void terminate_displays(bool wait);
 
 
@@ -110,7 +110,7 @@ typedef struct {
 } Display_Selector;
 
 
-Display_Selector * dsel_new();
+Display_Selector * dsel_new(void);
 void               dsel_free(              Display_Selector* dsel);
 bool               dsel_is_empty(          Display_Selector* dsel);
 bool               dsel_only_busno(        Display_Selector* dsel);
@@ -219,9 +219,9 @@ typedef struct {
 
 void             dbgrpt_published_dref_hash(const char * msg, int depth);
 void             published_dref_hash_to_syslog(int priority, const char * msg);
-void             init_published_dref_hash();
+void             init_published_dref_hash(void);
 void             mark_display_ref_removed(Display_Ref* dref);
-void             reset_published_dref_hash();
+void             reset_published_dref_hash(void);
 void             add_published_dref_id_by_dref(Display_Ref * dref);
 Display_Ref *    dref_from_published_ddca_dref(DDCA_Display_Ref ddca_dref);
 DDCA_Display_Ref dref_to_ddca_dref(Display_Ref * dref);

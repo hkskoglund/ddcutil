@@ -32,7 +32,7 @@ static GPtrArray *   all_traced_function_stacks = NULL;
 static GMutex        all_traced_function_stacks_mutex;
 static __thread bool traced_function_stack_invalid = false;
 
-static void list_traced_function_stacks();
+static void list_traced_function_stacks(void);
 
 
 /** Turns debug messages on or off for the current thread.
@@ -52,7 +52,7 @@ bool set_debug_thread_tfs(bool newval) {
 /** Delete all entries in the traced function stack for the current thread,
  *  and reset the traced_function_stack_invalid flag.
  */
-void reset_current_traced_function_stack() {
+void reset_current_traced_function_stack(void) {
    bool debug = false;
    debug = debug || debug_tfs;
 
@@ -91,7 +91,7 @@ bool suspend_traced_function_stack(bool onoff) {
  *
  *  @remark thread is redundant in certain contexts
  */
-void dbgrpt_traced_function_stack(GQueue * stack, bool reverse, bool show_tid, int depth) {
+static void dbgrpt_traced_function_stack(GQueue * stack, bool reverse, bool show_tid, int depth) {
    int d0 = depth;
    int d1 = d0+1;
 
@@ -156,7 +156,7 @@ void collect_traced_function_stack(GPtrArray* collector,
 }
 
 
-void traced_function_stack_to_syslog(GQueue* callstack, int syslog_priority, bool reverse) {
+static void traced_function_stack_to_syslog(GQueue* callstack, int syslog_priority, bool reverse) {
    if (!callstack) {
       syslog(LOG_PERROR|LOG_ERR, "traced_function_stack unavailable");
    }
@@ -220,7 +220,7 @@ void dbgrpt_current_traced_function_stack(bool reverse, bool show_tid, int depth
  *
  *  @return number of entries, 0 if stack does not exist.
  */
-int current_traced_function_stack_size() {
+int current_traced_function_stack_size(void) {
    int qsize = (traced_function_stack) ? g_queue_get_length(traced_function_stack) : 0;
    return qsize;
 }
@@ -249,7 +249,7 @@ GPtrArray * get_current_traced_function_stack_contents(bool most_recent_last) {
 }
 
 
-GPtrArray * stash_current_traced_function_stack() {
+GPtrArray * stash_current_traced_function_stack(void) {
    bool debug = false;
    if (debug) {
       drpt_label(0, "Starting. Traced function stack to be stashed:");
@@ -285,14 +285,14 @@ typedef struct {
 } All_Traced_Function_Stacks_Entry;
 
 
-void free_traced_function_stacks_entry(All_Traced_Function_Stacks_Entry* entry) {
+static void free_traced_function_stacks_entry(All_Traced_Function_Stacks_Entry* entry) {
    free(entry->initial_function);
    free(entry);
 }
 
 
 /** Lists all the traced function stacks. */
-static void list_traced_function_stacks() {
+static void list_traced_function_stacks(void) {
    g_mutex_lock(&all_traced_function_stacks_mutex);
    if (!all_traced_function_stacks) {
       printf("No traced function stacks found.\n");
@@ -387,7 +387,7 @@ void push_traced_function(const char * funcname) {
  *
  *  @return function name, null if the stack is empty. Caller should not free.
  */
-char * peek_traced_function() {
+char * peek_traced_function(void) {
    bool debug = false;
    debug = debug || debug_tfs;
    if (debug)
@@ -531,7 +531,7 @@ static void free_traced_function_stack(GQueue * stack) {
  *
  * Must be called WITHOUT all_traced_function_stacks_mutex locked
  */
-void free_current_traced_function_stack() {
+void free_current_traced_function_stack(void) {
    bool debug = false;
    debug = debug || debug_tfs;
    if (traced_function_stack) {
@@ -550,7 +550,7 @@ void free_current_traced_function_stack() {
  *
  *  Must be called without #all_traced_function_stacks_mutex locked.
  */
-void free_all_traced_function_stacks() {
+void free_all_traced_function_stacks(void) {
    bool debug =  true;
    if (debug) {
       printf(PRItid"(%s) Starting.\n", TID(), __func__);
@@ -584,7 +584,7 @@ void free_all_traced_function_stacks() {
 
 #ifdef INCLUDE_ONLY_IF_NEEDED_FOR_DEBUGGING
 /** UNSAFE - FOR DEBUGGING USE ONLY */
-void dbgrpt_all_traced_function_stacks() {
+void dbgrpt_all_traced_function_stacks(void) {
    bool debug = true;
    if (all_traced_function_stacks) {
       for (int ndx = all_traced_function_stacks->len-1; ndx >= 0; ndx--) {

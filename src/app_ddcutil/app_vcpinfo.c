@@ -431,6 +431,6 @@ app_vcpinfo(Parsed_Cmd * parsed_cmd)
    return vcpinfo_ok;
 }
 
-void init_app_vcpinfo() {
+void init_app_vcpinfo(void) {
    RTTI_ADD_FUNC(app_vcpinfo);
 }

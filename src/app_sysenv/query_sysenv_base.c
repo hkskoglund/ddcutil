@@ -72,22 +72,22 @@ static char * other_driver_modules_alt[] = {
 
 
 /** Returns the null terminated list of known video driver names */
-char ** get_known_video_driver_module_names() {
+char ** get_known_video_driver_module_names(void) {
    return known_video_driver_modules;
 }
 
 /** Returns the null terminated list of match prefixes */
-char ** get_prefix_match_names() {
+char ** get_prefix_match_names(void) {
    return prefix_matches;
 }
 
 /** Returns the null terminated list of names of other drivers of interest */
-char ** get_other_driver_module_names() {
+char ** get_other_driver_module_names(void) {
    return other_driver_modules;
 }
 
 /** Returns a null terminated list of all driver strings of interest */
-char ** get_all_driver_module_strings() {
+char ** get_all_driver_module_strings(void) {
    static char ** all_strings = NULL;
    if (!all_strings) {
       char ** all1 = ntsa_join(known_video_driver_modules, prefix_matches, false);
@@ -188,7 +188,7 @@ void sysenv_rpt_current_time(const char * title, int depth)
  *
  *  \return newly allocated struct
  */
-Env_Accumulator * env_accumulator_new() {
+Env_Accumulator * env_accumulator_new(void) {
    Env_Accumulator * accum = calloc(1, sizeof(Env_Accumulator));
    memcpy(accum->marker, ENV_ACCUMULATOR_MARKER, 4);
 

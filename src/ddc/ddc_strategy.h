@@ -14,7 +14,7 @@
 
 // For future use
 
-void init_ddc_strategies();
+void init_ddc_strategies(void);
 
 
 typedef Public_Status_Code (*DDC_Raw_Writer)(Display_Handle * dh, int bytect, Byte * bytes);

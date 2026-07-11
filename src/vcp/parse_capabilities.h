@@ -47,11 +47,11 @@ Bit_Set_256          get_parsed_capabilities_feature_ids(Parsed_Capabilities * p
 bool                 parsed_capabilities_supports_table_commands(Parsed_Capabilities * pcaps);
 // char *            parsed_capabilities_validity_name(Parsed_Capabilities_Validity validity); // unimplemented
 void                 dbgrpt_parsed_capabilities(Parsed_Capabilities * pcaps, int depth);
-void                 init_parse_capabilities();
+void                 init_parse_capabilities(void);
 
 
 // Tests
-void test_segments();
-void test_parse_caps();
+void test_segments(void);
+void test_parse_caps(void);
 
 #endif /* PARSE_CAPABILITIES_H_ */

@@ -17,5 +17,5 @@ extern bool debug_flock;
 void         i2c_enable_cross_instance_locks(bool yesno);
 Status_Errno flock_lock_by_fd(int fd, const char * filename, bool wait);
 Status_Errno flock_unlock_by_fd(int fd);
-void         init_flock();
+void         init_flock(void);
 #endif /* FLOCK_H_ */

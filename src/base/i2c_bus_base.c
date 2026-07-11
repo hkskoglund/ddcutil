@@ -285,7 +285,7 @@ void i2c_discard_buses0(GPtrArray* buses) {
 
 
 /** Discard all known buses */
-void i2c_discard_buses() {
+void i2c_discard_buses(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
@@ -572,7 +572,7 @@ bool i2c_device_exists(int busno) {
  *
  * Note that no attempt is made to open the devices.
  */
-int i2c_device_count() {
+int i2c_device_count(void) {
    bool debug = false;
    int  busct = 0;
 
@@ -614,7 +614,7 @@ static GHashTable * x37_detection_table = NULL;
  * @param  edidbytes  pointer to 128 byte EDID
  * @return hash table key as newly allocated string
  */
-char * x37_detection_table_key(int busno, Byte* edidbytes) {
+static char * x37_detection_table_key(int busno, Byte* edidbytes) {
    char * buf = g_strdup_printf("%s%d", hexstring_t(edidbytes,128), busno);
    return buf;
 }
@@ -707,7 +707,7 @@ bool  i2c_bus_is_not_excluded(int busno) {
 
 
 /** Module initialization. */
-void init_i2c_bus_base() {
+void init_i2c_bus_base(void) {
    RTTI_ADD_FUNC(i2c_get_bus_info);
    RTTI_ADD_FUNC(i2c_discard_buses0);
    RTTI_ADD_FUNC(i2c_discard_buses);

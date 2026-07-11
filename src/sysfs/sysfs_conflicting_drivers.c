@@ -48,7 +48,7 @@ static const DDCA_Trace_Group  TRACE_GROUP = DDCA_TRC_SYSFS;
 //  Scan for conflicting modules/drivers: Struct Sys_Conflicting_Driver
 //
 
-void free_sys_conflicting_driver(Sys_Conflicting_Driver * rec) {
+static void free_sys_conflicting_driver(Sys_Conflicting_Driver * rec) {
    bool debug = false;
    DBGMSF(debug, "rec=%p", (void*)rec);
    if (rec) {
@@ -61,16 +61,7 @@ void free_sys_conflicting_driver(Sys_Conflicting_Driver * rec) {
    }
 }
 
-
-#ifdef UNUSED
-static
-void free_sys_conflicting_driver0(void * rec) {
-   free_sys_conflicting_driver((Sys_Conflicting_Driver*) rec);
-}
-#endif
-
-
-char * best_conflicting_driver_name(Sys_Conflicting_Driver* rec) {
+static char * best_conflicting_driver_name(Sys_Conflicting_Driver* rec) {
    char * result = NULL;
    if (rec->name)
       result = rec->name;
@@ -81,8 +72,7 @@ char * best_conflicting_driver_name(Sys_Conflicting_Driver* rec) {
    return result;
 }
 
-
-void dbgrpt_conflicting_driver(Sys_Conflicting_Driver * conflict, int depth) {
+static void dbgrpt_conflicting_driver(Sys_Conflicting_Driver * conflict, int depth) {
    int d1 = depth+1;
    rpt_structure_loc("Sys_Conflicting_Driver", conflict, depth);
    rpt_vstring(d1, "i2c_busno:     %d", conflict->i2c_busno);
@@ -99,7 +89,7 @@ void dbgrpt_conflicting_driver(Sys_Conflicting_Driver * conflict, int depth) {
 
 
 // typedef Dir_Foreach_Func
-void one_n_nnnn(
+static void one_n_nnnn(
       const char * dir_name,  // e.g. /sys/bus/i2c/devices/i2c-4
       const char * fn,        // e.g. 4-0037
       void *       accumulator,
@@ -230,7 +220,7 @@ void free_conflicting_drivers(GPtrArray* conflicts) {
       g_ptr_array_free(conflicts, true);
 }
 
-void init_i2c_sysfs_conflicting_drivers() {
+void init_i2c_sysfs_conflicting_drivers(void) {
    RTTI_ADD_FUNC(one_n_nnnn);
    RTTI_ADD_FUNC(collect_conflicting_drivers0);
    RTTI_ADD_FUNC(collect_conflicting_drivers);

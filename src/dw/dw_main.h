@@ -27,10 +27,10 @@ Error_Info * dw_start_watch_displays(DW_Context *ctx, DDCA_Display_Event_Class e
 DDCA_Status  dw_stop_watch_displays(DW_Context *ctx, bool wait, DDCA_Display_Event_Class* enabled_classes);
 DDCA_Status  dw_get_active_watch_classes(DW_Context *ctx, DDCA_Display_Event_Class * classes_loc);
 Error_Info * dw_redetect_displays(DW_Context *ctx);
-bool         dw_is_running_under_powerdevil();
-bool         dw_is_watch_displays_executing();
+bool         dw_is_running_under_powerdevil(void);
+bool         dw_is_watch_displays_executing(void);
 void         dw_get_display_watch_settings(DW_Context *ctx, DDCA_DW_Settings * settings_buffer);
 DDCA_Status  dw_set_display_watch_settings(DW_Context *ctx, const DDCA_DW_Settings * settings_buffer);
-void         init_dw_main();
+void         init_dw_main(void);
 
 #endif /* DW_MAIN_H_ */

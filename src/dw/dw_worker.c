@@ -45,7 +45,7 @@ static void dw_prober_worker(gpointer data, gpointer user_data) {
 }
 
 /** Initializes the worker thread pool. */
-void dw_worker_init() {
+void dw_worker_init(void) {
     g_mutex_lock(&prober_pool_mutex);
     if (!dw_prober_pool) {
         GError *err = NULL;
@@ -59,7 +59,7 @@ void dw_worker_init() {
 }
 
 /** Shuts down the worker thread pool. */
-void dw_worker_deinit() {
+void dw_worker_deinit(void) {
     g_mutex_lock(&prober_pool_mutex);
     if (dw_prober_pool) {
         g_thread_pool_free(dw_prober_pool, TRUE, TRUE);

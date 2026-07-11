@@ -15,6 +15,6 @@
 
 Parsed_Edid * get_hiddev_edid_with_fallback(int fd, struct hiddev_devinfo * dev_info);
 
-void init_usb_edid();
+void init_usb_edid(void);
 
 #endif /* USB_EDID_H_ */

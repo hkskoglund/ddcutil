@@ -349,7 +349,7 @@ void report_libusb_endpoint_descriptor(
  *
  * Returns:          true if success, false if not
  */
-bool call_read_control_msg(
+static bool call_read_control_msg(
         struct libusb_device_handle * dh,
         uint8_t                       bmRequestType,
         uint8_t                       bRequest,
@@ -884,7 +884,7 @@ void report_libusb_device_descriptor(
  *   @param   bufsz  buffer size
  *   @feturn  string representation
  */
-char * format_port_number_path(unsigned char path[], int portct, char * buf, int bufsz) {
+static char * format_port_number_path(unsigned char path[], int portct, char * buf, int bufsz) {
    *buf = 0;
    int ndx;
 
@@ -1246,7 +1246,7 @@ void report_hid_descriptor(
 // Module initialization
 //
 
-void init_libusb_reports() {
+void init_libusb_reports(void) {
    devid_ensure_initialized();
 }
 

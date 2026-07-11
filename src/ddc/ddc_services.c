@@ -80,7 +80,7 @@
 
 
 /** Resets all statistics */
-void ddc_reset_stats_main() {
+void ddc_reset_stats_main(void) {
    // ddc_reset_ddc_stats();
    try_data_reset2_all();
    reset_execution_stats();
@@ -196,7 +196,7 @@ void ddc_report_stats_main(DDCA_Stats_Type  stats,
 
 /** Master initialization function for DDC services
  */
-void init_ddc_services() {
+void init_ddc_services(void) {
    bool debug = false;
    DBGMSF(debug, "Starting");
 
@@ -262,7 +262,7 @@ void terminate_ddc_services(bool wait) {
    terminate_ddc_serialize(wait);
    terminate_ddc_displays(wait);  // must be called before terminate_ddc_packet_io()
    terminate_ddc_packet_io(wait);
-   terminate_persistent_capabilities(wait);
+   terminate_persistent_capabilities();
 #ifdef ENABLE_USB
    terminate_usb_services(wait);
 #endif

@@ -9,6 +9,6 @@
 #include "base/displays.h"
 
 bool app_check_dynamic_features(Display_Ref * dref);
-void init_app_dynamic_features();
+void init_app_dynamic_features(void);
 
 #endif /* APP_DYNAMIC_FEATURES_H_ */

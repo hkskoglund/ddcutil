@@ -13,7 +13,7 @@
 char * pnp_name(char * id);
 
 #ifdef TESTS
-void pnp_id_tests();
+void pnp_id_tests(void);
 #endif
 
 #endif /* PNP_IDS_H_ */

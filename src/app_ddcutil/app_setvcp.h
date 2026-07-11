@@ -18,6 +18,6 @@ app_setvcp(
       Parsed_Cmd *      parsed_cmd,
       Display_Handle *  dh);
 
-void init_app_setvcp();
+void init_app_setvcp(void);
 
 #endif /* APP_SETVCP_H_ */

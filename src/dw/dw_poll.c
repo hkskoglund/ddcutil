@@ -97,7 +97,7 @@ static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
  *
  * @return A Bit_Set_256 where each bit represents an existing I2C bus.
  */
-Bit_Set_256 dw_get_present_i2c_buses() {
+Bit_Set_256 dw_get_present_i2c_buses(void) {
    Bit_Set_256 existing = EMPTY_BIT_SET_256;
    GDir *dir = g_dir_open("/sys/class/i2c-dev", 0, NULL);
    if (dir) {
@@ -259,7 +259,7 @@ void queue_tracked_buses(DW_Context *ctx, DDC_Watch_Mode watch_mode, const Bit_S
  * @param target_bus Bus number to update.
  * @param force If true, bypass sysfs status caching.
  */
-void process_screen_change_event(DW_Context *ctx, int target_bus, bool force) {
+static void process_screen_change_event(DW_Context *ctx, int target_bus, bool force) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "target_bus=%d", target_bus);
    dw_update_bus_state_machine(ctx, target_bus, force);
@@ -391,7 +391,7 @@ gpointer dw_watch_display_connections(gpointer data) {
  *
  * Registers the functions in this module with the RTTI system for debugging and introspection.
  */
-void init_dw_poll() {
+void init_dw_poll(void) {
    RTTI_ADD_FUNC(dw_watch_display_connections);
    RTTI_ADD_FUNC(invoke_process_screen_change_event);
    RTTI_ADD_FUNC(process_screen_change_event);

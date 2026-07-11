@@ -24,7 +24,7 @@
 
 
 /** Initialize files in dw directory */
-void init_dw_services() {
+void init_dw_services(void) {
    bool debug = false;
    DBGMSF(debug, "Starting");
 

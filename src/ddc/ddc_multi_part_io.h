@@ -40,6 +40,6 @@ multi_part_write_with_retry(
      Buffer *         value_to_set);
 
 void
-init_ddc_multi_part_io();
+init_ddc_multi_part_io(void);
 
 #endif /* DDC_MULTI_PART_IO_H_ */

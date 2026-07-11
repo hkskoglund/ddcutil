@@ -2335,7 +2335,7 @@ static void dbgrpt_ids_hash(int depth) {
 }
 
 
-static void load_pnp_ids_from_hwdata_file() {
+static void load_pnp_ids_from_hwdata_file(void) {
    bool debug = false;
 
    char * pnp_ids_fn = "/usr/local/share/hwdata/pnp.ids";
@@ -2420,7 +2420,7 @@ static void one_pnp_test(char * id, char * expected) {
 }
 
 
-void pnp_id_tests() {
+void pnp_id_tests(void) {
    one_pnp_test("123", NULL);
    one_pnp_test("abc", NULL);
    one_pnp_test("AAA", "Avolites Ltd");

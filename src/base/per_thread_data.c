@@ -65,7 +65,7 @@ static pid_t   cross_thread_operation_owner;
 
 /**
  */
-bool ptd_cross_thread_operation_start() {
+bool ptd_cross_thread_operation_start(void) {
    // Only 1 cross thread action can be active at one time.
    // All per_thread actions must wait
 
@@ -106,7 +106,7 @@ bool ptd_cross_thread_operation_start() {
 }
 
 
-void ptd_cross_thread_operation_end() {
+void ptd_cross_thread_operation_end(void) {
    int thread_lock_depth = GPOINTER_TO_INT(g_private_get(&lock_depth));
    g_private_set(&lock_depth, GINT_TO_POINTER(thread_lock_depth-1));
    assert(thread_lock_depth >= 1);
@@ -130,7 +130,7 @@ void ptd_cross_thread_operation_end() {
  *  involving multiple Per_Thead_Data instances is active.
  */
 
-void ptd_cross_thread_operation_block() {
+void ptd_cross_thread_operation_block(void) {
    // intmax_t cur_threadid = get_thread_id();
    Thread_Output_Settings * thread_settings = get_thread_settings();
    intmax_t cur_threadid = thread_settings->tid;
@@ -143,8 +143,7 @@ void ptd_cross_thread_operation_block() {
 }
 
 
-// satisfies type GDestroyNotify: void (*GDestroyNotify) (gpointer data);
-void per_thread_data_destroy(void * data) {
+static void per_thread_data_destroy(void * data) {
    if (data) {
       Per_Thread_Data * ptd = data;
 #ifdef REMOVED_20
@@ -187,7 +186,7 @@ static void ptd_init(Per_Thread_Data * ptd) {
  *  Valgrind complains of access errors for closed threads, even though the
  *  struct is on the heap and still readable.
  */
-Per_Thread_Data * ptd_get_per_thread_data() {
+Per_Thread_Data * ptd_get_per_thread_data(void) {
    bool debug = false;
    // intmax_t cur_thread_id = get_thread_id();
    Thread_Output_Settings * thread_settings = get_thread_settings();
@@ -254,7 +253,7 @@ void ptd_append_thread_description(const char * addl_description) {
 }
 
 
-const char * ptd_get_thread_description_t() {
+const char * ptd_get_thread_description_t(void) {
    static GPrivate  x_key = G_PRIVATE_INIT(g_free);
    static GPrivate  x_len_key = G_PRIVATE_INIT(g_free);
 
@@ -363,7 +362,7 @@ void ptd_apply_all_sorted(Ptd_Func func, void * arg) {
  *  @note
  *  Called only by multi-thread-data functions that hold lock
  */
-void ptd_thread_summary(Per_Thread_Data * ptd, void * arg) {
+static void ptd_thread_summary(Per_Thread_Data * ptd, void * arg) {
    int depth = GPOINTER_TO_INT(arg);
    int d1 = depth+1;
    ptd_cross_thread_operation_block();
@@ -435,7 +434,7 @@ void report_all_thread_status_counts(int depth) {
 //   at   10 calls using cached value is   2 times as fast
 //   at  100 calls using cached value is  11 times as fast
 //   at 1000 calls using cached value is  24 times as fast
-void test_get_thread_id() {
+void test_get_thread_id(void) {
    // int loopct = 10 * 1000 * 1000; // 10 million
    int loopct = 1000;
    intmax_t threadid;
@@ -470,19 +469,19 @@ void test_get_thread_id() {
 bool ptd_api_profiling_enabled = false;
 
 
-void ptd_profile_function_stats_key_destroy(void * data) {   // GDestroyNotify
+static void ptd_profile_function_stats_key_destroy(void * data) {   // GDestroyNotify
    // key is function name, type char*
    g_free(data);
 }
 
 
-void free_per_thread_function_stats(Per_Thread_Function_Stats * stats) {
+static void free_per_thread_function_stats(Per_Thread_Function_Stats * stats) {
    free(stats->function);
    free(stats);
 }
 
 
-void ptd_profile_function_stats_value_destroy(void * data) {  // GDestroyNofify
+static void ptd_profile_function_stats_value_destroy(void * data) {  // GDestroyNofify
    // value is Per_Thread_Function_Stats*
    Per_Thread_Function_Stats * stats = (Per_Thread_Function_Stats *) data;
    free(stats->function);
@@ -490,7 +489,7 @@ void ptd_profile_function_stats_value_destroy(void * data) {  // GDestroyNofify
 }
 
 
-void ptd_profile_reset_thread_stats(Per_Thread_Data * ptd, void * data) {
+static void ptd_profile_reset_thread_stats(Per_Thread_Data * ptd, void * data) {
    bool debug = false;
    DBGMSF(debug, "Starting. ptd=%p, data=%p", ptd, data);
    ptd_cross_thread_operation_block();    // wait for any cross-thread operation to complete
@@ -500,7 +499,7 @@ void ptd_profile_reset_thread_stats(Per_Thread_Data * ptd, void * data) {
 }
 
 
-void ptd_profile_reset_all_stats()  {
+void ptd_profile_reset_all_stats(void)  {
    ptd_cross_thread_operation_start();
    ptd_apply_all(ptd_profile_reset_thread_stats, NULL);
    ptd_cross_thread_operation_end();
@@ -508,7 +507,7 @@ void ptd_profile_reset_all_stats()  {
 
 
 // gets the Function_Stats_Hash table for the current thread
-static inline Function_Stats_Hash * ptd_profile_get_stats() {
+static inline Function_Stats_Hash * ptd_profile_get_stats(void) {
    // does this function need to block?
    Per_Thread_Data *  ptd = ptd_get_per_thread_data();
    if (!ptd->function_stats) {
@@ -598,7 +597,7 @@ const char * func_addr_to_name(gpointer addr) {
  *  @param  value pointer to Per_Thread_Function_Stats struct for the function on a thread
  *  @param  data  pointer to summary hash table of function names -> Per_Thread_Function_Stats struct
  */
-void add_one_func_to_summary(gpointer key, gpointer cur_func_stats, gpointer data) {
+static void add_one_func_to_summary(gpointer key, gpointer cur_func_stats, gpointer data) {
    bool debug = false;
    DBGMSF(debug, "Starting. key=%p -> %s, cur_func_stats=%p, data=%p", key, key, cur_func_stats, data);
    Per_Thread_Function_Stats * cfs = (Per_Thread_Function_Stats*) cur_func_stats;
@@ -626,7 +625,7 @@ void add_one_func_to_summary(gpointer key, gpointer cur_func_stats, gpointer dat
  *  @param ptd  pointer to Per_Thread_Data struct for a thread
  *  @param data pointer to summary
  */
-void ptd_add_stats(Per_Thread_Data * ptd, void * data) {
+static void ptd_add_stats(Per_Thread_Data * ptd, void * data) {
    bool debug = false;
    DBGMSF(debug, "Starting. ptd=%p, data=%p", ptd, data);
    g_hash_table_foreach(ptd->function_stats, add_one_func_to_summary, data);
@@ -638,7 +637,7 @@ void ptd_add_stats(Per_Thread_Data * ptd, void * data) {
  *
  *  @return hash table with key = function name, value = Per_Thread_Function_Stats*
  */
-Function_Stats_Hash * summarize_per_thread_stats() {
+static Function_Stats_Hash * summarize_per_thread_stats(void) {
    Function_Stats_Hash * summary = g_hash_table_new_full(
          g_str_hash, g_str_equal,
          g_free, (GDestroyNotify) free_per_thread_function_stats);
@@ -705,7 +704,7 @@ void ptd_profile_report_all_threads(int depth) {
 }
 
 
-gint
+static gint
 gaux_scomp(
 
       gconstpointer a,
@@ -728,7 +727,7 @@ typedef void (*Ptd_Stats_Func)(Per_Thread_Function_Stats * data, void * arg);   
  *
  *  This is a multi-instance operation.
  */
-void ptd_profile_apply_all_sorted(Function_Stats_Hash * function_stats_hash,
+static void ptd_profile_apply_all_sorted(Function_Stats_Hash * function_stats_hash,
                             Ptd_Stats_Func func, void * arg) {
    bool debug = false;
    DBGMSF(debug, "Starting");
@@ -766,7 +765,7 @@ void ptd_profile_report_stats_summary(int depth) {
 
 
 /** Initialize per_thread_data.c at program startup */
-void init_per_thread_data() {
+void init_per_thread_data(void) {
    per_thread_data_hash = g_hash_table_new_full(g_direct_hash, NULL, NULL, per_thread_data_destroy);
    // DBGMSG("per_thead_data_hash = %p", per_thread_data_hash);
 }

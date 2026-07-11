@@ -27,14 +27,14 @@ static GMutex       regex_hash_table_mutex;
 
 
 // GDestroyNotify void (*GDestroyNotify) (gpointer data);
-void destroy_regex(gpointer data) {
+static void destroy_regex(gpointer data) {
    // printf("(%s) Destroying compiled regex at %p\n", __func__, data);
    regfree( (regex_t*) data );
    free(data);                      // ???
 }
 
 
-GHashTable* get_regex_hash_table() {
+static GHashTable* get_regex_hash_table(void) {
    // printf("(%s) Starting. regex_hash_table = %p\n", __func__, regex_hash_table);
    if (!regex_hash_table)
       regex_hash_table = g_hash_table_new_full(
@@ -48,7 +48,7 @@ GHashTable* get_regex_hash_table() {
 }
 
 
-void dbgrpt_regex_hash_table() {
+static void dbgrpt_regex_hash_table(void) {
    if (regex_hash_table) {
       GHashTableIter iter;
       gpointer key, value;
@@ -62,7 +62,7 @@ void dbgrpt_regex_hash_table() {
 }
 
 
-void free_regex_hash_table() {
+void free_regex_hash_table(void) {
    bool debug = false;
    DBGF(debug, "Starting. regex_hash_table=%p", (void*)regex_hash_table);
    if (regex_hash_table) {
@@ -95,9 +95,8 @@ static regex_t * get_compiled_regex(const char * pattern) {
    return result;
 }
 
-// #ifdef FUTURE
 // requires testing
-bool eval_regex_with_matches(
+static bool eval_regex_with_matches(
       regex_t *     re,
       const char *  value,
       size_t        max_matches,

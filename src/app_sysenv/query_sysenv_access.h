@@ -14,7 +14,7 @@
 
 #include "app_sysenv/query_sysenv_base.h"
 
-Byte_Value_Array identify_i2c_devices();
+Byte_Value_Array identify_i2c_devices(void);
 
 void check_i2c_devices(Env_Accumulator * accum);
 

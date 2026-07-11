@@ -62,7 +62,7 @@ char * interpret_dpms_state_t(Dpms_State state) {
  *  @retval false  XDG session type is X11 and X11 power Level = DPMS_ModeOn
  *  @retval false  XDG session type != X11
  */
-bool dpms_is_x11_asleep() {
+bool dpms_is_x11_asleep(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
@@ -106,7 +106,7 @@ bool dpms_is_x11_asleep() {
 
 
 #ifdef UNUSED
-void dpms_check_x11_asleep() {
+void dpms_check_x11_asleep(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
@@ -268,7 +268,7 @@ bool dpms_check_drm_asleep_by_dref(Display_Ref * dref) {
 }
 
 
-void init_sysfs_dpms() {
+void init_sysfs_dpms(void) {
    RTTI_ADD_FUNC(dpms_is_x11_asleep);
    RTTI_ADD_FUNC(dpms_check_drm_asleep_by_businfo);
    RTTI_ADD_FUNC(dpms_check_drm_asleep_by_connector);

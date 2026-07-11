@@ -8,6 +8,6 @@
 #ifndef APP_DDCUTIL_SERVICES_H_
 #define APP_DDCUTIL_SERVICES_H_
 
-void init_app_ddcutil_services();
+void init_app_ddcutil_services(void);
 
 #endif /* APP_DDCUTIL_SERVICES_H_ */

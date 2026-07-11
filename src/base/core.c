@@ -196,7 +196,7 @@ emit_terminal_error(const char * format, ...)
  *
  *  \ingroup msglevel
  */
-void show_output_level() {
+static void show_output_level(void) {
    Thread_Output_Settings * settings = get_thread_settings();
    print_simple_title_value(SHOW_REPORTING_TITLE_START,
                               "Output level: ",
@@ -218,7 +218,7 @@ void show_output_level() {
 #ifdef UNUSED
 static char * trace_destination = NULL;
 
-void show_trace_destination() {
+void show_trace_destination(void) {
    print_simple_title_value(SHOW_REPORTING_TITLE_START, "Trace destination:",
          SHOW_REPORTING_MIN_TITLE_SIZE,
          (trace_destination) ? trace_destination : "sysout");
@@ -259,7 +259,7 @@ void init_syslog(const char * ddcutil_component) {
          LOG_CONS | LOG_PID,
          LOG_USER);
 
-void close_syslog() {
+void close_syslog(void) {
    closelog();
 }
 #endif
@@ -290,7 +290,7 @@ bool enable_report_ddc_errors(bool onoff) {
 }
 
 
-bool is_report_ddc_errors_enabled() {
+bool is_report_ddc_errors_enabled(void) {
    bool old_val = report_ddc_errors;
    return old_val;
 }
@@ -423,14 +423,14 @@ bool logable_msg(DDCA_Syslog_Level log_level,
 /** Tells whether DDC data errors are reported.
  *  Output is written to the current **FOUT** device.
  */
-static void show_ddcmsg() {
+static void show_ddcmsg(void) {
    print_simple_title_value(SHOW_REPORTING_TITLE_START,
                               "Reporting DDC data errors: ",
                               SHOW_REPORTING_MIN_TITLE_SIZE,
                               SBOOL(report_ddc_errors));
 }
 
-void show_ddcutil_version() {
+void show_ddcutil_version(void) {
    print_simple_title_value(SHOW_REPORTING_TITLE_START,
                               "ddcutil version: ",
                               SHOW_REPORTING_MIN_TITLE_SIZE,
@@ -444,7 +444,7 @@ void show_ddcutil_version() {
  *
  * Output is written to the current **FOUT** device.
  */
-void show_reporting() {
+void show_reporting(void) {
    show_output_level();
    show_ddcmsg();
 }
@@ -524,7 +524,7 @@ bool is_backtracing(const char * funcname) {
  }
 
 
-static void report_callstack() {
+static void report_callstack(void) {
    // INIT_CALLSTACK();
    printf("Current callstack, trace_callstack_call_depth=%d\n",
           trace_callstack_call_depth);
@@ -764,7 +764,7 @@ static bool vdbgtrc(
 }
 
 
-bool check_callstack(Dbgtrc_Options options, const char * funcname) {
+static bool check_callstack(Dbgtrc_Options options, const char * funcname) {
    bool debug = false;
    // debug = debug || trace_callstack_call_depth > 0 || is_traced_callstack_call(funcname);
    if (debug)
@@ -793,7 +793,7 @@ bool check_callstack(Dbgtrc_Options options, const char * funcname) {
 }
 
 
-void output_traced_function_stack() {
+static void output_traced_function_stack(void) {
    GPtrArray* contents = get_current_traced_function_stack_contents(false);
    drpt_vstring(0,  "Backtrace of function %s:", (char*) g_ptr_array_index(contents,contents->len-1));
    for (guint ndx = 0; ndx < contents->len; ndx++) {
@@ -1198,7 +1198,7 @@ typedef struct {
 
 
 static In_Memory_File_Desc *
-get_thread_capture_buf_desc() {
+get_thread_capture_buf_desc(void) {
    static GPrivate  in_memory_key = G_PRIVATE_INIT(g_free);
 
    In_Memory_File_Desc* fdesc = g_private_get(&in_memory_key);
@@ -1300,7 +1300,7 @@ end_capture_as_ntsa() {
  *
  *  @remark defined and tested but does not appear useful
  */
-int captured_size() {
+int captured_size(void) {
    // printf("(%s) Starting.\n", __func__);
    In_Memory_File_Desc * fdesc = get_thread_capture_buf_desc();
 
@@ -1372,7 +1372,7 @@ base_errinfo_free_with_report(
  *
  *  Note the assumption that if stdout is redirected then stderr is as well.
  */
-void detect_stdout_stderr_redirection() {
+void detect_stdout_stderr_redirection(void) {
    bool debug = false;
    DBGF(debug, "Starting");
 
@@ -1424,7 +1424,7 @@ void detect_stdout_stderr_redirection() {
 }
 
 
-void init_core() {
+void init_core(void) {
    bool debug = false;
    DBGF(debug, "Starting");
    // detect_sysout_syserr_redirection();

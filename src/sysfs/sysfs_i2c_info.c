@@ -101,7 +101,7 @@ void free_sysfs_i2c_info(Sysfs_I2C_Info * info) {
 }
 
 
-char * best_driver_name_for_n_nnnn(const char * dirname, const char * fn, int depth) {
+static char * best_driver_name_for_n_nnnn(const char * dirname, const char * fn, int depth) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "dirname=%s, fn=%s", dirname, fn);
 
@@ -125,7 +125,7 @@ char * best_driver_name_for_n_nnnn(const char * dirname, const char * fn, int de
 
 
 // typedef Dir_Foreach_Func
-void simple_one_n_nnnn(
+static void simple_one_n_nnnn(
       const char * dir_name,  // e.g. /sys/bus/i2c/devices/i2c-4
       const char * fn,        // e.g. 4-0037
       void *       accumulator,
@@ -183,7 +183,7 @@ Sysfs_I2C_Info * get_basic_i2c_driver_info(int busno) {
  *  @param  depth  logical indentation depth, if < 0 do not emit report
  *  @return newly allocated #Sys_I2c_Info struct
  */
-Sysfs_I2C_Info *  get_i2c_info(int busno, int depth) {
+static Sysfs_I2C_Info *  get_i2c_info(int busno, int depth) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "busno=%d, depth=%d", busno, depth);
 
@@ -242,7 +242,7 @@ Sysfs_I2C_Info *  get_i2c_info(int busno, int depth) {
  *                       instance
  */
 // typedef Dir_Foreach_Func
-void get_single_i2c_info(
+static void get_single_i2c_info(
       const char * dir_name,  // e.g. /sys/bus/i2c/devices
       const char * fn,        // e.g. i2c-3
       void *       accumulator,
@@ -330,7 +330,7 @@ static bool is_potential_i2c_display(Sysfs_I2C_Info * info) {
  *  This function looks only in /sys. It does not verify that the
  *  corresponding /dev/i2c-N devices exist.
  */
-Bit_Set_256 get_possible_ddc_ci_bus_numbers_using_sysfs_i2c_info() {
+Bit_Set_256 get_possible_ddc_ci_bus_numbers_using_sysfs_i2c_info(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    Bit_Set_256 result = EMPTY_BIT_SET_256;
@@ -348,7 +348,7 @@ Bit_Set_256 get_possible_ddc_ci_bus_numbers_using_sysfs_i2c_info() {
 
 
 
-void init_i2c_sysfs_i2c_info() {
+void init_i2c_sysfs_i2c_info(void) {
    // Sysfs_I2C_Info
    RTTI_ADD_FUNC(get_i2c_driver_info);
    RTTI_ADD_FUNC(best_driver_name_for_n_nnnn);
@@ -361,7 +361,7 @@ void init_i2c_sysfs_i2c_info() {
 
 
 /** Module termination.  Release resources. */
-void terminate_i2c_sysfs_i2c_info() {
+void terminate_i2c_sysfs_i2c_info(void) {
    if (all_i2c_info)
       g_ptr_array_free(all_i2c_info, true);
 }

@@ -44,7 +44,7 @@ typedef struct {
    char * rest;
 } Tokenized;
 
-Tokenized
+static Tokenized
 first_word(char * s) {
    // DBGMSG("Starting. s=|%s|", s);
    Tokenized result = {NULL,NULL};
@@ -84,7 +84,7 @@ first_word(char * s) {
  *  The returned value is valid until the next call to this function in
  *  the current thread.  Do not free.
  */
-const char *
+static const char *
 interpret_dfr_flags_symbolic_t(DFR_Flags flags) {
    bool debug = false;
 
@@ -674,7 +674,7 @@ create_dynamic_features_rec(
 }
 
 
-void init_base_dynamic_features() {
+void init_base_dynamic_features(void) {
    RTTI_ADD_FUNC(dyn_get_dynamic_feature_metadata)
    RTTI_ADD_FUNC(create_dynamic_features_rec);
    RTTI_ADD_FUNC(dyn_free_feature_metadata);

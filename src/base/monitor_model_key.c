@@ -50,7 +50,7 @@ mmk_value(
 
 /** Returns an "undefined" Monitor_Model_Key on the stack. */
 Monitor_Model_Key
-mmk_undefined_value() {
+mmk_undefined_value(void) {
    Monitor_Model_Key result;
    memset(&result, 0, sizeof(result));
    // memcpy(result.marker, MONITOR_MODEL_KEY_MARKER, 4);
@@ -188,7 +188,7 @@ mmk_new_from_string(const char * s) {
 }
 
 
-bool is_valid_mmk(const char * sval) {
+static bool is_valid_mmk(const char * sval) {
    Monitor_Model_Key mmk = mmk_value_from_string(sval);
    return mmk.defined;
 }
@@ -357,7 +357,7 @@ char * mmk_repr(Monitor_Model_Key mmk) {
 }
 
 
-void init_monitor_model_key() {
+void init_monitor_model_key(void) {
    RTTI_ADD_FUNC(mmk_value_from_string);
    RTTI_ADD_FUNC(mmk_new_from_value);
 }

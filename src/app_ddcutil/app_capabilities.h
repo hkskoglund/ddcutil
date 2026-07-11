@@ -31,6 +31,6 @@ app_capabilities(              // implements the CAPABILITIES command
 DDCA_Status
 app_test_capabilities_string(char * caps_string);
 
-void init_app_capabilities();
+void init_app_capabilities(void);
 
 #endif /* APP_CAPABILITIES_H_ */

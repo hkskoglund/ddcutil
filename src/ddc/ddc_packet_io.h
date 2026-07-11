@@ -39,7 +39,7 @@ Error_Info * ddc_close_display(
 void ddc_close_display_wo_return(
       Display_Handle * dh);
 
-void ddc_close_all_displays();
+void ddc_close_all_displays(void);
 void ddc_close_all_displays_for_current_thread(bool error_if_open);
 
 DDCA_Status ddc_validate_display_handle2(Display_Handle * dh);
@@ -75,7 +75,7 @@ Error_Info * ddc_write_read_with_retry(
       int              explic_max_tries
      );
 
-void init_ddc_packet_io();
+void init_ddc_packet_io(void);
 
 void terminate_ddc_packet_io(bool wait);
 

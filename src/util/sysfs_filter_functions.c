@@ -137,7 +137,7 @@ bool predicate_any_D_00hh(const char * value) {
  *  @param  value value to test
  *  @result true/false
  */
-bool class_display_device_predicate(const char * value) {
+static bool class_display_device_predicate(const char * value) {
    return str_starts_with(value, "0x03");
 }
 
@@ -247,7 +247,7 @@ bool is_cardN_dir(const char * dirname, const char * simple_fn) {
 }
 
 
-bool is_drm_dir(const char * dirname, const char * simple_fn) {
+static bool is_drm_dir(const char * dirname, const char * simple_fn) {
    (void)dirname;  // currently unused
    bool result = streq(simple_fn, "drm");
    return result;

@@ -81,7 +81,7 @@
 
 // Initialization
 
-void init_libusb_reports();  // initialize lookup tables
+void init_libusb_reports(void);  // initialize lookup tables
 
 
 // Lookup descriptive names of constants

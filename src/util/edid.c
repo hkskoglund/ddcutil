@@ -358,7 +358,7 @@ void free_parsed_edid(Parsed_Edid * parsed_edid) {
  *
  *  The caller is responsible for freeing the returned string
  */
-char * base_asciify(char * s) {
+static char * base_asciify(char * s) {
    int badct = 0;
    int ndx = 0;
    while (s[ndx]) {
@@ -398,7 +398,7 @@ char * base_asciify(char * s) {
  *  The returned value is valid until the next call to this function
  *  in the current thread.
  */
-char * base_asciify_t(char * s) {
+static char * base_asciify_t(char * s) {
    static GPrivate  x_key = G_PRIVATE_INIT(g_free);
    static GPrivate  x_len_key = G_PRIVATE_INIT(g_free);
 

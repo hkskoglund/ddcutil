@@ -30,11 +30,11 @@ typedef struct {
    uint64_t          subconnector;
 } Drm_Connector_State;
 
-void                  redetect_drm_connector_states();
+void                  redetect_drm_connector_states(void);
 void                  report_drm_connector_states(void);
 void                  report_drm_connector_states_basic(bool refresh);
 Drm_Connector_State * find_drm_connector_state(Drm_Connector_Identifier cid);
 bool                  drm_connector_has_dp_aux(const char *connector_name);
-void                  init_drm_connector_state();
+void                  init_drm_connector_state(void);
 
 #endif /* DRM_CONNECTOR_STATE_H_ */

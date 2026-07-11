@@ -659,7 +659,7 @@ free_ddca_feature_metadata(DDCA_Feature_Metadata * metadata) {
 }
 
 
-void init_feature_metadata() {
+void init_feature_metadata(void) {
    RTTI_ADD_FUNC(dfm_free);
    RTTI_ADD_FUNC(dfm_from_dyn_feature_metadata);
    RTTI_ADD_FUNC(dfm_to_ddca_feature_metadata);

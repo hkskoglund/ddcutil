@@ -572,7 +572,7 @@ typedef struct {
 } EDID_Use_Record;
 
 
-void free_edid_use_record0(EDID_Use_Record * rec, bool free_edid) {
+static void free_edid_use_record0(EDID_Use_Record * rec, bool free_edid) {
    if (rec) {
       if (free_edid)
          free(rec->edid);
@@ -584,7 +584,7 @@ void free_edid_use_record0(EDID_Use_Record * rec, bool free_edid) {
  *
  * @param rec  EDID_Use_Record
  */
-void free_edid_use_record(EDID_Use_Record * rec) {
+static void free_edid_use_record(EDID_Use_Record * rec) {
    free_edid_use_record0(rec, false);
 }
 
@@ -592,7 +592,7 @@ void free_edid_use_record(EDID_Use_Record * rec) {
 /** Create array of #Edid_Use_Record
  */
 static GPtrArray *
-create_edid_use_table() {
+create_edid_use_table(void) {
    GPtrArray * result = g_ptr_array_new();
    return result;
 }
@@ -814,7 +814,7 @@ ddc_dbgrpt_drefs(const char * msg, GPtrArray * ptrarray, int depth) {
    }
 }
 
-void init_ddc_display_ref_reports() {
+void init_ddc_display_ref_reports(void) {
    RTTI_ADD_FUNC(ddc_report_display_by_dref);
    RTTI_ADD_FUNC(ddc_report_displays);
    RTTI_ADD_FUNC(get_controller_mfg_string_t);

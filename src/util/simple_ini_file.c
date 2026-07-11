@@ -136,7 +136,7 @@ static void emit_error_msg(GPtrArray * errmsgs, char * format, ...)
  *  @param  valid_segment_key_pairs_ct  number of pairs
  *  @param  errmsgs       accumulates error messages
  */
-bool validate_section_name(char *          section_name,
+static bool validate_section_name(char *          section_name,
                            int             lineno,
                            Ini_Valid_Section_Key_Pair valid_section_key_pairs[],
                            int             valid_section_key_pairs_ct,
@@ -172,7 +172,7 @@ bool validate_section_name(char *          section_name,
  *
  *  The **section_key** has the format "section-name/key-name"
  */
-bool validate_section_key(char *          section_key,
+static bool validate_section_key(char *          section_key,
                           int             lineno,
                           Ini_Valid_Section_Key_Pair valid_section_key_pairs[],
                           int             valid_section_key_pairs_ct,

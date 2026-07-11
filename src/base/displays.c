@@ -398,7 +398,7 @@ void free_display_identifier(Display_Identifier * pdid) {
 
 // *** Display Selector *** (future)
 
-Display_Selector * dsel_new() {
+Display_Selector * dsel_new(void) {
    bool debug = false;
    DBGMSF(debug, "Starting");
 
@@ -738,7 +738,7 @@ void published_dref_hash_to_syslog(int priority, const char * msg) {
 }
 
 
-void init_published_dref_hash() {
+void init_published_dref_hash(void) {
    published_dref_hash = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, (GDestroyNotify) dref_unref);
 }
 
@@ -763,7 +763,7 @@ void mark_display_ref_removed(Display_Ref* dref) {
 }
 
 
-void reset_published_dref_hash() {
+void reset_published_dref_hash(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "");
 
@@ -1396,7 +1396,7 @@ char * ddci_dref_repr_t(DDCA_Display_Ref * ddca_dref) {
    return buf;
 }
 
-Display_Ref *
+static Display_Ref *
 lookup_display_ref(int busno,
                    const char *connector,
                    bool ignore_invalid)
@@ -1905,7 +1905,7 @@ static void destroy_display_ref_wrapper(gpointer data) {
    free_display_ref((Display_Ref *) data);
 }
 
-void init_displays() {
+void init_displays(void) {
    if (!all_display_refs) {
       all_display_refs = g_ptr_array_new_with_free_func(destroy_display_ref_wrapper);
    }

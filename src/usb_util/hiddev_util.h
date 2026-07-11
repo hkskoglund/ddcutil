@@ -72,9 +72,9 @@ bool force_hiddev_monitor(int fd);
 
 bool is_hiddev_monitor(int fd);
 
-GPtrArray * get_hiddev_device_names_using_udev();
-GPtrArray * get_hiddev_device_names_using_filesys();
-GPtrArray * get_hiddev_device_names();
+GPtrArray * get_hiddev_device_names_using_udev(void);
+GPtrArray * get_hiddev_device_names_using_filesys(void);
+GPtrArray * get_hiddev_device_names(void);
 
 char * get_hiddev_name(int fd);
 

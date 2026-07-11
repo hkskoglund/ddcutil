@@ -226,7 +226,7 @@ static void query_base_env(Env_Accumulator * accum) {
 
 /* Checks for installed packages i2c-tools and libi2c-dev
  */
-static void query_packages() {
+static void query_packages(void) {
    rpt_multiline(0,
          "ddcutil requiries package i2c-tools.  Use both dpkg and rpm to look for it.",
           "While we're at it, check for package libi2c-dev which is used for building",
@@ -382,7 +382,7 @@ void query_x11_0(bool use_screen_resources_current) {
 }
 
 
-void query_x11() {
+void query_x11(void) {
    rpt_nl();
    rpt_label(0, "*** Querying X11 ***");
    rpt_nl();
@@ -448,7 +448,7 @@ static void query_using_shell_command(Byte_Value_Array i2c_device_numbers,
 /** Queries UDEV for devices in subsystem "i2c-dev".
  *  Also looks for devices with name attribute "DPMST"
  */
-static void probe_i2c_devices_using_udev() {
+static void probe_i2c_devices_using_udev(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    char * subsys_name = "i2c-dev";
@@ -515,7 +515,7 @@ void rpt_module_status(int depth, const char * module_name) {
 }
 
 
-void query_loaded_modules() {
+void query_loaded_modules(void) {
    rpt_vstring(0,"*** Checking if modules are loaded or builtin... ***");
 
    char ** pmodule_names = get_known_video_driver_module_names();
@@ -1091,7 +1091,7 @@ void query_sysenv(bool quick_env) {
 }
 
 
-void init_query_sysenv() {
+void init_query_sysenv(void) {
    RTTI_ADD_FUNC(query_sysenv);
 #ifdef ENABLE_UDEV
    RTTI_ADD_FUNC(probe_i2c_devices_using_udev);

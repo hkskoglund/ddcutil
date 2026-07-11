@@ -7,7 +7,8 @@
 #ifndef I2C_SERVICES_H_
 #define I2C_SERVICES_H_
 
-void init_i2c_services();
+void init_i2c_services(void);
 void terminate_i2c_services(bool wait);
+void init_i2c_services(void);
 
 #endif /* I2C_SERVICES_H_ */

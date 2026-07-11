@@ -30,7 +30,7 @@
 
 #include <base/displays.h>
 
-void show_test_cases();
+void show_test_cases(void);
 bool execute_testcase(int testnum, Display_Identifier* pdid);
 
 #endif /* TESTCASES_H_ */

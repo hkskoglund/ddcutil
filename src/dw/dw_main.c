@@ -84,7 +84,7 @@ typedef enum {
 
 Watch_Mode_X11_Initialization x11_init_state = unchecked;
 
-STATIC bool is_watch_mode_x11_available() {
+STATIC bool is_watch_mode_x11_available(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
@@ -116,7 +116,7 @@ STATIC bool is_watch_mode_x11_available() {
 }
 
 
-STATIC bool is_watch_mode_udev_available() {
+STATIC bool is_watch_mode_udev_available(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
@@ -396,7 +396,7 @@ dw_stop_watch_displays(DW_Context *ctx, bool wait, DDCA_Display_Event_Class* ena
 }
 
 
-bool dw_is_watch_displays_executing() {
+bool dw_is_watch_displays_executing(void) {
    g_mutex_lock(&watch_thread_mutex);
    bool result = (watch_thread != NULL);
    g_mutex_unlock(&watch_thread_mutex);
@@ -517,7 +517,7 @@ dw_redetect_displays(DW_Context *ctx) {
  *
  *  @return true if PowerDevil detected
  */
-bool dw_is_running_under_powerdevil() {
+bool dw_is_running_under_powerdevil(void) {
    return is_running_under_powerdevil;
 }
 
@@ -555,7 +555,7 @@ DDCA_Status dw_set_display_watch_settings(DW_Context *ctx, const DDCA_DW_Setting
 }
 
 
-void init_dw_main() {
+void init_dw_main(void) {
    g_mutex_init(&watch_thread_mutex);
 #ifdef __linux__
    if (program_invocation_short_name &&

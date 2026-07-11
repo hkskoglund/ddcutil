@@ -68,26 +68,26 @@ Byte_Value_Array                // one byte for each I2C bus number
 
 Bit_Set_256      i2c_buses_bitset_from_businfo_array(GPtrArray * buses, bool only_connected);   // buses: array of I2C_Bus_Info
 Bit_Set_256      i2c_nonlaptop_buses_bitset_from_businfo_array(GPtrArray * buses, bool only_connected);   // buses: array of I2C_Bus_Info
-GPtrArray *      i2c_detect_buses0();
-int              i2c_detect_buses();            // creates internal array of Bus_Info for I2C buses
+GPtrArray *      i2c_detect_buses0(void);
+int              i2c_detect_buses(void);            // creates internal array of Bus_Info for I2C buses
 I2C_Bus_Info *   i2c_detect_single_bus(int busno);
-Byte_Value_Array i2c_detect_attached_buses();
-Bit_Set_256      i2c_detect_attached_buses_as_bitset();
+Byte_Value_Array i2c_detect_attached_buses(void);
+Bit_Set_256      i2c_detect_attached_buses_as_bitset(void);
 Bit_Set_256      i2c_filter_buses_w_edid_as_bitset(Bit_Set_256 bs_all_buses);
-Bit_Set_256      i2c_buses_w_edid_as_bitset();
+Bit_Set_256      i2c_buses_w_edid_as_bitset(void);
 
 
 // Reports
 void             i2c_report_active_bus(I2C_Bus_Info * businfo, int depth);
 
 
-Error_Info *     i2c_all_relevant_i2c_buses_rw();
+Error_Info *     i2c_all_relevant_i2c_buses_rw(void);
 #ifdef UNUSED
-Error_Info *     i2c_all_edids_readable_using_i2c();
+Error_Info *     i2c_all_edids_readable_using_i2c(void);
 #endif
 
 // Initialization
-void             subinit_i2c_bus_core();
-void             init_i2c_bus_core();
+void             subinit_i2c_bus_core(void);
+void             init_i2c_bus_core(void);
 
 #endif /* I2C_BUS_CORE_H_ */

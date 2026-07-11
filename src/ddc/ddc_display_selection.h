@@ -13,5 +13,5 @@ Display_Ref *
 ddc_find_display_ref_by_selector(Display_Selector * dsel);
 
 void
-init_ddc_display_selection();
+init_ddc_display_selection(void);
 #endif /* DDC_DISPLAY_SELECTION_H_ */

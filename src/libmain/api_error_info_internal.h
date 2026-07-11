@@ -16,8 +16,8 @@ DDCA_Error_Detail * dup_error_detail(const DDCA_Error_Detail * old);
 void free_error_detail(DDCA_Error_Detail * ddca_erec);
 void report_error_detail(const DDCA_Error_Detail * ddca_erec, int depth);
 
-void free_thread_error_detail();
-DDCA_Error_Detail * get_thread_error_detail();
+void free_thread_error_detail(void);
+DDCA_Error_Detail * get_thread_error_detail(void);
 void save_thread_error_detail(DDCA_Error_Detail * error_detail);
 
 #endif /* API_ERROR_INFO_INTERNAL_H_ */

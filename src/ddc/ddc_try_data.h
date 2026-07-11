@@ -19,13 +19,13 @@
 #include "base/stats.h"
 
 void     try_data_init_retry_type(Retry_Operation retry_type, Retry_Op_Value maxtries);
-void     init_ddc_try_data();
-bool     try_data_lock();
+void     init_ddc_try_data(void);
+bool     try_data_lock(void);
 void     try_data_unlock(bool this_function_owns_lock);
 Retry_Op_Value
          try_data_get_maxtries2(Retry_Operation retry_type);
 void     try_data_set_maxtries2(Retry_Operation retry_type, Retry_Op_Value new_maxtries);
-void     try_data_reset2_all();
+void     try_data_reset2_all(void);
 void     try_data_record_tries2(Display_Handle * dh, Retry_Operation retry_type, DDCA_Status rc, int tryct);
 
 void     ddc_report_max_tries(int depth);

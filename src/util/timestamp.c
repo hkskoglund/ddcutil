@@ -52,7 +52,7 @@ maybe_track_timestamp(uint64_t result) {
  * @remark
  * If debugging timestamp generation, the timestamp is remembered.
  */
-uint64_t cur_realtime_nanosec() {
+uint64_t cur_realtime_nanosec(void) {
    struct timespec tvNow;
    clock_gettime(CLOCK_REALTIME, &tvNow);
 
@@ -64,7 +64,7 @@ uint64_t cur_realtime_nanosec() {
    return result;
 }
 
-uint64_t cur_monotonic_nanosec() {
+uint64_t cur_monotonic_nanosec(void) {
    struct timespec ts;
    clock_gettime(CLOCK_MONOTONIC, &ts);
    uint64_t result = (uint64_t)ts.tv_sec * 1000000000ULL + ts.tv_nsec;
@@ -77,7 +77,7 @@ uint64_t cur_monotonic_nanosec() {
  * @remark
  * This is a debugging function.
  */
-void show_timestamp_history() {
+void show_timestamp_history(void) {
    if (tracking_timestamps && timestamp_history) {
       // n. DBGMSG writes to FOUT
       printf("Total timestamps: %d\n", timestamp_ct);
@@ -108,7 +108,7 @@ static uint64_t initial_timestamp_nanos = 0;
  *
  *  @return nanoseconds since start of program execution
  */
-uint64_t elapsed_time_nanosec() {
+uint64_t elapsed_time_nanosec(void) {
    // printf("(%s) initial_timestamp_nanos=%"PRIu64"\n", __func__, initial_timestamp_nanos);
    uint64_t cur_nanos = cur_monotonic_nanosec();
    if (initial_timestamp_nanos == 0)

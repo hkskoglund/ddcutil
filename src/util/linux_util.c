@@ -59,7 +59,7 @@
   * \param filename
   * \return true if file can be read from false if not
   */
-bool is_readable_file(const char * filename)
+static bool is_readable_file(const char * filename)
 {
    // avoid all the rules re permissions, file type, links, ls etc
    // just try to read from the file
@@ -146,7 +146,7 @@ int get_kernel_config_parm(const char * parm_name, char * buffer, int bufsz)
  *  @retval true  file exists
  *  @retval false file does not exist
  */
-bool find_module_ko(const char * module_name) {
+static bool find_module_ko(const char * module_name) {
    bool debug = false;
    DBGF(debug, "Starting. module_name: %s", module_name);
 
@@ -296,7 +296,7 @@ int module_status_by_modules_builtin_or_existence(const char * module_name) {
  *  @retval n   not built
  *  @retval X   /boot/config file not found, or CONFIG_I2C_CHARDEV line not found
  */
-char i2c_dev_status_by_boot_config_file() {
+static char i2c_dev_status_by_boot_config_file(void) {
    struct utsname utsbuf;
    int rc = uname(&utsbuf);
    assert(rc == 0);
@@ -330,7 +330,7 @@ char i2c_dev_status_by_boot_config_file() {
  *
  *  \return  thread number
  */
-intmax_t get_thread_id() {
+intmax_t get_thread_id(void) {
    bool debug = false;
    DBGF(debug, "Starting.");
 
@@ -543,7 +543,7 @@ GPtrArray* rpt_lsof_collect(const char * fqfn) {
  *  @param  depth   logical indentation depth for formatting lines
  *  @return GPtrArray of lines
  */
-GPtrArray * rpt_facl_collect0(const char * fqfn, GPtrArray * collector, int depth) {
+static GPtrArray * rpt_facl_collect0(const char * fqfn, GPtrArray * collector, int depth) {
    if (!collector)
       collector = g_ptr_array_new_with_free_func(g_free);
 

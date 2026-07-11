@@ -151,7 +151,7 @@ static char * read_size_name(int n) {
  *
  *  Controlled by utility option --f4
  */
-void test_display_detection_variants() {
+void test_display_detection_variants(void) {
 
    typedef enum {
       _FALSE,

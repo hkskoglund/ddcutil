@@ -133,7 +133,7 @@ void dbgrpt_traced_function_table(int depth) {
 }
 
 
-void dbgrpt_backtraced_function_table(int depth) {
+static void dbgrpt_backtraced_function_table(int depth) {
    dbgrpt_traced_object_table(backtraced_function_table, "backtraced_function_table", depth);
 }
 
@@ -331,7 +331,7 @@ static char * get_gptrarray_as_joined_string(GPtrArray * arry, bool sort) {
 
 
 #ifdef OLD
-static char * get_traced_functions_as_joined_string() {
+static char * get_traced_functions_as_joined_string(void) {
    char * result = NULL;
    if (traced_function_table) {
       g_ptr_array_sort(traced_function_table, gaux_ptr_scomp);
@@ -341,7 +341,7 @@ static char * get_traced_functions_as_joined_string() {
 }
 
 
-static char * get_traced_api_calls_as_joined_string() {
+static char * get_traced_api_calls_as_joined_string(void) {
    char * result = NULL;
    if (traced_api_call_table) {
       g_ptr_array_sort(traced_api_call_table, gaux_ptr_scomp);
@@ -351,7 +351,7 @@ static char * get_traced_api_calls_as_joined_string() {
 }
 
 
-static char * get_traced_callstack_calls_as_joined_string() {
+static char * get_traced_callstack_calls_as_joined_string(void) {
    char * result = NULL;
    if (traced_callstack_call_table) {
       g_ptr_array_sort(traced_callstack_call_table, gaux_ptr_scomp);
@@ -362,7 +362,7 @@ static char * get_traced_callstack_calls_as_joined_string() {
 
 
 
-static char * get_traced_files_as_joined_string() {
+static char * get_traced_files_as_joined_string(void) {
    char * result = NULL;
    if (traced_file_table) {
       g_ptr_array_sort(traced_file_table, gaux_ptr_scomp);

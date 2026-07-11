@@ -39,7 +39,7 @@
 
 /** Master initialization function for files in subdirectory base
  */
-void init_base_services() {
+void init_base_services(void) {
    bool debug = false;
    DBGF(debug, "Starting.");
 
@@ -50,7 +50,6 @@ void init_base_services() {
    init_ddc_packets();
    init_dsa2();
    init_execution_stats();
-   // init_linux_errno();
    init_per_display_data();
    init_per_thread_data();
    init_sleep_stats();

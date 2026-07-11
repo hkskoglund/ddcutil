@@ -29,7 +29,7 @@
  * Returns:      display handle of first detected display,
  *               NULL if not found or can't be opened
  */
-DDCA_Display_Handle open_first_display_by_dispno() {
+DDCA_Display_Handle open_first_display_by_dispno(void) {
    printf("Opening display 1...\n");
    DDCA_Display_Identifier did;
    DDCA_Display_Ref        dref;
@@ -122,7 +122,7 @@ simple_report_parsed_capabilities(DDCA_Capabilities * pcaps, DDCA_Display_Handle
 
 /* Retrieves and reports the capabilities string for the first detected monitor.
  */
-void demo_get_capabilities() {
+void demo_get_capabilities(void) {
    DDCA_Display_Handle dh = open_first_display_by_dispno();
    if (!dh)
       goto bye;

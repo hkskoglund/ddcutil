@@ -110,7 +110,7 @@ static void drd_wrap_reset_tries_by_data(Per_Display_Data * data, void * arg) {
    drd_reset_tries_by_data(data);
 }
 
-void drd_reset_all_displays_tries() {
+void drd_reset_all_displays_tries(void) {
    // call tries_cur_display_reset_stats()
    // needs mutex
    bool debug = false;
@@ -168,7 +168,7 @@ void drd_record_display_tries(Per_Display_Data * pdd, Retry_Operation type_id, i
 }
 
 
-int get_display_total_tries_for_one_type_by_data(Retry_Operation retry_type, Per_Display_Data  * data) {
+static int get_display_total_tries_for_one_type_by_data(Retry_Operation retry_type, Per_Display_Data  * data) {
    pdd_cross_display_operation_block(__func__);
 
    int total_attempts = 0;
@@ -211,7 +211,7 @@ int get_display_total_tries_for_all_types_by_data(Per_Display_Data  * data) {
  *  @param try count table
  *  @return highest try count for successful requests
  */
-uint16_t display_index_of_highest_non_zero_counter(uint16_t* counters) {
+static uint16_t display_index_of_highest_non_zero_counter(uint16_t* counters) {
    int result = 1;
    for (int kk = MAX_MAX_TRIES+1; kk > 1; kk--) {
       if (counters[kk] != 0) {

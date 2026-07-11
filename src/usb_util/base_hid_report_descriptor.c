@@ -29,7 +29,7 @@ struct ptr_pair{
    void * p2;
 } Ptr_Pair;
 
-Ptr_Pair item_flag_names_r(uint16_t flags, char * b1, int b1_size, char * b2, int b2_size) {
+static Ptr_Pair item_flag_names_r(uint16_t flags, char * b1, int b1_size, char * b2, int b2_size) {
    assert(b1_size >= 80);
    assert(b2_size >= 80);
 
@@ -52,7 +52,7 @@ Ptr_Pair item_flag_names_r(uint16_t flags, char * b1, int b1_size, char * b2, in
 }
 
 
-Ptr_Pair item_flag_names(uint16_t flags) {
+static Ptr_Pair item_flag_names(uint16_t flags) {
    static char b1[80];
    static char b2[80];
    return item_flag_names_r(flags, b1, 80, b2, 80);
@@ -191,7 +191,7 @@ static char * unit_name(unsigned int data, unsigned int len) {
 
 /** Debugging function.
  */
-void report_raw_hid_report_item(Hid_Report_Descriptor_Item * item, int depth) {
+static void report_raw_hid_report_item(Hid_Report_Descriptor_Item * item, int depth) {
    int d1 = depth+1;
    rpt_structure_loc("Hid_Report_Item", item, depth);
    rpt_vstring(d1, "%-20s:  0x%02x", "btype", item->btype);
@@ -307,7 +307,7 @@ struct hid_report_item_globals {
  *   globals       current globals state
  *   depth         logical indentation depth
  */
-void report_hid_report_item(
+static void report_hid_report_item(
         Hid_Report_Descriptor_Item * item,
         Hid_Report_Item_Globals *    globals,
         int                          depth)

@@ -32,7 +32,7 @@
  * Returns:      display handle of first detected display,
  *               NULL if not found or can't be opened
  */
-DDCA_Display_Handle * open_first_display_by_dlist() {
+DDCA_Display_Handle * open_first_display_by_dlist(void) {
    printf("Check for monitors using ddca_get_displays()...\n");
    DDCA_Display_Handle dh = NULL;
 
@@ -154,7 +154,7 @@ void test_single_feature_info(
 }
 
 
-void demo_feature_info() {
+void demo_feature_info(void) {
    DDCA_Vcp_Feature_Code feature_codes[] = {
          0x00,     // invalid code
          0x02,     // NC, complex

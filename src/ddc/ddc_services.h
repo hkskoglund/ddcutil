@@ -14,9 +14,9 @@
 
 #include "public/ddcutil_types.h"
 
-void init_ddc_services();
+void init_ddc_services(void);
 void terminate_ddc_services(bool wait);
-void ddc_reset_stats_main();
+void ddc_reset_stats_main(void);
 void ddc_report_stats_main(
       DDCA_Stats_Type  stats,
       bool             report_per_display,

@@ -893,7 +893,7 @@ ddca_set_profile_related_values(
    return psc;
 }
 
-void init_api_feature_access() {
+void init_api_feature_access(void) {
    RTTI_ADD_FUNC(ddca_get_non_table_vcp_value);
    RTTI_ADD_FUNC(ddca_set_non_table_vcp_value);
    RTTI_ADD_FUNC(ddca_set_non_table_vcp_value2);

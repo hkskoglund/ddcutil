@@ -204,7 +204,7 @@ void each_drm_device(const char * dirname, const char * fn, void * accumulator, 
 
 
 
-void dump_original_sys_scans() {
+void dump_original_sys_scans(void) {
    if (get_output_level() >= DDCA_OL_VV) {
       rpt_nl();
       rpt_label(0, "*** Detail for /sys/bus/i2c/devices (Initial Version) ***");

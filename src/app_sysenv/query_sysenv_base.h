@@ -26,10 +26,10 @@ extern Byte * first_edid;
 #endif
 
 
-char ** get_known_video_driver_module_names();
-char ** get_prefix_match_names();
-char ** get_other_driver_module_names();
-char ** get_all_driver_module_strings();
+char ** get_known_video_driver_module_names(void);
+char ** get_prefix_match_names(void);
+char ** get_other_driver_module_names(void);
+char ** get_all_driver_module_strings(void);
 
 void sysenv_rpt_file_first_line(const char * fn, const char * title, int depth);
 bool sysenv_show_one_file(const char * dir_name, const char * simple_fn, bool verbose, int depth);
@@ -83,7 +83,7 @@ typedef struct {
    bool               all_dev_i2c_is_group_rw;
 } Env_Accumulator;
 
-Env_Accumulator * env_accumulator_new();
+Env_Accumulator * env_accumulator_new(void);
 void env_accumulator_free(Env_Accumulator * accum);
 void env_accumulator_report(Env_Accumulator * accum, int depth);
 

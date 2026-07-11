@@ -687,7 +687,7 @@ void dyn_report_parsed_capabilities(
 }
 
 
-void init_dyn_parsed_capabilities() {
+void init_dyn_parsed_capabilities(void) {
    RTTI_ADD_FUNC(dyn_report_parsed_capabilities);
    RTTI_ADD_FUNC(dyn_report_cap_features);
    RTTI_ADD_FUNC(dyn_report_one_cap_feature);

@@ -45,8 +45,8 @@ typedef struct {
    bool          ambiguous_edid;
 } Device_Id_Xref;
 
-void device_xref_init();
-void device_xref_set_i2c_bus_scan_complete();
+void device_xref_init(void);
+void device_xref_set_i2c_bus_scan_complete(void);
 // bool device_xref_i2c_bus_scan_complete();
 
 char * device_xref_edid_tag(const Byte * raw_edid);

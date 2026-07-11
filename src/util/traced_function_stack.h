@@ -20,7 +20,7 @@ extern __thread GQueue * traced_function_stack;
 bool       set_debug_thread_tfs(bool newval);
 
 void       push_traced_function(const char * funcname);
-char*      peek_traced_function();
+char*      peek_traced_function(void);
 void       pop_traced_function(const char * funcname);
 
 GPtrArray* get_current_traced_function_stack_contents(bool most_recent_last);
@@ -30,15 +30,15 @@ GPtrArray* get_current_traced_function_stack_contents(bool most_recent_last);
 #define TFS_MOST_RECENT_LAST   true
 void       collect_traced_function_stack(GPtrArray* collector, GQueue * stack, bool reverse, int stack_adjust);
 void       dbgrpt_current_traced_function_stack(bool reverse, bool show_tid, int depth);
-int        current_traced_function_stack_size();
+int        current_traced_function_stack_size(void);
 void       current_traced_function_stack_to_syslog(int syslog_priority, bool reverse);
 
-GPtrArray* stash_current_traced_function_stack();
+GPtrArray* stash_current_traced_function_stack(void);
 void       restore_current_traced_function_stack(GPtrArray* stashed);
 
-void       reset_current_traced_function_stack();
-void       free_current_traced_function_stack();
-void       free_all_traced_function_stacks();
+void       reset_current_traced_function_stack(void);
+void       free_current_traced_function_stack(void);
+void       free_all_traced_function_stacks(void);
 
 #ifdef __cplusplus
 }    // extern "C"

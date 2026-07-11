@@ -504,7 +504,7 @@ void query_card_and_driver_using_sysfs(Env_Accumulator * accum) {
 /** For each driver module name known to be relevant, checks /sys to
  *  see if it is loaded.
  */
-void query_loaded_modules_using_sysfs() {
+void query_loaded_modules_using_sysfs(void) {
    rpt_vstring(0,"Testing if modules are loaded using /sys...");
    // known_video_driver_modules
    // other_driver_modules
@@ -751,7 +751,7 @@ void report_one_connector(
 }
 
 
-void query_drm_using_sysfs() {
+void query_drm_using_sysfs(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    int depth = 1;
@@ -924,7 +924,7 @@ void dump_sysfs_i2c(Env_Accumulator * accum) {
 }
 
 
-void init_query_sysenv_sysfs() {
+void init_query_sysenv_sysfs(void) {
    RTTI_ADD_FUNC(query_drm_using_sysfs);
    RTTI_ADD_FUNC(query_sys_bus_i2c);
    RTTI_ADD_FUNC(each_i2c_device);

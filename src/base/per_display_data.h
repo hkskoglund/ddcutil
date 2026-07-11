@@ -76,7 +76,7 @@ typedef struct Per_Display_Data {
 void   pdd_set_default_sleep_multiplier_factor(
           DDCA_Sleep_Multiplier multiplier, User_Multiplier_Source source);
 DDCA_Sleep_Multiplier
-       pdd_get_default_sleep_multiplier_factor();
+       pdd_get_default_sleep_multiplier_factor(void);
 
 bool   pdd_cross_display_operation_start(const char * msg);
 void   pdd_cross_display_operation_end(const char * msg);
@@ -91,10 +91,10 @@ typedef void (*Pdd_Func)(Per_Display_Data * data, void * arg);   // Template for
 void   pdd_apply_all(Pdd_Func func, void * arg);
 void   pdd_apply_all_sorted(Pdd_Func func, void * arg);
 
-void   pdd_reset_all();
+void   pdd_reset_all(void);
 
 void   pdd_enable_dynamic_sleep_all(bool onoff);
-bool   pdd_is_dynamic_sleep_enabled();
+bool   pdd_is_dynamic_sleep_enabled(void);
 
 void   dbgrpt_per_display_data(Per_Display_Data * data, int depth);
 void   dbgrpt_per_display_data_locks(int depth);
@@ -123,10 +123,10 @@ void   pdd_record_final_by_dh(Display_Handle * dh, DDCA_Status ddcrc, int retrie
 
 Error_Info * pdd_io_lock(DDCA_IO_Path dpath, bool wait);
 Error_Info * pdd_io_unlock(DDCA_IO_Path dpath);
-int          pdd_io_unlock_all_for_current_thread();
-void         pdd_io_reset_locks();
+int          pdd_io_unlock_all_for_current_thread(void);
+void         pdd_io_reset_locks(void);
 
-void   init_per_display_data();
+void   init_per_display_data(void);
 void   terminate_per_display_data(bool wait);
 
 #endif /* PER_DISPLAY_DATA_H_ */

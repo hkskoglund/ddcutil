@@ -249,7 +249,7 @@ gaux_ptr_array_copy(
 
 
 // has signature GCopyFunc
-gpointer g_string_copy_func(gconstpointer src, gpointer data) {
+static gpointer g_string_copy_func(gconstpointer src, gpointer data) {
    (void)data;  // currently unused
    return (gpointer) g_strdup((gchar*) src);
 }
@@ -257,8 +257,6 @@ gpointer g_string_copy_func(gconstpointer src, gpointer data) {
 
 GPtrArray *
 gaux_deep_copy_string_array(GPtrArray * old_array) {
-   // g_ptr_array_copy() requires glib 2.62
-   //GPtrArray * result = g_ptr_array_copy(old_array, g_string_copy_func, NULL);
    GPtrArray * result = g_ptr_array_sized_new(old_array->len);
    g_ptr_array_set_free_func(result, g_free);
    for (guint ndx = 0; ndx < old_array->len; ndx++) {

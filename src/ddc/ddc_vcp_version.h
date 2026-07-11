@@ -19,6 +19,6 @@ DDCA_MCCS_Version_Spec set_vcp_version_xdf_by_dh(Display_Handle * dh);
 DDCA_MCCS_Version_Spec get_vcp_version_by_dh(    Display_Handle * dh);
 DDCA_MCCS_Version_Spec get_vcp_version_by_dref(  Display_Ref *    dref);
 
-void init_ddc_vcp_version();
+void init_ddc_vcp_version(void);
 
 #endif /* DDC_VCP_VERSION_H_ */

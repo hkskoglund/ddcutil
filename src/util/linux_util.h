@@ -21,8 +21,8 @@ bool       is_module_built_in(const char * module_name);
 
 int        module_status_by_modules_builtin_or_existence(const char * module_name);
 
-intmax_t   get_thread_id();
-intmax_t   get_process_id();
+intmax_t   get_thread_id(void);
+intmax_t   get_process_id(void);
 bool       is_valid_thread_or_process(pid_t id);
 
 bool       get_file_owner_group_ids(const char * fqfn, int * uid_loc, int * gid_loc);

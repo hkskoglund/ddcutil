@@ -107,7 +107,7 @@ int retcode_range_ct = sizeof(retcode_range_table)/sizeof(Retcode_Range_Table_En
 
 
 static
-void validate_retcode_range_table() {
+void validate_retcode_range_table(void) {
    int ndx = 0;
    for (;ndx < retcode_range_ct; ndx++) {
       // printf("ndx=%d, id=%d, base=%d\n", ndx, retcode_range_table[ndx].id, retcode_range_table[ndx].base);
@@ -388,7 +388,7 @@ status_name_to_modulated_number(
 
 /** Initialize this module.
  */
-void init_status_code_mgt() {
+void init_status_code_mgt(void) {
    // N.B called before command line parsed, so command line trace control not in effect
    validate_retcode_range_table();                         // uses asserts to check consistency
    // error_counts_hash = g_hash_table_new(NULL,NULL);

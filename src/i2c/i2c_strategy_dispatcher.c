@@ -106,7 +106,7 @@ i2c_set_io_strategy_by_id(I2C_IO_Strategy_Id strategy_id) {
  *  @return              pointer to strategy record
  */
 static const I2C_IO_Strategy *
-i2c_get_io_strategy() {
+i2c_get_io_strategy(void) {
    bool debug = false;
    const I2C_IO_Strategy * strategy = active_i2c_io_strategy;
    DBGMSF(debug, "Executing. Returning strategy %s", strategy ? strategy->strategy_name : "(null)");
@@ -132,7 +132,7 @@ i2c_get_bus_strategy_id(int busno) {
 
 
 I2C_IO_Strategy_Id
-i2c_get_io_strategy_id() {
+i2c_get_io_strategy_id(void) {
    bool debug = false;
    const I2C_IO_Strategy * strategy = active_i2c_io_strategy;
    I2C_IO_Strategy_Id result =
@@ -313,7 +313,7 @@ retry:
 }
 
 
-void init_i2c_strategy_dispatcher() {
+void init_i2c_strategy_dispatcher(void) {
    i2c_set_io_strategy_by_id(DEFAULT_I2C_IO_STRATEGY);
    
    for (int i=0; i < I2C_BUS_MAX; i++) {

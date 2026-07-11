@@ -178,7 +178,7 @@ bye:
 }
 
 
-void init_app_capabilities() {
+void init_app_capabilities(void) {
    RTTI_ADD_FUNC(app_get_capabilities_string);
    RTTI_ADD_FUNC(app_show_parsed_capabilities);
    RTTI_ADD_FUNC(app_capabilities);

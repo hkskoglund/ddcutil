@@ -251,7 +251,7 @@ Display_Ref * dw_remove_display_by_businfo(I2C_Bus_Info * businfo) {
 }
 
 
-void init_dw_dref()  {
+void init_dw_dref(void)  {
    RTTI_ADD_FUNC(dw_add_display_by_businfo);
    RTTI_ADD_FUNC(dw_add_display_ref);
    RTTI_ADD_FUNC(mark_display_ref_removed);

@@ -17,7 +17,7 @@
 //
 
 
-void init_api_metadata();
+void init_api_metadata(void);
 
 
 #endif /* API_METADATA_INTERNAL_H_ */

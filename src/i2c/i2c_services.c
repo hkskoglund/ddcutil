@@ -9,9 +9,10 @@
 #include "i2c_edid.h"
 #include "i2c_execute.h"
 #include "i2c_strategy_dispatcher.h"
+#include "i2c_services.h"
 
 /** Master initializer for directory i2c */
-void init_i2c_services() {
+void init_i2c_services(void) {
    init_i2c_bus_core();
    init_i2c_edid();
    init_i2c_execute();

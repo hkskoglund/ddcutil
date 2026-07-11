@@ -35,7 +35,7 @@
 #include <test/testcases.h>
 
 
-void show_test_cases() {
+void show_test_cases(void) {
    if (testcase_catalog_ct == 0) {
       printf("\nNo test cases\n");
    }

@@ -155,7 +155,7 @@ bye:
 }
 
 
-static void save_persistent_capabilities_file() {
+static void save_persistent_capabilities_file(void) {
    bool debug = false;
    char * data_file_name = xdg_cache_home_file("ddcutil", "capabilities");
    DBGTRC_STARTING(debug, TRACE_GROUP, "capabilities_cache_enabled: %s, data_file_name=%s",
@@ -254,7 +254,7 @@ void dbgrpt_capabilities_hash(int depth, const char * msg) {
  *  \return name of file, normally $HOME/.cache/ddcutil/capabilities
  */
 /* caller is responsible for freeing returned value */
-char * capabilities_cache_file_name() {
+char * capabilities_cache_file_name(void) {
    return xdg_cache_home_file("ddcutil", CAPABILITIES_CACHE_FILENAME);
 }
 
@@ -392,13 +392,13 @@ void set_persistent_capabilites(
 }
 
 
-void terminate_persistent_capabilities() {
+void terminate_persistent_capabilities(void) {
    if (capabilities_hash)
       g_hash_table_destroy(capabilities_hash);
 }
 
 
-void init_persistent_capabilities() {
+void init_persistent_capabilities(void) {
    RTTI_ADD_FUNC(enable_capabilities_cache);
    RTTI_ADD_FUNC(load_persistent_capabilities_file);
    RTTI_ADD_FUNC(save_persistent_capabilities_file);

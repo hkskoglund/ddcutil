@@ -40,7 +40,7 @@ static const char* report_type_name_table[] = {
  *
  * Returns:  string representation of id
  */
-const char * hid_report_type_name(Byte report_type) {
+static const char * hid_report_type_name(Byte report_type) {
    if (report_type < HID_REPORT_TYPE_MIN || report_type > HID_REPORT_TYPE_MAX)
       report_type = 0;
    return report_type_name_table[report_type];
@@ -58,7 +58,7 @@ const char * hid_report_type_name(Byte report_type) {
  *
  * Returns:      buffer
  */
-char * interpret_item_flags_r(uint16_t data, char * buffer, int bufsz) {
+static char * interpret_item_flags_r(uint16_t data, char * buffer, int bufsz) {
    assert(buffer && bufsz > 150);
 
    snprintf(buffer, bufsz, "%s %s %s %s %s %s %s %s %s",
@@ -79,7 +79,7 @@ char * interpret_item_flags_r(uint16_t data, char * buffer, int bufsz) {
 // Free functions for Parsed_Hid_Descriptor and its contained structs
 //
 
-void free_parsed_hid_field(Parsed_Hid_Field * phf) {
+static void free_parsed_hid_field(Parsed_Hid_Field * phf) {
    if (phf) {
       if (phf->extended_usages)
          g_array_free(phf->extended_usages, true);
@@ -87,15 +87,7 @@ void free_parsed_hid_field(Parsed_Hid_Field * phf) {
    }
 }
 
-#ifdef UNUSED
-// wrap free_parsed_hid_field() in signature of GDestroyNotify()
-void free_parsed_hid_field_func(gpointer data) {
-   free_parsed_hid_field((Parsed_Hid_Field *) data);
-}
-#endif
-
-
-void free_parsed_hid_report(Parsed_Hid_Report * phr) {
+static void free_parsed_hid_report(Parsed_Hid_Report * phr) {
    if (phr) {
       if (phr->hid_fields) {
           g_ptr_array_set_free_func(phr->hid_fields, (GDestroyNotify) free_parsed_hid_field);
@@ -106,17 +98,11 @@ void free_parsed_hid_report(Parsed_Hid_Report * phr) {
 }
 
 // wrap free_parsed_hid_report() in signature of GDestroyNotify()
-void free_parsed_hid_report_func(gpointer data) {
+static void free_parsed_hid_report_func(gpointer data) {
    free_parsed_hid_report((Parsed_Hid_Report *) data);
 }
 
-
-#ifdef UNUSED
-void free_parsed_hid_collection_func(gpointer data);   // forward ref
-#endif
-
-
-void free_parsed_hid_collection(Parsed_Hid_Collection * phc) {
+static void free_parsed_hid_collection(Parsed_Hid_Collection * phc) {
    if (phc) {
       if (phc->reports) {
          g_ptr_array_set_free_func(phc->reports,(GDestroyNotify) free_parsed_hid_field);
@@ -154,7 +140,7 @@ void free_parsed_hid_descriptor(Parsed_Hid_Descriptor * phd) {
 // Functions to report Parsed_Hid_Descriptor and its contained structs
 //
 
-void report_hid_field(Parsed_Hid_Field * hf, int depth) {
+static void report_hid_field(Parsed_Hid_Field * hf, int depth) {
    int d1 = depth+1;
    // rpt_structure_loc("Hid_Field", hf, depth);
    rpt_title("Field: ", depth);
@@ -287,7 +273,7 @@ void summarize_parsed_hid_report(Parsed_Hid_Report * hr, int depth) {
 }
 
 
-void report_hid_collection(Parsed_Hid_Collection * col, int depth) {
+static void report_hid_collection(Parsed_Hid_Collection * col, int depth) {
    bool show_dummy_root = false;
 
    int d1 = depth+1;
@@ -435,7 +421,7 @@ struct cur_report_locals {
 } Cur_Report_Locals;
 
 
-void free_cur_report_locals(Cur_Report_Locals * locals) {
+static void free_cur_report_locals(Cur_Report_Locals * locals) {
    if (locals) {
       if (locals->usages)
          g_array_free(locals->usages, true);
@@ -448,7 +434,7 @@ void free_cur_report_locals(Cur_Report_Locals * locals) {
 }
 
 
-Parsed_Hid_Report *
+static Parsed_Hid_Report *
 find_hid_report(Parsed_Hid_Collection * col, Byte report_type, uint16_t report_id) {
    Parsed_Hid_Report * result = NULL;
 
@@ -464,7 +450,7 @@ find_hid_report(Parsed_Hid_Collection * col, Byte report_type, uint16_t report_i
 }
 
 
-Parsed_Hid_Report *
+static Parsed_Hid_Report *
 find_hid_report_or_new(Parsed_Hid_Collection * hc, Byte report_type, uint16_t report_id) {
    bool debug = false;
    if (debug)
@@ -486,7 +472,7 @@ find_hid_report_or_new(Parsed_Hid_Collection * hc, Byte report_type, uint16_t re
 }
 
 
-void add_report_field(Parsed_Hid_Report * hr, Parsed_Hid_Field * hf) {
+static void add_report_field(Parsed_Hid_Report * hr, Parsed_Hid_Field * hf) {
    assert(hr && hf);
    if (!hr->hid_fields)
       hr->hid_fields = g_ptr_array_new();
@@ -494,7 +480,7 @@ void add_report_field(Parsed_Hid_Report * hr, Parsed_Hid_Field * hf) {
 }
 
 
-void add_hid_collection_child(Parsed_Hid_Collection * parent, Parsed_Hid_Collection * new_child) {
+static void add_hid_collection_child(Parsed_Hid_Collection * parent, Parsed_Hid_Collection * new_child) {
    if (!parent->child_collections)
       parent->child_collections = g_ptr_array_new();
    g_ptr_array_add(parent->child_collections, new_child);
@@ -538,7 +524,7 @@ override the currently defined Usage Page for individual usages.
  * Returns:              extended usage value
  */
 
-uint32_t extended_usage(uint16_t usage_page, uint32_t usage, int usage_bsize) {
+static uint32_t extended_usage(uint16_t usage_page, uint32_t usage, int usage_bsize) {
    bool debug = false;
    uint32_t result = 0;
    if (usage_bsize == 3 || usage_bsize == 4)  // allow it to be indicator (3) or actual number of bytes
@@ -1026,7 +1012,7 @@ bool is_monitor_by_parsed_hid_report_descriptor(Parsed_Hid_Descriptor * phd) {
 }
 
 
-uint16_t get_vcp_code_from_parsed_hid_report(Parsed_Hid_Report * rpt) {
+static uint16_t get_vcp_code_from_parsed_hid_report(Parsed_Hid_Report * rpt) {
    uint16_t vcp_code = 0;
    if (rpt->report_type == HID_REPORT_TYPE_FEATURE &&
          rpt->hid_fields &&
@@ -1091,7 +1077,7 @@ void summarize_vcp_code_report_array(GPtrArray * vcr_array, int depth) {
  */
 // May be null in case where device was forced to be a monitor for
 // testing purposes based on its vid/pid
-Parsed_Hid_Collection * get_monitor_application_collection(Parsed_Hid_Descriptor * phd) {
+static Parsed_Hid_Collection * get_monitor_application_collection(Parsed_Hid_Descriptor * phd) {
    bool debug = false;
    if (debug)
       printf("(%s) Starting. phd=%p\n", __func__, phd);

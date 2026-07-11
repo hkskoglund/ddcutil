@@ -26,6 +26,6 @@ void        report_conflicting_drivers(GPtrArray * conflicts, int depth);   // f
 void        free_conflicting_drivers(GPtrArray* conflicts);
 GPtrArray * conflicting_driver_names(GPtrArray * conflicts);
 char *      conflicting_driver_names_string_t(GPtrArray * conflicts);
-void        init_i2c_sysfs_conflicting_drivers();
+void        init_i2c_sysfs_conflicting_drivers(void);
 
 #endif /* SYSFS_CONFLICTING_DRIVERS_H_ */

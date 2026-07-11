@@ -47,7 +47,7 @@ void fsim_add_error(
        int                  occno,
        int                  rc);
 void fsim_clear_errors_for_func(char * funcname);
-void fsim_clear_error_table();
+void fsim_clear_error_table(void);
 void fsim_report_failure_simulation_table(int depth);
 void fsim_reset_callct(char * funcname);
 

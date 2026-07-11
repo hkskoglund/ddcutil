@@ -24,9 +24,9 @@
 
 // Initialization
 
-void init_execution_stats();
+void init_execution_stats(void);
 void terminate_execution_stats(bool wait);
-void reset_execution_stats();
+void reset_execution_stats(void);
 
 
 //  Global Stats
@@ -73,7 +73,7 @@ Public_Status_Code log_status_code(Public_Status_Code rc, const char * caller_na
 Public_Status_Code log_retryable_status_code(Public_Status_Code rc, const char * caller_name);
 #define COUNT_STATUS_CODE(rc) log_status_code(rc,__func__)
 #define COUNT_RETRYABLE_STATUS_CODE(rc) log_retryable_status_code(rc,__func__)
-void report_all_status_counts();
+void report_all_status_counts(void);
 
 
 // Sleep events
@@ -89,7 +89,7 @@ typedef enum {
    SE_SPECIAL                ///< explicit time specified
 } Sleep_Event_Type;
 const char * sleep_event_name(Sleep_Event_Type event_type);
-void reset_sleep_event_counts();
+void reset_sleep_event_counts(void);
 void record_sleep_event(Sleep_Event_Type event_type);
 
 void report_execution_stats(int depth);

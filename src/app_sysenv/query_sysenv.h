@@ -16,6 +16,6 @@
 void force_envcmd_settings(Parsed_Cmd * parsed_cmd);
 void query_sysenv(bool quickenv);
 
-void init_query_sysenv();
+void init_query_sysenv(void);
 
 #endif /* QUERY_SYSENV_H_ */

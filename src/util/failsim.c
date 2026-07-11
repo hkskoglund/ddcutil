@@ -130,7 +130,7 @@ static void report_error_table_entry(
  *
  * Returns:      pointer to failure simulation table
  */
-static GHashTable * fsim_get_or_create_failsim_table() {
+static GHashTable * fsim_get_or_create_failsim_table(void) {
    if (!fst) {
       fst = g_hash_table_new_full(
                g_str_hash,
@@ -228,7 +228,7 @@ void fsim_clear_errors_for_func(char * funcname) {
 
 /* Clears the entire failure simulation table.
  */
-void fsim_clear_error_table() {
+void fsim_clear_error_table(void) {
    if (fst) {
       g_hash_table_destroy(fst);
       fst = NULL;

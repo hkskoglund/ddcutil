@@ -24,7 +24,7 @@
  *
  *  \return  ddcutil version string, do not free
  */
-const char * get_base_ddcutil_version() {
+const char * get_base_ddcutil_version(void) {
    return VERSION;
 }
 
@@ -33,7 +33,7 @@ const char * get_base_ddcutil_version() {
  *
  *  \return version suffix, "" if no suffix. Do not free.
  */
-const char * get_ddcutil_version_suffix() {
+const char * get_ddcutil_version_suffix(void) {
    return VERSION_VSUFFIX;
 }
 
@@ -42,7 +42,7 @@ const char * get_ddcutil_version_suffix() {
  *
  *  \return full ddcutil version, do not free.
  */
-const char * get_full_ddcutil_version() {
+const char * get_full_ddcutil_version(void) {
    static char full_ddcutil_version[20] = {0};
    if (full_ddcutil_version[0] == '\0') {
       g_strlcpy( full_ddcutil_version, VERSION, 20);

@@ -169,6 +169,6 @@ dfm_to_ddca_feature_metadata(Display_Feature_Metadata * dfm);
 Display_Feature_Metadata *
 dfm_from_dyn_feature_metadata(Dyn_Feature_Metadata * meta);
 
-void init_feature_metadata();
+void init_feature_metadata(void);
 
 #endif /* FEATURE_METADATA_H_ */

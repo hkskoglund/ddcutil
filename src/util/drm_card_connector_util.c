@@ -41,69 +41,11 @@ int    lookup_drm_connector_type(const char * name);
 char * drm_connector_type_name(Byte val);
 char * drm_connector_type_title(Byte val);
 
-
-// from sysfs_i2c_util.c
-
-#ifdef UNUSED
-static void
-do_sysfs_drm_card_number_dir(
-            const char * dirname,     // <device>/drm
-            const char * simple_fn,   // card0, card1, etc.
-            void *       data,
-            int          depth)
-{
-   bool debug = false;
-   if (debug)
-      printf("(%s) Starting. dirname=%s, simple_fn=%s\n", __func__, dirname, simple_fn);
-   Bit_Set_256 * card_numbers = (Bit_Set_256*) data;
-   const char * s = simple_fn+4;
-   int card_number = atoi(s);
-   *card_numbers = bs256_insert(*card_numbers, card_number);
-   if (debug)
-      printf("(%s) Done.    Added %d\n", __func__, card_number);
-}
-
-
-Bit_Set_32
-get_sysfs_drm_card_numbers() {
-   bool debug = false;
-   char * dname =
- #ifdef TARGET_BSD
-              "/compat/linux/sys/class/drm";
- #else
-              "/sys/class/drm";
- #endif
-   if (debug)
-      printf("(%s) Examining %s\n", __func__, dname);
-   Bit_Set_32 result = EMPTY_BIT_SET_32;
-   dir_foreach(
-                 dname,
-                 predicate_cardN,            // filter function
-                 do_sysfs_drm_card_number_dir,
-                 &result,                 // accumulator
-                 0);
-   if (debug)
-      printf("(%s) Done.    Returning DRM card numbers: %s\n", __func__, bs32_to_string_decimal(result, "", ", "));
-   return result;
- }
-#endif
-
-
-
 typedef struct {
    bool has_card_connector_dir;
 } Check_Card_Struct;
 
-#ifdef REF
-typedef void (*Dir_Foreach_Func)(
-const char *  dirname,
-const char *  fn,
-void *        accumulator,
-int           depth);
-#endif
-
-
-void dir_foreach_set_true(const char * dirname, const char * fn, void * accumulator, int depth) {
+static void dir_foreach_set_true(const char * dirname, const char * fn, void * accumulator, int depth) {
    bool debug = false;
    DBGF(debug, "dirname=%s, fn=%s, accumlator=%p, depth=%d", dirname, fn, accumulator, depth);
    Check_Card_Struct * accum = accumulator;
@@ -112,7 +54,7 @@ void dir_foreach_set_true(const char * dirname, const char * fn, void * accumula
 }
 
 
-void do_one_card(const char * dirname, const char * fn, void* accumulator, int depth) {
+static void do_one_card(const char * dirname, const char * fn, void* accumulator, int depth) {
    bool debug = false;
    char buf[PATH_MAX];
    g_snprintf(buf, sizeof(buf), "%s/%s", dirname, fn);
@@ -124,7 +66,7 @@ void do_one_card(const char * dirname, const char * fn, void* accumulator, int d
 
 
 // n. could enhance to collect the card connector subdir names
-bool card_connector_subdirs_exist(const char * adapter_dir) {
+static bool card_connector_subdirs_exist(const char * adapter_dir) {
    bool debug = false;
    DBGF(debug, "Starting. adapter_dir = %s", adapter_dir);
    int lastpos= strlen(adapter_dir) - 1;
@@ -183,7 +125,7 @@ bool check_video_adapters_list_implements_drm(GPtrArray * adapter_devices) {
  *  The degenerate case of no video adapters returns false.
  *
  */
-bool check_all_video_adapters_implement_drm() {
+bool check_all_video_adapters_implement_drm(void) {
    bool debug = false;
    DBGF(debug, "Starting");
 
@@ -208,36 +150,7 @@ bool check_all_video_adapters_implement_drm() {
 }
 
 
-#ifdef TO_FIX
-/** Checks if a display has a DRM driver by looking for
- *  card connector subdirs of drm in the adapter directory.
- *
- *  @param busno   I2C bus number
- *  @return true/false
- */
- bool is_drm_display_by_busno(int busno) {
-   bool debug = false;
-   DBGF(debug, "Starting. busno = %d", busno);
-   bool result = false;
-   char i2cdir[40];
-   g_snprintf(i2cdir, 40, "/sys/bus/i2c/devices/i2c-%d",busno);
-   char * real_i2cdir = NULL;
-   GET_ATTR_REALPATH(&real_i2cdir, i2cdir);
-   DBGF(debug, "real_i2cdir = %s", real_i2cdir);
-   assert(real_i2cdir);
-   int d = (debug)  ? 1 : -1;
-   char * adapter_dir = find_adapter(real_i2cdir, d);  // in i2c/i2c_sysfs.c, need to fix
-   assert(adapter_dir);
-   result = card_connector_subdirs_exist(adapter_dir);
-   free(real_i2cdir);
-   free(adapter_dir);
-   DBGF(debug, "Done.    Returning: %s", sbool(result));
-   return result;
-}
-#endif
-
-
- char * get_drm_connector_type_name(int connector_type) {
+ static char * get_drm_connector_type_name(int connector_type) {
 #ifdef USE_LIBDRM
     return drm_connector_type_name(connector_type);
 #else
@@ -245,7 +158,7 @@ bool check_all_video_adapters_implement_drm() {
 #endif
  }
 
- int get_drm_connector_type(const char * name) {
+ static int get_drm_connector_type(const char * name) {
 #ifdef USE_LIBDRM
     return lookup_drm_connector_type(name);
 #else

@@ -47,7 +47,7 @@ static int is_hidraw(const struct dirent *ent) {
 }
 
 
-GPtrArray * get_hidraw_device_names_using_filesys() {
+static GPtrArray * get_hidraw_device_names_using_filesys(void) {
    const char *hidraw_paths[] = { "/dev/", NULL };
    // Dirent_Filter filterfunc = is_hidraw;
    return get_filenames_by_filter(hidraw_paths, is_hidraw);
@@ -58,7 +58,7 @@ GPtrArray * get_hidraw_device_names_using_filesys() {
 // Utility functions
 //
 
-const char *
+static const char *
 bus_str(int bus)
 {
    switch (bus) {
@@ -85,7 +85,7 @@ bus_str(int bus)
 // Probe hidraw devices
 //
 
-void probe_hidraw_device(char * devname, bool show_monitors_only,  int depth) {
+static void probe_hidraw_device(char * devname, bool show_monitors_only,  int depth) {
    bool debug = false;
    puts("");
    rpt_vstring(depth, "Probing device %s", devname);

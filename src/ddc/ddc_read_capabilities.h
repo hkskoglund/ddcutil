@@ -20,6 +20,6 @@ ddc_get_capabilities_string(
       Display_Handle * dh,
       char**           caps_loc);
 
-void init_ddc_read_capabilities();
+void init_ddc_read_capabilities(void);
 
 #endif /* DDC_READ_CAPABILITIES_H_ */

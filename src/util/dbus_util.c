@@ -55,7 +55,7 @@ void ldbus_unregister_prepare_for_sleep_callback(PREPARE_FOR_SLEEP_CALLBACK func
    g_mutex_unlock(&sleep_callback_mutex);
 }
 
-void invoke_prepare_for_sleep_callbacks(bool preparing) {
+static void invoke_prepare_for_sleep_callbacks(bool preparing) {
    g_mutex_lock(&sleep_callback_mutex);
    if (prepare_for_sleep_callbacks) {
       for (guint ndx = 0; ndx < prepare_for_sleep_callbacks->len; ndx++) {
@@ -67,7 +67,7 @@ void invoke_prepare_for_sleep_callbacks(bool preparing) {
    g_mutex_unlock(&sleep_callback_mutex);
 }
 
-void dbgrpt_GDBusMessage(GDBusMessage* msg, int depth) {
+static void dbgrpt_GDBusMessage(GDBusMessage* msg, int depth) {
    int d0 = depth;
    int d1 = depth+1;
    rpt_vstring(d0,"Message type: %d", g_dbus_message_get_message_type(msg));   // SIGNAL, METHOD_CALL, etc
@@ -82,7 +82,7 @@ static _Atomic uint64_t last_prepare_for_sleep_ns = 0;
 static _Atomic uint64_t last_resume_from_sleep_ns = 0;
 
 
-static void ldbus_elapsed_since_resume_from_sleep_mark_start() {
+static void ldbus_elapsed_since_resume_from_sleep_mark_start(void) {
    bool debug = false;
 
    // Setting these to 0 ensures that ddcutil does not enforce an artificial post-resume delay 
@@ -99,7 +99,7 @@ static void ldbus_elapsed_since_resume_from_sleep_mark_start() {
  *  @return number of nanoseconds, UINT64_MAX if
  *          no return from sleep has occurred.
  */
-uint64_t ldbus_elapsed_since_resume_from_sleep_ns() {
+uint64_t ldbus_elapsed_since_resume_from_sleep_ns(void) {
    bool debug = false;
 
    uint64_t elapsed_ns = UINT64_MAX;
@@ -157,7 +157,7 @@ on_prepare_for_sleep(GDBusConnection *connection,
    invoke_prepare_for_sleep_callbacks(preparing);
 }
 
-bool ldbus_start_sleep_watch_thread() {
+bool ldbus_start_sleep_watch_thread(void) {
    bool debug = false;
    DBGF(debug, "Starting");
 

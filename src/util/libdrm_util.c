@@ -206,7 +206,7 @@ char * vnt_interpret_flags(
 
 #endif
 
-char * interpret_property_flags(uint32_t flags) {
+static char * interpret_property_flags(uint32_t flags) {
    static char * buf = NULL;
    if (buf)
       free(buf);
@@ -372,7 +372,7 @@ typedef struct _drmModeModeInfo {
 } drmModeModeInfo, *drmModeModeInfoPtr;
 #endif
 
-void summarize_drmModeModeInfo(drmModeModeInfo * p, int depth) {
+static void summarize_drmModeModeInfo(drmModeModeInfo * p, int depth) {
     // int d1 = depth+1;
 
     rpt_vstring(depth, "mode: %s", p->name);

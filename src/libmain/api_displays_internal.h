@@ -68,6 +68,6 @@ Error_Info * validate_ddca_display_handle_erec(DDCA_Display_Handle ddca_dh, Disp
 const char *
 ddci_dh_repr(DDCA_Display_Handle ddca_dh);
 
-void init_api_displays();
+void init_api_displays(void);
 
 #endif /* API_DISPLAYS_INTERNAL_H_ */

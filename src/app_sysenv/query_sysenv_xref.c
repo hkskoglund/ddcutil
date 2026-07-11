@@ -29,7 +29,7 @@ static bool i2c_bus_scan_complete = false;
 
 
 /** Initializes the device cross reference table */
-void device_xref_init() {
+void device_xref_init(void) {
    device_xref = g_ptr_array_new();
 }
 
@@ -61,7 +61,7 @@ static int device_xref_count_by_edid(Byte * raw_edid) {
 
 
 // A truly dumb algorithm, but the size of device_xref is tiny
-static void device_xref_mark_duplicate_edids() {
+static void device_xref_mark_duplicate_edids(void) {
    int ct = device_xref->len;
    for (int start = 0; start < ct-1; start++) {
       Device_Id_Xref * cur_xref = g_ptr_array_index(device_xref, start);
@@ -75,7 +75,7 @@ static void device_xref_mark_duplicate_edids() {
 /** Indicates that scanning by I2C device number is complete,
  *  and triggers check for duplicate EDIDs.
  */
-void device_xref_set_i2c_bus_scan_complete() {
+void device_xref_set_i2c_bus_scan_complete(void) {
    bool debug = false;
    // DBGMSG("Setting i2c_bus_scan_complete");
    i2c_bus_scan_complete = true;
@@ -87,7 +87,7 @@ void device_xref_set_i2c_bus_scan_complete() {
 }
 
 #ifdef UNUSED
-bool device_xref_i2c_bus_scan_complete() {
+bool device_xref_i2c_bus_scan_complete(void) {
    return i2c_bus_scan_complete;
 }
 #endif

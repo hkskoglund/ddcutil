@@ -121,7 +121,7 @@ report_i2c_udev_device_summaries(GPtrArray * summaries, char * title, int depth)
 
 
 #ifdef NOT_WORTH_IT
-GPtrArray * get_i2c_smbus_devices_using_udev() {
+GPtrArray * get_i2c_smbus_devices_using_udev(void) {
    bool debug = false;
    GPtrArray * summaries = get_i2c_devices_using_udev();
    if (summaries) {

@@ -782,7 +782,7 @@ static int is_dri(const struct dirent *ent) {
  *
  * Returns:   GPtrArray of device device names.
  */
-GPtrArray * get_dri_device_names_using_filesys() {
+GPtrArray * get_dri_device_names_using_filesys(void) {
    const char *dri_paths[] = { "/dev/dri/", NULL };
    GPtrArray* dev_names = get_filenames_by_filter(dri_paths, is_dri);
    g_ptr_array_sort(dev_names, gaux_ptr_scomp);   // needed?
@@ -798,7 +798,7 @@ GPtrArray * get_dri_device_names_using_filesys() {
  * support the ioctls underlying the libdrm functions, and hence
  * the functions, set errno=22 (EINVAL).
  */
-void probe_using_libdrm() {
+void probe_using_libdrm(void) {
    int d0 = 0;
    int d1 = d0+1;
    int d2 = d0+2;

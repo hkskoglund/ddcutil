@@ -9,6 +9,6 @@
 #include "cmdline/parsed_cmd.h"
 
 void app_interrogate(Parsed_Cmd * parsed_cmd);
-void init_app_interrogate();
+void init_app_interrogate(void);
 
 #endif /* APP_INTERROGATE_H_ */

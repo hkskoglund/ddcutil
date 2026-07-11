@@ -254,7 +254,7 @@ app_setvcp(Parsed_Cmd * parsed_cmd, Display_Handle * dh)
 }
 
 
-void init_app_setvcp() {
+void init_app_setvcp(void) {
    RTTI_ADD_FUNC(app_setvcp);
    RTTI_ADD_FUNC(app_set_vcp_value);
 }

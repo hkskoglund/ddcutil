@@ -28,6 +28,6 @@ extern bool EDID_Read_Uses_Smbus;
 Status_Errno_DDC i2c_get_raw_edid_by_fd(int fd, Buffer * rawedid);
 Status_Errno_DDC i2c_get_parsed_edid_by_fd(int fd, Parsed_Edid ** edid_ptr_loc);
 
-void init_i2c_edid();
+void init_i2c_edid(void);
 
 #endif /* I2C_EDID_H_ */

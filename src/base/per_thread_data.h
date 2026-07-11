@@ -22,7 +22,7 @@
 
 extern GHashTable *  per_thread_data_hash;   // key is thread id, value is Per_Thread_Data*
 
-void init_per_thread_data();     // module initialization
+void init_per_thread_data(void);     // module initialization
 void terminate_per_thread_data(bool wait);  // release all resources
 
 extern int  ptd_lock_count;
@@ -51,17 +51,17 @@ typedef struct {
    // double                sleep_multiplier;
 } Per_Thread_Data;
 
-bool ptd_cross_thread_operation_start();
-void ptd_cross_thread_operation_end();
-void ptd_cross_thread_operation_block();
+bool ptd_cross_thread_operation_start(void);
+void ptd_cross_thread_operation_end(void);
+void ptd_cross_thread_operation_block(void);
 void dbgrpt_per_thread_data_locks(int depth);
 
-Per_Thread_Data * ptd_get_per_thread_data();
+Per_Thread_Data * ptd_get_per_thread_data(void);
 
 #ifdef REMOVED
 void         ptd_set_thread_description(const char * description);
 void         ptd_append_thread_description(const char * addl_description);
-const char * ptd_get_thread_description_t();
+const char * ptd_get_thread_description_t(void);
 #endif
 
 // Apply a function to all Per_Thread_Data records
@@ -78,6 +78,6 @@ void ptd_profile_function_start(const char * func);
 void ptd_profile_function_end(const char * func);
 void ptd_profile_report_all_threads(int depth);
 void ptd_profile_report_stats_summary(int depth);
-void ptd_profile_reset_all_stats();
+void ptd_profile_reset_all_stats(void);
 
 #endif /* PER_THREAD_DATA_H_ */

@@ -264,7 +264,7 @@ app_show_feature_set_values_by_dh(
 }
 
 
-void init_app_getvcp() {
+void init_app_getvcp(void) {
    RTTI_ADD_FUNC(app_show_feature_set_values_by_dh);
    RTTI_ADD_FUNC(app_show_vcp_subset_values_by_dh);
    RTTI_ADD_FUNC(app_show_single_vcp_value_by_feature_id);

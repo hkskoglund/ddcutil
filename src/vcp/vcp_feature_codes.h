@@ -351,11 +351,11 @@ vcp_format_feature_detail(
      );
 
 int
-vcp_get_feature_code_count();
+vcp_get_feature_code_count(void);
 VCP_Feature_Table_Entry *  vcp_get_feature_table_entry(int ndx);
 
 void
-init_vcp_feature_codes();
+init_vcp_feature_codes(void);
 
 
 #endif /* VCP_FEATURE_CODES_H_ */

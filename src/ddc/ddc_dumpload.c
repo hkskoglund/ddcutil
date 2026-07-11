@@ -360,7 +360,7 @@ create_dumpload_data_from_g_ptr_array(
  * @remark
  * Consider not stopping on error, instead accumulate errors in Error_Info.
  */
-Error_Info *
+static Error_Info *
 ddc_set_multiple(
       Display_Handle* dh,
       Vcp_Value_Set   vset)
@@ -536,7 +536,7 @@ bye:
  *  \param  dh      display handle
  *  \return pointer to #Ddc_Error describing the first error, NULL if if success
  */
-Error_Info *
+static Error_Info *
 loadvcp_by_ntsa(
       Null_Terminated_String_Array ntsa,
       Display_Handle *             dh)
@@ -677,7 +677,7 @@ void collect_machine_readable_monitor_id(Display_Handle * dh, GPtrArray * vals) 
  *  \param  time_millis timestamp in milliseconds
  *  \param  vals        GPtrArray to which the timestamp strings are appended.
  */
-void
+static void
 collect_machine_readable_timestamp(time_t time_millis, GPtrArray* vals) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "");
@@ -905,7 +905,7 @@ dumpvcp_as_string(Display_Handle * dh, char ** result_loc) {
 }
 
 
-void init_ddc_dumpload() {
+void init_ddc_dumpload(void) {
    RTTI_ADD_FUNC(free_dumpload_data);
    RTTI_ADD_FUNC(create_dumpload_data_from_g_ptr_array);
    RTTI_ADD_FUNC(ddc_set_multiple);

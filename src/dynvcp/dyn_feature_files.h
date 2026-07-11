@@ -33,6 +33,6 @@ Error_Info * dfr_check_by_dh(Display_Handle * dh);
 Error_Info * dfr_check_by_mmk(Monitor_Model_Key mmk);
 #endif
 
-void init_dyn_feature_files();
+void init_dyn_feature_files(void);
 
 #endif /* DYN_FEATURE_FILES_H_ */

@@ -10,7 +10,7 @@
 
 #include "base/status_code_mgt.h"
 
-void init_linux_errno();
+void init_linux_errno(void);
 
 // Interpret system error number
 // not thread safe, always points to same internal buffer, contents overwritten on each call

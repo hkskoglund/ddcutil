@@ -169,7 +169,7 @@ DDCA_MCCS_Version_Spec get_overriding_vcp_version(
 }
 
 
-DDCA_MCCS_Version_Spec get_saved_vcp_version(
+static DDCA_MCCS_Version_Spec get_saved_vcp_version(
       Display_Ref * dref)
 {
    bool debug = false;
@@ -291,7 +291,7 @@ DDCA_MCCS_Version_Spec get_vcp_version_by_dref(Display_Ref * dref) {
 }
 
 
-void init_ddc_vcp_version() {
+void init_ddc_vcp_version(void) {
    RTTI_ADD_FUNC(set_vcp_version_xdf_by_dh);
    RTTI_ADD_FUNC(get_vcp_version_by_dref);
    RTTI_ADD_FUNC(get_vcp_version_by_dh);

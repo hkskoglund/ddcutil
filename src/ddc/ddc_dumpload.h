@@ -80,6 +80,6 @@ dumpvcp_as_string(
       Display_Handle * dh,
       char**           result_loc);
 
-void init_ddc_dumpload();
+void init_ddc_dumpload(void);
 
 #endif /* DDC_DUMPLOAD_H_ */

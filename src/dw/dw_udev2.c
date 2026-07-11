@@ -55,7 +55,7 @@ static GMutex udev_monitor_mutex;
 
 /** Function to create and start the udev monitor. 
  *  Initializes the udev library context and mutex if not already set. */
-void dw_udev_setup_monitor() {
+void dw_udev_setup_monitor(void) {
    bool debug = false;
    if (!udev) {
       udev = udev_new();
@@ -298,7 +298,7 @@ bye:
 }
 
 
-void init_dw_udev2() {
+void init_dw_udev2(void) {
    g_mutex_init(&udev_monitor_mutex);
    RTTI_ADD_FUNC(dw_udev_watch);
    RTTI_ADD_FUNC(dw_udev_setup_monitor);

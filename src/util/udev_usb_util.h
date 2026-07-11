@@ -68,7 +68,7 @@ Udev_Usb_Devinfo * get_udev_usb_devinfo(char * subsystem, char * simple_devname)
 
 // Move function to hiddev utility library?
 /** Encapsulates location of hiddev device files, in case it needs to be generalized */
-char * usb_hiddev_directory();
+char * usb_hiddev_directory(void);
 
 
 #endif /* UDEV_USB_UTIL_H_ */

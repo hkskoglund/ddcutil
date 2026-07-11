@@ -146,7 +146,7 @@ const char * drm_bus_type_name(uint8_t bus) {
   *
   * Returns:   GPtrArray of device names, caller must free
   */
- GPtrArray * get_dri_device_names_using_filesys() {
+ GPtrArray * get_dri_device_names_using_filesys(void) {
     const char *dri_paths[] = { "/dev/dri/", NULL };
     GPtrArray* dev_names = get_filenames_by_filter(dri_paths, is_dri2);
     g_ptr_array_sort(dev_names, gaux_ptr_scomp);   // needed?
@@ -154,7 +154,7 @@ const char * drm_bus_type_name(uint8_t bus) {
  }
 
 
- bool probe_dri_device_using_drm_api(const char * devname) {
+ static bool probe_dri_device_using_drm_api(const char * devname) {
     bool debug = false;
     DBGF(debug, "Starting. devname = %s", devname);
 
@@ -209,7 +209,7 @@ const char * drm_bus_type_name(uint8_t bus) {
  *
  *  @remark: unreliable on Wayland!?
  */
- bool all_displays_drm_using_drm_api() {
+ bool all_displays_drm_using_drm_api(void) {
     bool debug = false;
     DBGF(debug,  "Starting");
 
@@ -233,7 +233,7 @@ const char * drm_bus_type_name(uint8_t bus) {
  }
 
 
- None_Some_All check_drivers_support_drm_using_drm_api() {
+ None_Some_All check_drivers_support_drm_using_drm_api(void) {
     bool debug = false;
     DBGF(debug,  "Starting");
 

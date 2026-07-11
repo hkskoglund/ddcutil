@@ -245,7 +245,7 @@ void app_probe_display_by_dref(Display_Ref * dref) {
 }
 
 
-void init_app_probe() {
+void init_app_probe(void) {
    RTTI_ADD_FUNC(app_probe_display_by_dh);
 }
 

@@ -88,7 +88,7 @@ wait_for_io_ready(int fd, short events) {
    return -EIO;
 }
 
-Status_Errno i2c_set_addr0(int fd, uint16_t op, int addr) {
+static Status_Errno i2c_set_addr0(int fd, uint16_t op, int addr) {
    bool debug = false;
    const char *op_name = (op == I2C_SLAVE) ? "I2C_SLAVE" : "I2C_SLAVE_FORCE";
 
@@ -187,12 +187,12 @@ i2c_set_addr(int fd, int addr) {
 static bool read_with_timeout  = false;
 static bool write_with_timeout = false;
 
-void set_i2c_fileio_use_timeout(bool yesno) {
+static void set_i2c_fileio_use_timeout(bool yesno) {
    read_with_timeout  = yesno;
    write_with_timeout = yesno;
 }
 
-bool get_i2c_fileio_use_timeout() {
+static bool get_i2c_fileio_use_timeout(void) {
    return read_with_timeout;
 }
 
@@ -683,7 +683,7 @@ i2c_ioctl_reader(
 }
 
 
-void init_i2c_execute() {
+void init_i2c_execute(void) {
    RTTI_ADD_FUNC(i2c_set_addr);
    RTTI_ADD_FUNC(i2c_set_addr0);
    RTTI_ADD_FUNC(i2c_ioctl_reader);

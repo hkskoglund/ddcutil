@@ -32,7 +32,7 @@ ddc_set_verify_setvcp(
       bool                      onoff);
 
 bool
-ddc_get_verify_setvcp();
+ddc_get_verify_setvcp(void);
 
 
 Error_Info *
@@ -80,6 +80,6 @@ ddc_get_vcp_value(
        DDCA_Any_Vcp_Value **    valrec_loc);
 
 void
-init_ddc_vcp();
+init_ddc_vcp(void);
 
 #endif /* DDC_VCP_H_ */

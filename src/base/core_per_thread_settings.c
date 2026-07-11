@@ -42,7 +42,7 @@ static GMutex default_thread_output_settings_mutex;
 static Thread_Output_Settings * default_thread_output_settings = NULL;
 
 
-static void allocate_default_thread_output_settings() {
+static void allocate_default_thread_output_settings(void) {
    default_thread_output_settings = g_new0(Thread_Output_Settings, 1);
    default_thread_output_settings->fout = stdout;
    default_thread_output_settings->ferr = stderr;
@@ -51,7 +51,7 @@ static void allocate_default_thread_output_settings() {
 
 
 /** Gets all settings to be used for new threads */
-static Thread_Output_Settings * get_default_thread_output_settings() {
+static Thread_Output_Settings * get_default_thread_output_settings(void) {
    g_mutex_lock(&default_thread_output_settings_mutex);
    if ( !default_thread_output_settings )
       allocate_default_thread_output_settings();
@@ -104,7 +104,7 @@ void set_default_thread_output_level(DDCA_Output_Level ol) {
  *
  *  \return pointer to Thread_Output_Settings struct
  */
-Thread_Output_Settings *  get_thread_settings() {
+Thread_Output_Settings *  get_thread_settings(void) {
    static GPrivate per_thread_dests_key = G_PRIVATE_INIT(g_free);
    bool debug = false;
 
@@ -154,7 +154,7 @@ void set_fout(FILE * fout) {
 /** Redirect output that would normally be directed to **stdout** back to **stdout**.
  * @ingroup output_redirection
  */
-void set_fout_to_default() {
+void set_fout_to_default(void) {
    // FOUT = stdout;
    Thread_Output_Settings * default_settings = get_default_thread_output_settings();
    Thread_Output_Settings * dests = get_thread_settings();
@@ -179,7 +179,7 @@ void set_ferr(FILE * ferr) {
 /** Redirect output that would normally be directed to **stderr** back to **stderr**.
  * @ingroup output_redirection
  */
-void set_ferr_to_default() {
+void set_ferr_to_default(void) {
    Thread_Output_Settings * default_settings = get_default_thread_output_settings();
    Thread_Output_Settings * dests = get_thread_settings();
    dests->ferr =  default_settings->ferr;
@@ -193,7 +193,7 @@ void set_ferr_to_default() {
  *
  *  @ingroup output_redirection
  */
-FILE * fout() {
+FILE * fout(void) {
    Thread_Output_Settings * dests = get_thread_settings();
    // printf("(%s) tid=%ld, dests=%p, dests->fout=%p, stdout=%p\n",
    //        __func__, get_thread_id(), dests, dests->fout, stdout);
@@ -207,7 +207,7 @@ FILE * fout() {
  *
  *  @ingroup output_redirection
  */
-FILE * ferr() {
+FILE * ferr(void) {
    Thread_Output_Settings * dests = get_thread_settings();
    return dests->ferr;
 }
@@ -221,16 +221,16 @@ void push_fout(FILE* new_dest) {
    fout_stack[++fout_stack_pos] = new_dest;
 }
 
-void pop_fout() {
+void pop_fout(void) {
    if (fout_stack_pos >= 0)
       fout_stack_pos--;
 }
 
-void reset_fout_stack() {
+void reset_fout_stack(void) {
    fout_stack_pos = 0;
 }
 
-FILE * cur_fout() {
+FILE * cur_fout(void) {
    // special handling for unpushed case because can't statically initialize
    // output_dest_stack[0] to stdout
    return (fout_stack_pos < 0) ? stdout : fout_stack[fout_stack_pos];
@@ -253,7 +253,7 @@ FILE * cur_fout() {
  *
  * \ingroup msglevel
  */
-DDCA_Output_Level get_output_level() {
+DDCA_Output_Level get_output_level(void) {
    Thread_Output_Settings * settings = get_thread_settings();
    return settings->output_level;
 }

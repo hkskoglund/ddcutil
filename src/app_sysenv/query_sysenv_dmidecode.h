@@ -9,6 +9,6 @@
 #ifndef QUERY_SYSENV_DMIDECODE_H_
 #define QUERY_SYSENV_DMIDECODE_H_
 
-void query_dmidecode();
+void query_dmidecode(void);
 
 #endif /* QUERY_SYSENV_DMIDECODE_H_ */

@@ -357,7 +357,7 @@ dump_detailed_sys_bus_pci(int depth) {
 }
 
 
-void init_query_detailed_bus_pci_devices() {
+void init_query_detailed_bus_pci_devices(void) {
    RTTI_ADD_FUNC(rpt_0037_subdir);
    RTTI_ADD_FUNC(one_pci_device);
 }

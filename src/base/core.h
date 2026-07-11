@@ -144,7 +144,7 @@ extern bool report_freed_exceptions;
 // Applies to all threads.
 bool enable_report_ddc_errors(bool onoff);  // thread safe
 
-bool is_report_ddc_errors_enabled();
+bool is_report_ddc_errors_enabled(void);
 
 
 bool is_reporting_ddc(
@@ -197,10 +197,10 @@ void emit_terminal_error(const char * format, ...);
 
 
 // Show report levels for all types
-void show_reporting();
+void show_reporting(void);
 
 // report ddcutil version
-void show_ddcutil_version();
+void show_ddcutil_version(void);
 
 
 //
@@ -778,14 +778,16 @@ void base_errinfo_free_with_report(
 
 void   start_capture(DDCA_Capture_Option_Flags flags);
 char * end_capture(void);
-Null_Terminated_String_Array end_capture_as_ntsa();
+Null_Terminated_String_Array end_capture_as_ntsa(void);
 
 
 //
 // Initialization
 //
 
-void detect_stdout_stderr_redirection();
-void init_core();
+void detect_stdout_stderr_redirection(void);
+void init_core(void);
+
+void set_default_thread_output_settings(FILE * fout, FILE * ferr);
 
 #endif /* BASE_CORE_H_ */

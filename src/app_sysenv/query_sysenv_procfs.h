@@ -13,7 +13,7 @@
 #include <stdbool.h>
 /** \endcond */
 
-int  query_proc_modules_for_video();
-bool query_proc_driver_nvidia();
+int  query_proc_modules_for_video(void);
+bool query_proc_driver_nvidia(void);
 
 #endif /* QUERY_SYSENV_PROCFS_H_ */

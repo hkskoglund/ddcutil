@@ -80,6 +80,6 @@ bool dyn_format_feature_detail_sl_lookup_with_sh(
       int                        bufsz);
 
 void
-init_dyn_feature_codes();
+init_dyn_feature_codes(void);
 
 #endif /* DYN_FEATURE_CODES_H_ */

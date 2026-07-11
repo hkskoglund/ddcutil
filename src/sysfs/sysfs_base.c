@@ -92,7 +92,7 @@ void add_video_device_to_array(
  *
  *  @return array of fully qualified device paths
  */
-GPtrArray * get_sys_video_devices() {
+GPtrArray * get_sys_video_devices(void) {
    bool debug = false;
    GPtrArray * video_devices = g_ptr_array_new_with_free_func(g_free);
    DBGTRC_STARTING(debug, TRACE_GROUP, "video_devices=%p", video_devices);
@@ -567,7 +567,7 @@ bool check_connector_id_present(
  *  /remark
  *  returns true if there are no drm_connectors
  */
-bool all_sys_drm_connectors_have_connector_id_direct() {
+bool all_sys_drm_connectors_have_connector_id_direct(void) {
    bool debug = false;
    int depth = 0;
    DBGTRC_STARTING(debug, DDCA_TRC_I2C, "depth=%d", depth);
@@ -782,7 +782,7 @@ typedef struct {
    bool found;
 } Found_Accumulator;
 
-bool is_card_connector_dir1(
+static bool is_card_connector_dir1(
    const char *  dirname,
    const char *  fn,
    void *        accumulator,
@@ -802,7 +802,7 @@ bool is_card_connector_dir1(
 }
 
 
-bool sysfs_connector_directories_exist() {
+bool sysfs_connector_directories_exist(void) {
    bool debug = false;
    static bool executed = false;
    static bool found = false;
@@ -835,7 +835,7 @@ bool sysfs_connector_directories_exist() {
  *  @remark
  *  Note the result is returned on the stack, not the heap
  */
-Sysfs_Connector_Names get_sysfs_drm_connector_names() {
+Sysfs_Connector_Names get_sysfs_drm_connector_names(void) {
    bool debug = false;
    const char * dname = SYS"/class/drm";
    DBGTRC_STARTING(debug, TRACE_GROUP, "Examining %s", dname);
@@ -1051,7 +1051,7 @@ static bool nvidia_connectors_reliable = false;
 static bool nvidia_connectors_exist = false;
 
 static
-void check_sysfs_reliability() {
+void check_sysfs_reliability(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "");
 
@@ -1133,7 +1133,7 @@ bool is_sysfs_reliable_for_busno(int busno) {
  *
  *  @return true if reliable, false if not
  */
-bool is_sysfs_reliable() {
+bool is_sysfs_reliable(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "force_sysfs_unreliable=%s, force_sysfs_reliable=%s",
          sbool(force_sysfs_unreliable), sbool(force_sysfs_reliable));
@@ -1624,7 +1624,7 @@ int search_all_businfo_records_by_connector_name(char *connector_name) {
 
 
 /** Module initialization */
-void init_i2c_sysfs_base() {
+void init_i2c_sysfs_base(void) {
    RTTI_ADD_FUNC(check_connector_reliability);
    RTTI_ADD_FUNC(check_sysfs_reliability);
    RTTI_ADD_FUNC(dbgrpt_sysfs_basic_connector_attributes);

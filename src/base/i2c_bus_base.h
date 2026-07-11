@@ -124,7 +124,7 @@ I2C_Bus_Info *   i2c_add_bus(int busno);
 I2C_Bus_Info *   i2c_get_bus_info(int busno, bool* new_info);
 void             i2c_remove_bus_by_businfo(I2C_Bus_Info * businfo);
 void             i2c_discard_buses0(GPtrArray* buses);
-void             i2c_discard_buses();
+void             i2c_discard_buses(void);
 void             i2c_remove_bus_by_busno(int busno);
 
 I2C_Bus_Info *   i2c_get_bus_info_by_index(guint busndx);
@@ -135,7 +135,7 @@ void             i2c_dbgrpt_buses_summary(int depth);
 
 // Basic I2C bus operations
 bool             i2c_device_exists(int busno); // Simple bus detection, no side effects
-int              i2c_device_count();           // simple /dev/i2c-n count, no side effects
+int              i2c_device_count(void);           // simple /dev/i2c-n count, no side effects
 Error_Info *     i2c_check_device_access(char * dev_name);
 
 // Record display X37 status for reconnection
@@ -157,7 +157,7 @@ bool             i2c_bus_is_not_excluded(int busno);
 
 
 // Initialization and termination
-void init_i2c_bus_base();
+void init_i2c_bus_base(void);
 void terminate_i2c_bus_base(bool wait);
 
 #endif /* I2C_BUS_BASE_H_ */

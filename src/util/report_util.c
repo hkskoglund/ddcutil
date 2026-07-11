@@ -98,7 +98,7 @@ typedef struct {
 /** Returns a struct for maintaining thread-specific settings
  *  @return thread-specific struct of global settings
  */
-static Per_Thread_Settings *  get_thread_settings() {
+static Per_Thread_Settings *  get_thread_settings(void) {
    static GPrivate per_thread_settings_key = G_PRIVATE_INIT(g_free);
 
    Per_Thread_Settings* settings = g_private_get(&per_thread_settings_key);
@@ -128,7 +128,7 @@ static Per_Thread_Settings *  get_thread_settings() {
 //
 
 
-bool rpt_get_ornamentation_enabled()  {
+bool rpt_get_ornamentation_enabled(void)  {
    Per_Thread_Settings * settings = get_thread_settings();
    return settings->ornament_report_output;
 }
@@ -156,7 +156,7 @@ bool rpt_set_ornamentation_enabled(bool enabled) {
  *
  *  @param new_dest  new output destination
  */
-void rpt_push_indent(int new_spaces_per_depth) {
+static void rpt_push_indent(int new_spaces_per_depth) {
    Per_Thread_Settings * settings = get_thread_settings();
    assert(settings->indent_spaces_stack_pos < INDENT_SPACES_STACK_SIZE-1);
    settings->indent_spaces_stack[++settings->indent_spaces_stack_pos] = new_spaces_per_depth;
@@ -168,7 +168,7 @@ void rpt_push_indent(int new_spaces_per_depth) {
  *  @remark
  *  No effect if stack is empty.
  */
-void rpt_pop_indent() {
+static void rpt_pop_indent(void) {
    Per_Thread_Settings * settings = get_thread_settings();
    if (settings->indent_spaces_stack_pos >= 0)
       settings->indent_spaces_stack_pos--;
@@ -180,7 +180,7 @@ void rpt_pop_indent() {
  *  The effect is to reset the per-thread spaces-per-indentation-depth
  *  to its default value.
  */
-void rpt_reset_indent_stack() {
+static void rpt_reset_indent_stack(void) {
    Per_Thread_Settings * settings = get_thread_settings();
    settings->indent_spaces_stack_pos = -1;
 }
@@ -221,7 +221,7 @@ void rpt_push_output_dest(FILE* new_dest) {
 /** Pops the output destination stack, and sets the output destination
  *  to be used for report functions to the new top of the stack.
  */
-void rpt_pop_output_dest() {
+void rpt_pop_output_dest(void) {
    Per_Thread_Settings * settings = get_thread_settings();
    if (settings->output_dest_stack_pos >= 0)
       settings->output_dest_stack_pos--;
@@ -231,7 +231,7 @@ void rpt_pop_output_dest() {
 /** Clears the output destination stack.
  * The output destination to be used for report functions to the default (stdout).
  */
-void rpt_reset_output_dest_stack() {
+void rpt_reset_output_dest_stack(void) {
    Per_Thread_Settings * settings = get_thread_settings();
    settings->output_dest_stack_pos = -1;
 }
@@ -241,7 +241,7 @@ void rpt_reset_output_dest_stack() {
  *
  * @return current output destination
  */
-FILE * rpt_cur_output_dest() {
+FILE * rpt_cur_output_dest(void) {
    Per_Thread_Settings * settings = get_thread_settings();
    // special handling for unpushed case because can't statically initialize
    // output_dest_stack[0] to stdout
@@ -256,7 +256,7 @@ FILE * rpt_cur_output_dest() {
 
 /** Debugging function to show output destination.
  */
-void rpt_debug_output_dest() {
+void rpt_debug_output_dest(void) {
     Per_Thread_Settings * settings = get_thread_settings();
     FILE * dest = rpt_cur_output_dest();
     char * addl = (dest == stdout) ? " (stdout)" : "";
@@ -294,7 +294,7 @@ bool rpt_set_reports_to_syslog_override(bool onoff) {
 
 
 // should not be needed, for diagnosing a problem
-void rpt_flush() {
+void rpt_flush(void) {
    if (!redirect_reports_to_syslog)
       fflush(rpt_cur_output_dest());
 }
@@ -309,7 +309,7 @@ bool xrpt_trc_to_syslog = false;
 /** Writes a newline to the current output destination
  *  and/or the system log.
  */
-void xrpt_nl(Byte opts) {
+static void xrpt_nl(Byte opts) {
    if (opts & XRPT_TRC) {
       // it's a trace msg, send to trace destinations
       if (!xrpt_trc_to_syslog_only) {
@@ -330,7 +330,7 @@ void xrpt_nl(Byte opts) {
 
 /** Writes a newline to the current output destination.
  */
-void rpt_nl() {
+void rpt_nl(void) {
    xrpt_nl(XRPT_RPT);
 }
 
@@ -370,7 +370,7 @@ void g_ptr_array_to_syslog(
  *
  * @remark This is the core function through which all output is funneled.
  */
-void xrpt_label_collect(Byte opts, int depth, const char * title, GPtrArray * collector) {
+static void xrpt_label_collect(Byte opts, int depth, const char * title, GPtrArray * collector) {
    bool debug = false;
    if (debug)
       printf("(%s) Writing to %p\n", __func__, (void*)rpt_cur_output_dest());
@@ -506,7 +506,7 @@ void drpt_label(int depth, const char * text) {
  * @param format    format string
  * @param ap        substitution arguments
  */
-void xvrpt_vstring(Byte opts, int depth, char* format, va_list ap) {
+static void xvrpt_vstring(Byte opts, int depth, char* format, va_list ap) {
    char * buf = g_strdup_vprintf(format, ap);
    xrpt_label_collect(opts, depth, buf, NULL);
    free(buf);
@@ -525,7 +525,7 @@ void xvrpt_vstring(Byte opts, int depth, char* format, va_list ap) {
  * @param format    format string
  * @param ...       substitution arguments
  */
-void xrpt_vstring(Byte opts, int depth, char * format, ...) {
+static void xrpt_vstring(Byte opts, int depth, char * format, ...) {
    va_list(args);
    va_start(args, format);
    xvrpt_vstring(opts, depth, format, args);
@@ -583,7 +583,7 @@ void drpt_vstring(int depth, char * format, ...) {
  *
  * @remark Note that the depth parm is first on this function because of variable args
  */
-void vrpt_vstring_collect(int depth, GPtrArray * collector, char * format, va_list ap) {
+static void vrpt_vstring_collect(int depth, GPtrArray * collector, char * format, va_list ap) {
    char * s = g_strdup_vprintf(format, ap);
    // rpt_title_collect(s, collector, depth);
    rpt_label_collect(depth, collector, s);
@@ -604,7 +604,7 @@ void vrpt_vstring_collect(int depth, GPtrArray * collector, char * format, va_li
  *
  * @remark Note that the depth parm is first on this function because of variable args
  */
-void vdrpt_vstring_collect(int depth, GPtrArray * collector, char * format, va_list ap) {
+static void vdrpt_vstring_collect(int depth, GPtrArray * collector, char * format, va_list ap) {
    char * s = g_strdup_vprintf(format, ap);
    // drpt_title_collect(s, collector, depth);
    xrpt_label_collect(XRPT_TRC, depth, s, collector);
@@ -678,7 +678,7 @@ void rpt_multiline(int depth, ...) {
  *  @param ...      pointers to constant strings,
  *                  last pointer is NULL to terminate list
  */
-void drpt_multiline(int depth, ...) {
+static void drpt_multiline(int depth, ...) {
    va_list args;
    va_start(args, depth);
    char * s = NULL;
@@ -697,7 +697,7 @@ void drpt_multiline(int depth, ...) {
  * @param  depth   logical indentation depth
  * @param  strings pointer to GPtrArray of strings
  */
-void xrpt_g_ptr_array(Byte opts, int depth, GPtrArray * strings) {
+static void xrpt_g_ptr_array(Byte opts, int depth, GPtrArray * strings) {
    for (guint ndx = 0; ndx < strings->len; ndx++) {
       char * s = g_ptr_array_index(strings, ndx);
       // rpt_title(s, depth);
@@ -721,7 +721,7 @@ void rpt_g_ptr_array(int depth, GPtrArray * strings) {
  * @param  depth   logical indentation depth
  * @param  strings pointer to GPtrArray of strings
  */
-void drpt_g_ptr_array(int depth, GPtrArray * strings) {
+static void drpt_g_ptr_array(int depth, GPtrArray * strings) {
       xrpt_g_ptr_array(XRPT_RPT, depth, strings);
 }
 

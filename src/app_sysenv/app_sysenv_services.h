@@ -10,6 +10,6 @@
 #include "query_sysenv_sysfs.h"
 #include "query_sysenv.h"
 
-void init_app_sysenv_services();
+void init_app_sysenv_services(void);
 
 #endif /* APP_SYSENV_SERVICES_H_ */

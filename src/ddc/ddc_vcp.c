@@ -66,7 +66,7 @@ typedef struct {
    bool   verify_setvcp;
 } Thread_Vcp_Settings;
 
-static Thread_Vcp_Settings * get_thread_vcp_settings() {
+static Thread_Vcp_Settings * get_thread_vcp_settings(void) {
    static GPrivate per_thread_key = G_PRIVATE_INIT(g_free);
 
    Thread_Vcp_Settings *settings = g_private_get(&per_thread_key);
@@ -113,7 +113,7 @@ static Parsed_Nontable_Vcp_Response * create_all_zero_response(Byte feature_code
  *  @remark
  *  If return NULL and *resp_loc == NULL, then no pseudo response was generated
  */
-Error_Info *
+static Error_Info *
 mock_get_nontable_vcp_value(
       DDCA_Vcp_Feature_Code          feature_code,
       Parsed_Nontable_Vcp_Response** resp_loc)
@@ -528,7 +528,7 @@ ddc_set_verify_setvcp(bool onoff) {
  *          **false** if not
  */
 bool
-ddc_get_verify_setvcp() {
+ddc_get_verify_setvcp(void) {
    Thread_Vcp_Settings * settings = get_thread_vcp_settings();
    return settings->verify_setvcp;
 }
@@ -923,7 +923,7 @@ ddc_set_verified_vcp_value_with_retry(
 }
 
 
-void init_ddc_vcp() {
+void init_ddc_vcp(void) {
    RTTI_ADD_FUNC(ddc_get_nontable_vcp_value);
    RTTI_ADD_FUNC(ddc_get_table_vcp_value);
    RTTI_ADD_FUNC(ddc_get_vcp_value);

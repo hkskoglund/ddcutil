@@ -119,7 +119,7 @@ void report_mlm_level(MLM_Level * level_desc, int depth) {
 
 
 // Debugging function
-void mlm_cur_entries(Multi_Level_Map * mlt) {
+static void mlm_cur_entries(Multi_Level_Map * mlt) {
    int d1 = 1;
    rpt_vstring(0, "Multi_Level_Table.  levels=%d", mlt->levels);
    for (int ndx=0; ndx < mlt->levels; ndx++) {

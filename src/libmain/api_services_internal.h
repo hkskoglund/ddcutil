@@ -7,6 +7,6 @@
 #ifndef API_SERVICES_INTERNAL_H_
 #define API_SERVICES_INTERNAL_H_
 
-void init_api_services();
+void init_api_services(void);
 
 #endif /* API_SERVICES_INTERNAL_H_ */

@@ -160,7 +160,7 @@ void report_error_detail(const DDCA_Error_Detail * ddca_erec, int depth)
 
 /** Frees the #DDCA_Error_Detail (if any) for the current thread.
  */
-void free_thread_error_detail() {
+void free_thread_error_detail(void) {
    Thread_Output_Settings * settings = get_thread_settings();
    if (settings->error_detail) {
       free_error_detail(settings->error_detail);
@@ -173,7 +173,7 @@ void free_thread_error_detail() {
  *
  *  @return #DDCA_Error_Detail instance, NULL if none
  */
-DDCA_Error_Detail * get_thread_error_detail() {
+DDCA_Error_Detail * get_thread_error_detail(void) {
    Thread_Output_Settings * settings = get_thread_settings();
    return settings->error_detail;
 }

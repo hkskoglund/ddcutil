@@ -243,7 +243,7 @@ static void store_property_value(
 
 
 // Returns array of DRM_Connector_State for one card
-DDCA_Status get_connector_state_array(int fd, int cardno, GPtrArray* collector) {
+static DDCA_Status get_connector_state_array(int fd, int cardno, GPtrArray* collector) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "Starting.  fd=%d, cardno=%d, collector=%p", fd, cardno, collector);
    int result = 0;
@@ -336,7 +336,7 @@ DDCA_Status get_connector_state_array(int fd, int cardno, GPtrArray* collector) 
 }
 
 
-void dbgrpt_connector_state(Drm_Connector_State * state, int depth) {
+static void dbgrpt_connector_state(Drm_Connector_State * state, int depth) {
    rpt_structure_loc("Drm_Connector_State", state, depth);
    int d1 = depth+1;
    int d2 = depth+2;
@@ -372,7 +372,7 @@ void dbgrpt_connector_state(Drm_Connector_State * state, int depth) {
 }
 
 
-void dbgrpt_connector_state_basic(Drm_Connector_State * state, int depth) {
+static void dbgrpt_connector_state_basic(Drm_Connector_State * state, int depth) {
    int d0 = depth;
    int d1 = depth+1;
 
@@ -400,7 +400,7 @@ void dbgrpt_connector_state_basic(Drm_Connector_State * state, int depth) {
 }
 
 
-void dbgrpt_connector_states(GPtrArray* states) {
+static void dbgrpt_connector_states(GPtrArray* states) {
    bool debug = false;
    assert(states);
    if (debug) {
@@ -420,7 +420,7 @@ void dbgrpt_connector_states(GPtrArray* states) {
 }
 
 
-DDCA_Status get_drm_connector_states_by_fd(int fd, int cardno, GPtrArray* collector) {
+static DDCA_Status get_drm_connector_states_by_fd(int fd, int cardno, GPtrArray* collector) {
    bool debug = false;
    bool replace_fd = false;
    bool verbose = false;
@@ -473,7 +473,7 @@ DDCA_Status get_drm_connector_states_by_fd(int fd, int cardno, GPtrArray* collec
 }
 
 
-Drm_Connector_State * get_drm_connector_state_by_fd(int fd, int cardno, int connector_id) {
+static Drm_Connector_State * get_drm_connector_state_by_fd(int fd, int cardno, int connector_id) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "Starting.  fd=%d, connector_id=%d", fd, connector_id);
 
@@ -504,7 +504,7 @@ Drm_Connector_State * get_drm_connector_state_by_fd(int fd, int cardno, int conn
  *  @param devname  device name
  *  @return card number, or -1 if not found
  */
-int extract_cardno(const char * devname) {
+static int extract_cardno(const char * devname) {
    int cardno = -1;
    if (devname) {
       char * bn = g_path_get_basename(devname);
@@ -599,7 +599,7 @@ bye:
 GPtrArray* all_card_connector_states = NULL;
 
 
-static GPtrArray * drm_get_all_connector_states() {
+static GPtrArray * drm_get_all_connector_states(void) {
    bool verbose = false;
    GPtrArray * devnames = get_dri_device_names_using_filesys();
    GPtrArray * allstates = g_ptr_array_new();
@@ -618,7 +618,7 @@ static GPtrArray * drm_get_all_connector_states() {
  *
  *  @param cstates  pointer to GPtrArray
  */
-void empty_drm_connector_states(GPtrArray * cstates) {
+static void empty_drm_connector_states(GPtrArray * cstates) {
    if (cstates) {
       g_ptr_array_remove_range(cstates, 0, cstates->len);
    }
@@ -629,7 +629,7 @@ void empty_drm_connector_states(GPtrArray * cstates) {
  *
  *  @param cstates  pointer to GPtrArray
  */
-void free_drm_connector_states(GPtrArray * cstates) {
+static void free_drm_connector_states(GPtrArray * cstates) {
    if (cstates) {
       g_ptr_array_free(cstates, true);
    }
@@ -638,7 +638,7 @@ void free_drm_connector_states(GPtrArray * cstates) {
 
 /** Repopulate the #all_card_connector_states array.
  */
-void redetect_drm_connector_states() {
+void redetect_drm_connector_states(void) {
    if (all_card_connector_states)
       free_drm_connector_states(all_card_connector_states);
    all_card_connector_states = drm_get_all_connector_states();
@@ -752,7 +752,7 @@ bool drm_connector_has_dp_aux(const char *connector_name) {
 }
 
 
-void init_drm_connector_state() {
+void init_drm_connector_state(void) {
    RTTI_ADD_FUNC(drmModePropertyRes_to_enum_metadata);
    RTTI_ADD_FUNC(store_property_value);
    RTTI_ADD_FUNC(get_connector_state_array);

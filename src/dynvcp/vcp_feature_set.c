@@ -26,7 +26,7 @@
 /* Free only synthetic VCP_Feature_Table_Entrys,
  * not ones in the permanent data structure.
  */
-void free_transient_vcp_entry(gpointer ptr) {
+static void free_transient_vcp_entry(gpointer ptr) {
    // DBGMSG("Starting.  ptr=%p", ptr);
    assert(ptr);
 
@@ -318,7 +318,7 @@ feature_list_from_feature_set(VCP_Feature_Set * fset)
 #endif
 
 
-void init_vcp_feature_set() {
+void init_vcp_feature_set(void) {
 
 }
 

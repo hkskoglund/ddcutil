@@ -231,14 +231,55 @@ if(USE_SYSTEMD)
   target_link_libraries(core_internal PUBLIC ${SYSTEMD_LIBRARIES})
 endif()
 
-target_compile_options(core_internal PRIVATE
-  -Wall -Wextra -Wshadow 
-  -Wswitch-default -Wswitch-enum -Wundef
-  -Wcast-align -Wmissing-field-initializers
-  -std=c11 -Werror=unused-result -Wformat-security -fno-common
-  -Wimplicit-function-declaration -Wno-compound-token-split-by-macro -Wimplicit-fallthrough
-  -Werror=implicit -Werror=incompatible-pointer-types -Werror=int-conversion
+option(ENABLE_STRICT_WARNINGS "Enable -Werror for CI/strict builds" OFF)
+set(COMMON_COMPILE_OPTIONS
+  -Wall
+  -Wextra
+  -Wshadow
+  -Wswitch-default
+  -Wswitch-enum
+  -Wundef
+  -Wcast-align
+  -Wmissing-field-initializers
+  -std=c11
+  -Werror=unused-result
+  -Wformat-security
+  -fno-common
+  #-Wconversion
 )
+
+if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
+  target_compile_options(core_internal PRIVATE ${COMMON_COMPILE_OPTIONS}
+    -Wno-compound-token-split-by-macro
+    -Wimplicit-fallthrough
+  )
+  if(ENABLE_STRICT_WARNINGS)
+    target_compile_options(core_internal PRIVATE -Werror)
+  endif()
+elseif(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+  target_compile_options(core_internal PRIVATE ${COMMON_COMPILE_OPTIONS}
+    -Wimplicit-function-declaration
+    -Wimplicit-fallthrough
+    -Werror=implicit
+    -Werror=incompatible-pointer-types
+    -Werror=int-conversion
+    -Wformat=2
+    -Wstrict-prototypes
+    -Wmissing-prototypes
+    #-Wold-style-definition
+  )
+  if(ENABLE_STRICT_WARNINGS)
+    target_compile_options(core_internal PRIVATE -Werror)
+  endif()
+else()
+  # Fallback conservative set for unknown compilers
+  target_compile_options(core_internal PRIVATE
+    -Wall -Wextra -Wshadow -std=c11 -fno-common
+  )
+  if(ENABLE_STRICT_WARNINGS)
+    target_compile_options(core_internal PRIVATE -Werror)
+  endif()
+endif()
 
 if(ENABLE_ASAN)
   target_compile_options(core_internal PRIVATE -fsanitize=address -fno-omit-frame-pointer)

@@ -18,6 +18,6 @@ ddc_save_current_settings(
       Display_Handle *          dh);
 
 void
-init_ddc_save_current_settings();
+init_ddc_save_current_settings(void);
 
 #endif /* DDC_SAVE_CURRENT_SETTINGS_H_ */

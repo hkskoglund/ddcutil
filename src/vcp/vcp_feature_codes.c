@@ -172,7 +172,7 @@ char * get_feature_name_by_id_and_vcp_version(Byte feature_id, DDCA_MCCS_Version
 }
 
 
-int vcp_get_feature_code_count() {
+int vcp_get_feature_code_count(void) {
    return vcp_feature_code_count;
 }
 
@@ -740,7 +740,7 @@ get_version_feature_info_by_vspec_dfm(
 // Functions that lookup a value contained in a VCP_Feature_Table_Entry,
 // returning a default if the value is not set for that entry.
 
-Format_Normal_Feature_Detail_Function
+static Format_Normal_Feature_Detail_Function
 get_nontable_feature_detail_function(
    VCP_Feature_Table_Entry *  vfte,
    DDCA_MCCS_Version_Spec     vcp_version)
@@ -778,7 +778,7 @@ get_nontable_feature_detail_function(
 }
 
 
-Format_Table_Feature_Detail_Function
+static Format_Table_Feature_Detail_Function
 get_table_feature_detail_function(
       VCP_Feature_Table_Entry *  vfte,
       DDCA_MCCS_Version_Spec     vcp_version)
@@ -814,7 +814,7 @@ get_table_feature_detail_function(
  *  @return true if successful, false if not
  */
 
-bool
+static bool
 vcp_format_nontable_feature_detail(
         VCP_Feature_Table_Entry *  vfte,
         DDCA_MCCS_Version_Spec     vcp_version,
@@ -832,7 +832,7 @@ vcp_format_nontable_feature_detail(
    return ok;
 }
 
-bool
+static bool
 vcp_format_table_feature_detail(
        VCP_Feature_Table_Entry *  vfte,
        DDCA_MCCS_Version_Spec     vcp_version,
@@ -1171,7 +1171,7 @@ bool default_table_feature_detail_function(
 //
 
 // x73
-bool
+static bool
 format_feature_detail_x73_lut_size(
         Buffer *                data_bytes,
         DDCA_MCCS_Version_Spec  vcp_version,
@@ -1334,7 +1334,7 @@ char * lookup_value_name(
 
 // used when the value is calculated using the SL and SH bytes, but we haven't
 // written a full interpretation function
-bool format_feature_detail_debug_sl_sh(
+static bool format_feature_detail_debug_sl_sh(
         Nontable_Vcp_Value *     code_info,
         DDCA_MCCS_Version_Spec   vcp_version,
         char *                   buffer,
@@ -1517,7 +1517,7 @@ bool format_feature_detail_standard_continuous(
  * Returns:
  *    true
  */
-bool format_feature_detail_ushort(
+static bool format_feature_detail_ushort(
         Nontable_Vcp_Value *    code_info,
         DDCA_MCCS_Version_Spec  vcp_version,
         char *                  buffer,
@@ -4284,7 +4284,7 @@ int check_version_rw_flags(
 }
 
 
-void validate_vcp_feature_table() {
+void validate_vcp_feature_table(void) {
    bool debug = false;
    DBGMSF(debug, "Starting");
    bool ok = true;
@@ -4427,7 +4427,7 @@ void dbgrpt_vcp_entry(VCP_Feature_Table_Entry * pfte, int depth) {
 }
 
 
-static void init_func_name_table() {
+static void init_func_name_table(void) {
    RTTI_ADD_FUNC(vcp_format_nontable_feature_detail);
    RTTI_ADD_FUNC(vcp_format_table_feature_detail);
    RTTI_ADD_FUNC(vcp_format_feature_detail);
@@ -4468,7 +4468,7 @@ static void init_func_name_table() {
 /** Initialize the vcp_feature_codes module.
  *  Must be called before any other function in this file.
  */
-void init_vcp_feature_codes() {
+void init_vcp_feature_codes(void) {
 #ifdef DEVELOPMENT_ONLY
    validate_vcp_feature_table();  // enable for development
 #endif

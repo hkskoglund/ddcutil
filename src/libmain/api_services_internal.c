@@ -15,7 +15,7 @@
 #include "api_services_internal.h"
 
 
-void init_api_services() {
+void init_api_services(void) {
    init_api_capabilities();
    init_api_displays();
    init_api_feature_access();

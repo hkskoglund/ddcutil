@@ -62,7 +62,7 @@ struct model_sn_pair {
    char * sn;
 };
 
-void free_model_sn_pair(struct model_sn_pair * p) {
+static void free_model_sn_pair(struct model_sn_pair * p) {
    if (p) {
       free(p->model);
       free(p->sn);
@@ -70,7 +70,7 @@ void free_model_sn_pair(struct model_sn_pair * p) {
    }
 }
 
-void report_model_sn_pair(struct model_sn_pair * p, int depth) {
+static void report_model_sn_pair(struct model_sn_pair * p, int depth) {
    int d1 = depth+1;
    rpt_structure_loc("struct model_sn_pair",p, depth);
    rpt_vstring(d1, "model:  %s", p->model);
@@ -90,7 +90,7 @@ void report_model_sn_pair(struct model_sn_pair * p, int depth) {
  * Returns:    pointer to a newly allocated struct hid_field_locator
  */
 
-struct hid_field_locator *
+static struct hid_field_locator *
 find_eizo_model_sn_report(int fd) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
@@ -147,7 +147,7 @@ bye:
  *
  * Returns:  model and serial number strings
  */
-struct model_sn_pair *
+static struct model_sn_pair *
 get_eizo_model_sn_by_report(int fd) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
@@ -216,7 +216,7 @@ get_eizo_model_sn_by_report(int fd) {
  *
  * Returns:   parsed EDID if found
  */
-Parsed_Edid *
+static Parsed_Edid *
 get_x11_edid_by_model_sn(char * model_name, char * sn_ascii) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "model_name=|%s|, sn_ascii=|%s|", model_name, sn_ascii);
@@ -270,7 +270,7 @@ get_x11_edid_by_model_sn(char * model_name, char * sn_ascii) {
 #endif
 
 
-Parsed_Edid *
+static Parsed_Edid *
 get_fallback_hiddev_edid(int fd, struct hiddev_devinfo * dev_info) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "busnum=%d, devnum=%d, vendor=0x%08x, product=0x%08x",
@@ -400,7 +400,7 @@ get_hiddev_edid_with_fallback(int fd, struct hiddev_devinfo * dev_info)  {
 }
 
 
-void init_usb_edid() {
+void init_usb_edid(void) {
    RTTI_ADD_FUNC(find_eizo_model_sn_report);
    RTTI_ADD_FUNC(get_eizo_model_sn_by_report);
 #ifdef USE_X11

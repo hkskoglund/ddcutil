@@ -767,7 +767,7 @@ static bool parse_discard_args(Parsed_Cmd * parsed_cmd, GPtrArray* errmsgs) {
 }
 
 
-static void report_ddcutil_build_info() {
+static void report_ddcutil_build_info(void) {
       printf("Built %s at %s\n", BUILD_DATE, BUILD_TIME);
 #ifdef ENABLE_USB
       printf("Built with support for displays using USB for MCCS communication.\n");

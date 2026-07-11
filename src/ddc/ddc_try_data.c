@@ -45,7 +45,7 @@ static bool debug_mutex = false;
  */
 
 // avoids locking if this thread already owns the lock, since behavior undefined
-bool lock_if_unlocked() {
+static bool lock_if_unlocked(void) {
    bool debug = false;
    debug = debug || debug_mutex;
 
@@ -72,7 +72,7 @@ bool lock_if_unlocked() {
  *
  *  \param  unlock_requested perform unlock
  */
-void unlock_if_needed(bool unlock_requested) {
+static void unlock_if_needed(bool unlock_requested) {
    bool debug = false;
    debug = debug || debug_mutex;
    DBGMSF(debug, "unlock_requested=%s", sbool(unlock_requested));
@@ -100,7 +100,7 @@ void unlock_if_needed(bool unlock_requested) {
  *
  *  \return  true if a lock was actually performed
  */
-bool try_data_lock() {
+bool try_data_lock(void) {
    return lock_if_unlocked();
 }
 
@@ -159,7 +159,7 @@ void try_data_init_retry_type(Retry_Operation retry_type, Retry_Op_Value maxtrie
 
 /** Performs initialization at time of program startup.
  */
-void init_ddc_try_data() {
+void init_ddc_try_data(void) {
    for (int retry_type = 0; retry_type < RETRY_OP_COUNT; retry_type++) {
       try_data_init_retry_type(retry_type, default_maxtries[retry_type]);
    }
@@ -224,7 +224,7 @@ void try_data_set_maxtries2(Retry_Operation retry_type, Retry_Op_Value new_maxtr
  *
  *  @param retry type
  */
-void try_data_reset2(Retry_Operation retry_type) {
+static void try_data_reset2(Retry_Operation retry_type) {
    bool debug = false;
    DBGMSF(debug, "Starting, retry type: %s", retry_type_name(retry_type));
 
@@ -249,7 +249,7 @@ void try_data_reset2(Retry_Operation retry_type) {
 
 /** Resets the counters for all retry types
  */
-void try_data_reset2_all() {
+void try_data_reset2_all(void) {
    bool this_function_performed_lock = lock_if_unlocked();
 
    for (int retry_type = 0; retry_type < RETRY_OP_COUNT; retry_type++) {
@@ -324,7 +324,7 @@ static int try_data_get_total_attempts2(Retry_Operation retry_type) {
  *  \param depth        logical indentation depth
  *
  */
-void try_data_report2(Retry_Operation retry_type, int depth) {
+static void try_data_report2(Retry_Operation retry_type, int depth) {
    // bool debug = false;
    int d1 = depth+1;
    rpt_nl();

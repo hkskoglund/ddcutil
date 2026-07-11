@@ -81,7 +81,7 @@ Value_Name_Table capabilities_validity_names = {
    VN_END
 };
 
-char * capabilities_validity_name(Parsed_Capabilities_Validity validity) {
+static char * capabilities_validity_name(Parsed_Capabilities_Validity validity) {
    return vnt_name(capabilities_validity_names, validity);
 }
 
@@ -175,7 +175,7 @@ void free_parsed_capabilities(Parsed_Capabilities * pcaps) {
  * @return pointer to first non-space character of string,
  *         end of string if not found
  */
-char * ltrim(char * s, int len) {
+static char * ltrim(char * s, int len) {
    while (len > 0 && *s == ' ') {
       len--;
       s++;
@@ -214,7 +214,7 @@ static char * find_closing_paren(
 }
 
 
-Parsed_Capabilities_Validity
+static Parsed_Capabilities_Validity
 update_validity(
    Parsed_Capabilities_Validity validity,
    Parsed_Capabilities_Validity cur_validity)
@@ -670,7 +670,7 @@ bye:
  *  will be set to CAPABILITIES_INVALID or CAPABILITIES_USABLE,
  *  and error messages will be accumulated in the #messages field.
  */
-Parsed_Capabilities * parse_capabilities(
+static Parsed_Capabilities * parse_capabilities(
       char * buf_start,
       int    buf_len)
 {
@@ -908,7 +908,7 @@ void test_segment(char * text) {
 }
 
 
-void test_segments() {
+void test_segments(void) {
    test_segment("vcp(10 20)");
    test_segment("vcp(10 20)abc");
    test_segment("vcp(10 20 30( asdf ))x");
@@ -916,7 +916,7 @@ void test_segments() {
 #endif
 
 
-void test_parse_caps() {
+void test_parse_caps(void) {
    Parsed_Capabilities * pcaps = parse_capabilities_string(test_cap_strings[0]);
    dbgrpt_parsed_capabilities(pcaps,0);
    free_parsed_capabilities(pcaps);
@@ -925,6 +925,6 @@ void test_parse_caps() {
 
 
 /** Module initialization */
-void init_parse_capabilities() {
+void init_parse_capabilities(void) {
    RTTI_ADD_FUNC(parse_capabilities);
 }

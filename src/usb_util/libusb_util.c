@@ -54,39 +54,12 @@ char *make_path_from_libusb_device(libusb_device *dev, int interface_number)
 // Possible_Monitor_Device reporting and lifecycle
 //
 
-struct possible_monitor_device * new_possible_monitor_device() {
+static struct possible_monitor_device * new_possible_monitor_device(void) {
    struct possible_monitor_device * cur = calloc(1, sizeof(struct possible_monitor_device));
    return cur;
 }
 
-#ifdef UNTESTED
-void free_possible_monitor_device(struct possible_monitor_device * mondev) {
-   if (mondev) {
-      if (mondev->manufacturer_name)
-         free(mondev->manufacturer_name);
-      if (mondev->product_name)
-         free(mondev->product_name);
-      if (mondev->serial_number)
-         free(mondev->serial_number);
-      // n. do not free libusb_device
-      // if (mondev->libusb_device)
-      //    libusb_unref_device(mondev->libusb_device);    // ???
-      free(mondev);
-   }
-}
-
-void free_possible_monitor_device_list(struct possible_monitor_device * head) {
-   struct possible_monitor_device * cur  = head;
-   while (cur) {
-      struct possible_monitor_device * next = cur->next;
-      free_possible_monitor_device(cur);
-      cur = next;
-   }
-}
-#endif
-
-
-void report_possible_monitor_device(struct possible_monitor_device * mondev, int depth) {
+static void report_possible_monitor_device(struct possible_monitor_device * mondev, int depth) {
    int d1 = depth+1;
 
    rpt_structure_loc("possible_monitor_device", mondev, depth);
@@ -132,7 +105,7 @@ typedef struct descriptor_path {
 } Descriptor_Path;
 
 
-void report_descriptor_path(Descriptor_Path * pdpath, int depth) {
+static void report_descriptor_path(Descriptor_Path * pdpath, int depth) {
    int d1 = depth+1;
 
    rpt_structure_loc("Descriptor_Path", pdpath, depth);
@@ -281,7 +254,7 @@ static bool possible_monitor_config_descriptor(
  *
  * Returns:     true/false
  */
-bool possible_monitor_dev(libusb_device * dev, bool check_forced_monitor, Descriptor_Path dpath) {
+static bool possible_monitor_dev(libusb_device * dev, bool check_forced_monitor, Descriptor_Path dpath) {
    bool debug = false;
    if (debug)
       printf("(%s) Starting. dev=%p\n", __func__, dev);
@@ -331,7 +304,7 @@ bye:
 // check_forced_monitor not implemented
 // apparently can get by without collected information in struct possible_monitor_device
 
-struct possible_monitor_device *
+static struct possible_monitor_device *
 alt_possible_monitor_dev(
       libusb_device *  dev,
       bool             check_forced_monitor)   // NOT CURRENTLY USED!
@@ -499,7 +472,7 @@ get_possible_monitors(
  *
  * It is the responsibility of the caller to free the returned list.
  */
-libusb_device ** filter_possible_monitor_devs( libusb_device **devs) {
+static libusb_device ** filter_possible_monitor_devs( libusb_device **devs) {
    bool debug = false;
    if (debug)
       printf("(%s) Starting.\n", __func__);

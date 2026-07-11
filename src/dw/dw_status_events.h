@@ -28,7 +28,7 @@ typedef struct {
 /**
  * @brief Blocks until the callback queue is empty and no callback functions are executing.
  */
-void dw_status_events_wait_idle();
+void dw_status_events_wait_idle(void);
 
 /**
  * @brief Frees a callback queue entry and releases its display reference.
@@ -66,7 +66,7 @@ void         dw_emit_display_status_event(DW_Context * ctx, DDCA_Display_Event_T
                                               DDCA_IO_Path            io_path);
 
 /** @brief Initializes the status events subsystem and thread pool. */
-void init_dw_status_events();
+void init_dw_status_events(void);
 
 /** @brief Shuts down the status events subsystem. */
 void deinit_dw_status_events(bool wait);

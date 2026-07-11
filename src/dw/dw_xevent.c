@@ -58,7 +58,7 @@ void dw_deinit_xevent_screen_change_notification(XEvent_Data * evdata) {
  *  @return pointer to newly allocated XEvent_Data struct,
  *          NULL if initialization fails
  */
-XEvent_Data * dw_init_xevent_screen_change_notification() {
+XEvent_Data * dw_init_xevent_screen_change_notification(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
@@ -258,7 +258,7 @@ void dw_send_x11_termination_message(XEvent_Data * evdata) {
  *  @param  evt   XEvent to test
  *  @param  arg   pointer to Watch_Displays_Data
  */
-Bool dw_is_ddc_event(Display * dsp, XEvent * evt, XPointer arg) {
+static Bool dw_is_ddc_event(Display * dsp, XEvent * evt, XPointer arg) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "dsp=%p, evt=%p, arg=%p", dsp, evt, arg);
 
@@ -391,7 +391,7 @@ bool dw_xevent_wait(DW_Context * ctx, XEvent_Data * evdata, int timeout_ms) {
 }
 
 
-void init_dw_xevent() {
+void init_dw_xevent(void) {
    RTTI_ADD_FUNC(dw_detect_xevent_screen_change);
    RTTI_ADD_FUNC(dw_init_xevent_screen_change_notification);
    RTTI_ADD_FUNC(dw_next_X11_event_of_interest);

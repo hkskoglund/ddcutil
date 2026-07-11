@@ -16,7 +16,7 @@
 #include "public/ddcutil_status_codes.h"
 
 // Called from the mainline to perform initialization
-void init_status_code_mgt();
+void init_status_code_mgt(void);
 
 /** Describes one status code.
  *

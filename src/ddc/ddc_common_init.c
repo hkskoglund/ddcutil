@@ -604,7 +604,7 @@ bye:
 }
 
 
-void init_ddc_common_init() {
+void init_ddc_common_init(void) {
    RTTI_ADD_FUNC(submaster_initializer);
    RTTI_ADD_FUNC(init_performance_options);
 }

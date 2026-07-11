@@ -31,7 +31,7 @@ typedef struct {
    int    feature_list_buf_size;
 } Thread_Feature_Lists_Data;
 
-static Thread_Feature_Lists_Data *  get_thread_data() {
+static Thread_Feature_Lists_Data *  get_thread_data(void) {
    static GPrivate per_thread_data_key = G_PRIVATE_INIT(g_free);
 
    Thread_Feature_Lists_Data *thread_data = g_private_get(&per_thread_data_key);
@@ -134,7 +134,7 @@ feature_list_and_not(
 }
 
 
-int
+static int
 feature_list_count_old(
       DDCA_Feature_List * feature_list)
 {

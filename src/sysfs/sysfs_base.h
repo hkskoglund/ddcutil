@@ -21,11 +21,11 @@ extern bool enable_write_detect_to_status;
 // typedef Dir_Filter_Func
 bool        is_n_nnnn(const char * dirname, const char * simple_fn);
 
-GPtrArray * get_sys_video_devices();
+GPtrArray * get_sys_video_devices(void);
 void        dbgrpt_sysfs_basic_connector_attributes(int depth);
 char *      get_sys_drm_connector_name_by_connector_id(int connector_id);
 char *      get_sys_drm_connector_name_by_busno(int busno);
-bool        all_sys_drm_connectors_have_connector_id_direct();
+bool        all_sys_drm_connectors_have_connector_id_direct(void);
 
 char *      get_driver_for_adapter(char * adapter_path, int depth);
 // char *      find_adapter(char * path, int depth); // MOVED
@@ -58,9 +58,9 @@ typedef struct {
    GPtrArray *  connectors_having_edid;
 } Sysfs_Connector_Names;
 
-bool        sysfs_connector_directories_exist();
+bool        sysfs_connector_directories_exist(void);
 Sysfs_Connector_Names
-            get_sysfs_drm_connector_names();
+            get_sysfs_drm_connector_names(void);
 bool        sysfs_connector_names_equal(Sysfs_Connector_Names cn1, Sysfs_Connector_Names cn2);
 void        free_sysfs_connector_names_contents(Sysfs_Connector_Names names_struct);
 void        dbgrpt_sysfs_connector_names(Sysfs_Connector_Names connector_names, int depth);
@@ -70,7 +70,7 @@ char *      find_sysfs_drm_connector_name_by_edid(GPtrArray* connector_names, By
 
 bool        is_sysfs_reliable_for_driver(const char * driver);
 bool        is_sysfs_reliable_for_busno(int busno);
-bool        is_sysfs_reliable();
+bool        is_sysfs_reliable(void);
 
 
 // moved from sysfs_i2c_util.h:
@@ -107,7 +107,7 @@ sysfs_is_ignorable_i2c_device(
 int search_all_businfo_records_by_connector_name(char *connector_name);
 
 
-void init_i2c_sysfs_base();
+void init_i2c_sysfs_base(void);
 
 
 #ifdef FOR_FUTURE_USE
@@ -119,7 +119,7 @@ typedef struct {
 extern GPtrArray * cbd_table;
 typedef GPtrArray Connector_Busno_Dref_Table;
 
-Connector_Busno_Dref_Table * create_connector_busnfo_dref_table();
+Connector_Busno_Dref_Table * create_connector_busnfo_dref_table(void);
 Connector_Busno_Dref * new_cbd0(int busno);
 Connector_Busno_Dref * new_cbd(const char * connector, int busno);
 Connector_Busno_Dref * get_cbd_by_connector(const char * connector);

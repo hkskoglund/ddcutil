@@ -14,7 +14,7 @@
 
 #include "cmdline/parsed_cmd.h"
 
-void init_cmd_parser_base();
+void init_cmd_parser_base(void);
 
 typedef enum {
    Option_None            =  0,
@@ -49,7 +49,7 @@ Feature_Set_Ref * parse_feature_ids_or_subset(int cmd_id, char **vals, int vals_
 
 bool validate_output_level(Parsed_Cmd* parsed_cmd);
 
-char * assemble_command_argument_help();
+char * assemble_command_argument_help(void);
 
 extern char * commands_list_help;
 extern char * command_argument_help;

@@ -34,7 +34,7 @@ static Sleep_Stats sleep_stats;
 G_LOCK_DEFINE(sleep_stats);
 
 /** Sets all sleep statistics to 0. */
-void init_sleep_stats() {
+void init_sleep_stats(void) {
    G_LOCK(sleep_stats);
    sleep_stats.total_sleep_calls = 0;
    sleep_stats.requested_sleep_milliseconds = 0;
@@ -51,7 +51,7 @@ void init_sleep_stats() {
  * \remark
  * N.B.  Returns a copy of the struct on the stack, not a pointer to the struct.
  */
-Sleep_Stats get_sleep_stats() {
+Sleep_Stats get_sleep_stats(void) {
    Sleep_Stats stats_copy;
    G_LOCK(sleep_stats);
    stats_copy = sleep_stats;

@@ -879,7 +879,7 @@ void explore_monitor_state(Display_Handle *dh) {
   rpt_nl();
 }
 
-void init_ddc_initial_checks() {
+void init_ddc_initial_checks(void) {
   RTTI_ADD_FUNC(check_how_unsupported_reported);
 
   RTTI_ADD_FUNC(ddc_initial_checks_by_dh);

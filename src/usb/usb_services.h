@@ -6,7 +6,7 @@
 #ifndef USB_SERVICES_H_
 #define USB_SERVICES_H_
 
-void init_usb_services();
+void init_usb_services(void);
 void terminate_usb_services(bool wait);
 
 #endif /* USB_SERVICES_H_ */

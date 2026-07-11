@@ -102,7 +102,7 @@ static void destroy_parsed_setvcp_value(gpointer data) {
  *
  *  \return  pointer to initialized #Parsed_Cmd
  */
-Parsed_Cmd *  new_parsed_cmd() {
+Parsed_Cmd *  new_parsed_cmd(void) {
    // DBGMSG("Starting. file=%s", __FILE__);
    Parsed_Cmd * parsed_cmd = calloc(1, sizeof(Parsed_Cmd));
    memcpy(parsed_cmd->marker, PARSED_CMD_MARKER, 4);

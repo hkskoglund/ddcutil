@@ -88,7 +88,7 @@ DDCA_Display_Ref display_selection_using_display_detection(bool include_invalid_
 }
 
 
-DDCA_Display_Ref display_selection_using_display_identifier() {
+DDCA_Display_Ref display_selection_using_display_identifier(void) {
 
    DDCA_Display_Identifier did;
    DDCA_Display_Ref        dref;
@@ -134,7 +134,7 @@ DDCA_Display_Ref display_selection_using_display_identifier() {
 }
 
 
-DDCA_Display_Ref demo_get_display_ref() {
+DDCA_Display_Ref demo_get_display_ref(void) {
    bool include_invalid_displays = false;
    DDCA_Display_Ref dref1 = display_selection_using_display_detection(include_invalid_displays);
    DDCA_Display_Ref dref2 = display_selection_using_display_identifier();

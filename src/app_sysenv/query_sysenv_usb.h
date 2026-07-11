@@ -9,6 +9,6 @@
 #ifndef QUERY_SYSENV_USB_H_
 #define QUERY_SYSENV_USB_H_
 
-void query_usbenv();
+void query_usbenv(void);
 
 #endif /* QUERY_SYSENV_USB_H_ */

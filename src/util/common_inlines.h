@@ -25,7 +25,7 @@ long syscall(long number, ...);
 
 // TODO: merge tid(), pid() with linux_errno.c/h
 
-static inline pid_t tid() {
+static inline pid_t tid(void) {
    static __thread pid_t thread_id2;
    if (!thread_id2)
       thread_id2 = syscall(SYS_gettid);
@@ -34,7 +34,7 @@ static inline pid_t tid() {
 
 #define TID() (intmax_t) tid()
 
-static inline pid_t pid() {
+static inline pid_t pid(void) {
    static __thread pid_t process_id;
    if (!process_id)
       process_id = getpid();

@@ -54,7 +54,7 @@ bool redundant_i2c_device_identification_checks = false;
  *
  *  @return Byte_Value_Array containing the valid bus numbers
  */
-static Byte_Value_Array get_i2c_devices_by_ls() {
+static Byte_Value_Array get_i2c_devices_by_ls(void) {
    Byte_Value_Array bva = bva_create();
 
    int ival;
@@ -96,7 +96,7 @@ bye:
  *
  *  \return #ByteValueArray of bus numbers for detected I2C devices
  */
-Byte_Value_Array identify_i2c_devices() {
+Byte_Value_Array identify_i2c_devices(void) {
 
    Byte_Value_Array i2c_device_numbers_result = NULL;   // result
 
@@ -383,7 +383,7 @@ static void check_group_i2c(Env_Accumulator * accum, bool verbose) {
 }
 
 
-static void check_udev_files() {
+static void check_udev_files(void) {
    // makedev not used on udev systems.
    // So look for makedev.d, but don't complain if it's not found
    if (directory_exists("/etc/makedev.d")) {

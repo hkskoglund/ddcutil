@@ -296,7 +296,7 @@ bool app_loadvcp(const char * fn, Display_Identifier * pdid) {
 #endif
 
 
-void init_app_dumpload() {
+void init_app_dumpload(void) {
    RTTI_ADD_FUNC(app_dumpvcp_as_file);
    RTTI_ADD_FUNC(app_loadvcp_by_file);
 }

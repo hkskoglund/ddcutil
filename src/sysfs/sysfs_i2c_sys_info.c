@@ -78,8 +78,7 @@ void free_i2c_sys_info(I2C_Sys_Info * info) {
 //    /sys/bus/i2c/devices/i2c-N
 //    /sys/devices/pci0000:00/0000:00:02.0/0000:01:00.0/drm/card0/card0-DP-1/i2c-N
 
-// static
-void
+static void
 read_i2cN_device_node(
       const char *   device_path,
       I2C_Sys_Info * info,
@@ -147,8 +146,7 @@ read_drm_card_connector_node_common(
 // Process <controller>/drm/cardN/cardN-<connector> for case that
 // cardN-<connector> is a DisplayPort connector
 
-// static
-void
+static void
 read_drm_dp_card_connector_node(
       const char *   connector_path,
       I2C_Sys_Info * info,
@@ -190,8 +188,7 @@ read_drm_dp_card_connector_node(
 // Process a <controller>/drm/cardN/cardN-<connector> for case when
 // cardN-<connector> is not a DisplayPort connector
 
-// static
-void
+static void
 read_drm_nondp_card_connector_node(
       const char * dirname,                // e.g /sys/devices/pci.../card0
       const char * connector,              // e.g card0-DP-1
@@ -238,7 +235,7 @@ read_drm_nondp_card_connector_node(
 // Process a <controller>/drm/cardN node
 
 // static
-void
+static void
 one_drm_card(
       const char * dirname,     // e.g /sys/devices/pci
       const char * fn,          // card0, card1 ...
@@ -280,8 +277,7 @@ read_controller_driver(
 
 // called only if not DisplayPort
 
-// static
-void
+static void
 read_pci_display_controller_node(
       const char *   nodepath,
       int            busno,
@@ -484,7 +480,7 @@ void dbgrpt_sys_bus_i2c(int depth) {
 }
 
 
-void init_i2c_sysfs_i2c_sys_info() {
+void init_i2c_sysfs_i2c_sys_info(void) {
    // I2C_Sys_Info
    RTTI_ADD_FUNC(read_i2cN_device_node);
    RTTI_ADD_FUNC(read_drm_dp_card_connector_node);

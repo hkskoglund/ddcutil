@@ -15,7 +15,7 @@
 
 bool is_module_loaded_using_sysfs(const char * module_name);
 
-GPtrArray * get_video_adapter_devices();
+GPtrArray * get_video_adapter_devices(void);
 
 #endif /* SYSFS_I2C_UTIL_H_ */
 

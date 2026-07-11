@@ -40,7 +40,7 @@ I2C_IO_Strategy_Id
 i2c_get_bus_strategy_id(int busno);
 
 I2C_IO_Strategy_Id
-i2c_get_io_strategy_id();
+i2c_get_io_strategy_id(void);
 
 Status_Errno_DDC
 invoke_i2c_writer(
@@ -57,6 +57,6 @@ invoke_i2c_reader(
        int        bytect,
        Byte *     readbuf);
 
-void init_i2c_strategy_dispatcher();
+void init_i2c_strategy_dispatcher(void);
 
 #endif /* I2C_STRATEGY_DISPATCHER_H_ */

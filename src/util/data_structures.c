@@ -744,7 +744,7 @@ char *vnt_interpret_flags_t(uint32_t flags_val,
  *
  * @param table pointer to table
  */
-void vnt_debug_table(Value_Name_Title *table) {
+static void vnt_debug_table(Value_Name_Title *table) {
   printf("Value_Name_Title table:\n");
   Value_Name_Title *cur = table;
   for (; cur->name; cur++) {
@@ -761,7 +761,7 @@ void vnt_debug_table(Value_Name_Title *table) {
 /** Creates a new **Byte_Value_Array** instance.
  *  @return newly allocated **Byte_Value_Array**.
  */
-Byte_Value_Array bva_create() {
+Byte_Value_Array bva_create(void) {
   GByteArray *ga = g_byte_array_new();
   return (Byte_Value_Array)ga;
 }
@@ -1510,7 +1510,7 @@ const int BIT_SET_32_MAX = 32;
  *  @param bufsz buffer size, must be at least #BB256_REPR_BUF_SZ
  *  @param bbset value to represent
  */
-void bs32_repr(Bit_Set_32 bbset, char *buf, int bufsz) {
+static void bs32_repr(Bit_Set_32 bbset, char *buf, int bufsz) {
   assert(bufsz >= BS32_REPR_BUF_SZ);
   g_snprintf(buf, bufsz, "0x%08x", bbset);
 }
@@ -1799,7 +1799,7 @@ bool bva_store_bytehex_list(Byte_Value_Array bva, char *start, int len) {
  *
  * @return false if any input data cannot be parsed, true otherwise
  */
-bool bs256_store_bytehex_list(Bit_Set_256 *pbitset, char *start, int len) {
+static bool bs256_store_bytehex_list(Bit_Set_256 *pbitset, char *start, int len) {
   return store_bytehex_list(start, len, pbitset, bs256_appender);
 }
 

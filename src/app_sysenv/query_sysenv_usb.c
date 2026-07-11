@@ -273,7 +273,7 @@ static void probe_hiddev(int depth) {
 
 /** Master function to query USB aspects of the system environment
   */
-void query_usbenv() {
+void query_usbenv(void) {
    DDCA_Output_Level output_level = get_output_level();
 
    rpt_label(0, "The following tests probe for monitors that use USB for VCP communication...");

@@ -158,9 +158,7 @@ void pdd_cross_display_operation_block(const char * caller) {
 }
 
 
-// GDestroyNotify: void (*GDestroyNotify) (gpointer data);
-
-void per_display_data_destroy(void * data) {
+static void per_display_data_destroy(void * data) {
    if (data) {
       Per_Display_Data * pdd = data;
       g_mutex_clear(&pdd->io_mutex);
@@ -217,7 +215,7 @@ void pdd_set_default_sleep_multiplier_factor(
  *
  * @return sleep multiplier factor
  */
-DDCA_Sleep_Multiplier pdd_get_default_sleep_multiplier_factor() {
+DDCA_Sleep_Multiplier pdd_get_default_sleep_multiplier_factor(void) {
    bool debug = false;
    DBGTRC(debug, DDCA_TRC_NONE,
           "Returning default_sleep_multiplier_factor = %6.3f", default_user_sleep_multiplier);
@@ -378,7 +376,7 @@ static void pdd_unlock_if_owned_by_current_thread(Per_Display_Data * pdd, void *
 }
 
 
-int pdd_io_unlock_all_for_current_thread() {
+int pdd_io_unlock_all_for_current_thread(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "thread="PRItid, TID());
 
@@ -401,7 +399,7 @@ static void pdd_reset_io_lock_state(Per_Display_Data * pdd, void * arg) {
 }
 
 
-void pdd_io_reset_locks() {
+void pdd_io_reset_locks(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    pdd_apply_all(pdd_reset_io_lock_state, NULL);
@@ -637,12 +635,11 @@ void pdd_apply_all_sorted(Pdd_Func func, void * arg) {
    DBGMSF(debug, "Done");
 }
 
-// typedef void (*Pdd_Func)(Per_Display_Data * data, void * arg);
-void pdd_enable_dynamic_sleep(Per_Display_Data * pdd, void * arg) {
+static void pdd_enable_dynamic_sleep(Per_Display_Data * pdd, void * arg) {
    (void) arg;
    pdd->dsa2_enabled = true;
 }
-void pdd_disable_dynamic_sleep(Per_Display_Data * pdd, void * arg) {
+static void pdd_disable_dynamic_sleep(Per_Display_Data * pdd, void * arg) {
    (void) arg;
    pdd->dsa2_enabled = false;
 }
@@ -656,7 +653,7 @@ void   pdd_enable_dynamic_sleep_all(bool onoff) {
    }
 }
 
-bool pdd_is_dynamic_sleep_enabled() {
+bool pdd_is_dynamic_sleep_enabled(void) {
    return dsa2_is_enabled();
 }
 
@@ -885,7 +882,7 @@ void pdd_record_final_by_dh(Display_Handle * dh, DDCA_Status ddcrc, int retries)
 // Initialization and Termination
 //
 
-void init_per_display_data() {
+void init_per_display_data(void) {
    RTTI_ADD_FUNC(pdd_get_per_display_data);
    RTTI_ADD_FUNC(pdd_cross_display_operation_start);
    RTTI_ADD_FUNC(pdd_cross_display_operation_end);

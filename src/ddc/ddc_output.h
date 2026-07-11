@@ -67,5 +67,5 @@ ddc_show_vcp_values(
       Bit_Set_256 *       features_seen);
 
 
-void init_ddc_output();
+void init_ddc_output(void);
 #endif /* DDC_OUTPUT_H_ */

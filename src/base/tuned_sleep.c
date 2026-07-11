@@ -56,7 +56,7 @@ bool enable_deferred_sleep(bool onoff) {
 /** Reports whether deferred sleep is enabled.
  *  @return true/false
  */
-bool is_deferred_sleep_enabled() {
+bool is_deferred_sleep_enabled(void) {
    return deferred_sleep_enabled;
 }
 
@@ -424,7 +424,7 @@ void check_deferred_sleep(
 
 
 /** Module initialization */
-void init_tuned_sleep() {
+void init_tuned_sleep(void) {
    RTTI_ADD_FUNC(get_sleep_time);
    RTTI_ADD_FUNC(adjust_sleep_time);
    RTTI_ADD_FUNC(check_deferred_sleep);

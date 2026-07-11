@@ -21,7 +21,7 @@ extern bool suppress_se_post_read;
 extern bool null_msg_adjustment_enabled;
 
 bool enable_deferred_sleep(bool enable);
-bool is_deferred_sleep_enabled();
+bool is_deferred_sleep_enabled(void);
 
 void check_deferred_sleep(
       Display_Handle * dh,
@@ -49,6 +49,6 @@ void tuned_sleep_with_trace(
 #define SPECIAL_TUNED_SLEEP_WITH_TRACE(_dh, _time_millis, _msg) \
    tuned_sleep_with_trace(_dh, SE_SPECIAL, _time_millis, __func__, __LINE__, __FILE__, _msg)
 
-void init_tuned_sleep();
+void init_tuned_sleep(void);
 
 #endif /* TUNED_SLEEP_H_ */

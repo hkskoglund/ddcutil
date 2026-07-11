@@ -96,7 +96,7 @@ static bool   debug_io_event_stats_mutex;
 
 
 static
-void reset_io_event_stats() {
+void reset_io_event_stats(void) {
    bool debug = false || debug_io_event_stats_mutex;
    DBGMSF(debug, "Starting");
 
@@ -122,7 +122,7 @@ const char * io_event_name(IO_Event_Type event_type) {
 
 
 #ifdef UNUSED
-int max_event_name_length() {
+int max_event_name_length(void) {
    int result = 0;
    int ndx = 0;
    for (;ndx < IO_EVENT_TYPE_CT; ndx++) {
@@ -135,7 +135,7 @@ int max_event_name_length() {
 #endif
 
 
-static int total_io_event_count() {
+static int total_io_event_count(void) {
    int total = 0;
    size_t ndx = 0;
    for (;ndx < IO_EVENT_TYPE_CT; ndx++)
@@ -145,7 +145,7 @@ static int total_io_event_count() {
 
 
 #ifdef UNUSED
-uint64_t total_io_event_nanosec() {
+uint64_t total_io_event_nanosec(void) {
    uint64_t total = 0;
    int ndx = 0;
    for (;ndx < IO_EVENT_TYPE_CT; ndx++)
@@ -156,7 +156,7 @@ uint64_t total_io_event_nanosec() {
 
 
 // No effect on program logic, but makes debug messages easier to scan
-uint64_t normalize_timestamp(uint64_t timestamp) {
+static uint64_t normalize_timestamp(uint64_t timestamp) {
    return timestamp - program_start_timestamp;
 }
 
@@ -238,8 +238,8 @@ typedef struct {
 } Non_Sleep_Call_Totals;
 
 
-Non_Sleep_Call_Totals
-get_non_sleep_call_totals () {
+static Non_Sleep_Call_Totals
+get_non_sleep_call_totals (void) {
    Non_Sleep_Call_Totals totals;
    totals.count = 0;
    totals.nanos = 0;
@@ -283,7 +283,7 @@ Status_Code_Counts * new_status_code_counts(char * name) {
 }
 
 
-void free_status_code_counts(Status_Code_Counts * counts) {
+static void free_status_code_counts(Status_Code_Counts * counts) {
    bool debug = false;
    DBGMSF(debug, "counts=%p", counts);
    if (counts) {
@@ -312,7 +312,7 @@ reset_status_code_counts_struct(Status_Code_Counts * pcounts) {
 
 
 static void
-reset_status_code_counts() {
+reset_status_code_counts(void) {
    reset_status_code_counts_struct(primary_error_code_counts);
    reset_status_code_counts_struct(retryable_error_code_counts);
 }
@@ -465,7 +465,7 @@ void report_specific_status_counts(Status_Code_Counts * pcounts, int depth) {
  *
  *  @param depth logical_indentation_depth
  */
-void report_all_status_counts() {
+void report_all_status_counts(void) {
    report_specific_status_counts(primary_error_code_counts, 0);
 
    rpt_nl();
@@ -520,7 +520,7 @@ static const char * sleep_event_names[] = {
 #define SLEEP_EVENT_ID_CT (sizeof(sleep_event_names)/sizeof(char *))
 
 static int
-max_sleep_event_name_size() {
+max_sleep_event_name_size(void) {
    int result = 0;
    for (int ndx = 0; ndx < (int)SLEEP_EVENT_ID_CT; ndx++) {
       if ((int)strlen(sleep_event_names[ndx]) > result)
@@ -548,7 +548,7 @@ static int    total_sleep_event_ct = 0;
 static GMutex sleep_stats_mutex;
 
 
-void reset_sleep_event_counts() {
+void reset_sleep_event_counts(void) {
    bool debug = false || debug_sleep_stats_mutex;
    DBGMSF(debug, "Starting");
 
@@ -598,7 +598,7 @@ void report_execution_stats(int depth) {
  *
  * Must be called once at program startup.
  */
-void init_execution_stats() {
+void init_execution_stats(void) {
    primary_error_code_counts   = new_status_code_counts("DDC Related Errors");
    retryable_error_code_counts = new_status_code_counts("Errors Wrapped in Retry");
    // secondary_status_code_counts = new_status_code_counts("Derived and Other Errors");
@@ -609,7 +609,7 @@ void init_execution_stats() {
 
 
 /** Resets collected execution statistics */
-void reset_execution_stats() {
+void reset_execution_stats(void) {
    bool debug = false || debug_global_stats_mutex;
    DBGMSF(debug, "Starting");
 

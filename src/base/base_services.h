@@ -10,7 +10,7 @@
 
 #include <stdbool.h>
 
-void init_base_services();
+void init_base_services(void);
 
 void terminate_base_services(bool wait);
 

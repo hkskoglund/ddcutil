@@ -21,23 +21,6 @@
 
 #include "base/linux_errno.h"
 
-
-// To consider:  use libexplain.
-
-/**  Initialize linux_errno.c
- */
-// n. called from main before command line parsed, trace control not yet established
-void init_linux_errno() {
-#ifdef OLD
-   register_retcode_desc_finder(
-              RR_ERRNO,
-              get_negative_errno_info,
-              false);                // finder_arg_is_modulated
-#endif
-   // show_errno_desc_table();
-}
-
-
 //
 // Error handling
 //
@@ -312,7 +295,7 @@ static char workbuf[WORKBUF_SIZE];
 
 /** Debugging function that displays the errno description table.
  */
-void show_errno_desc_table() {
+static void show_errno_desc_table(void) {
    printf("(%s) errno_desc table:\n", __func__);
    for (int ndx=0; ndx < errno_desc_ct; ndx++) {
       Status_Code_Info cur = errno_desc[ndx];
@@ -331,7 +314,7 @@ void show_errno_desc_table() {
  * If the description field of the found Status_Code_Info struct is NULL, it is set
  * by calling strerror()
  */
-Status_Code_Info * find_errno_description(int errnum) {
+static Status_Code_Info * find_errno_description(int errnum) {
    bool debug = false;
    if (debug)
       printf("(%s) errnum=%d\n", __func__, errnum);
@@ -465,39 +448,4 @@ bool errno_name_to_number(const char * errno_name, int * perrno) {
    DBGF(debug, "Done.   Returning: %s. *perrno = %d", sbool(found), *perrno);
    return found;
 }
-
-/** Gets the Linux error number for a symbolic name.
- * The value is returned as a negative, modulated number.
- *
- * @param   errno_name      symbolic name, e.g. EBUSY
- * @param   p_error_number  where to return error number
- *
- * @return  true if found, false if not
- */
-#ifdef OLD
-bool errno_name_to_modulated_number(
-        const char *         errno_name,
-        Global_Status_Code * p_error_number)
-{
-   int result = 0;
-   bool found = errno_name_to_number(errno_name, &result);
-   assert(result >= 0);
-   if (result != 0) {
-      result = modulate_rc(result, RR_ERRNO);
-      assert(result <= 0);
-   }
-   *p_error_number = result;
-   return found;
-}
-#endif
-
-#ifdef OLD
-bool errno_name_to_modulated_number(
-        const char *         errno_name,
-        Public_Status_Code * p_error_number)
-{
-   return  errno_name_to_number(errno_name, p_error_number);
-}
-#endif
-
 

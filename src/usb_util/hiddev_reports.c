@@ -37,7 +37,7 @@
  *
  *  Notes:
   */
-char * get_hiddev_string(int fd, __s32 index) {
+static char * get_hiddev_string(int fd, __s32 index) {
    struct hiddev_string_descriptor desc;
    desc.index = index;
    // strcpy(desc.value,"Unset");   // for debugging Apple display issue
@@ -68,7 +68,7 @@ char * get_hiddev_string(int fd, __s32 index) {
  *       does not report that a string index is out of range, it just
  *       reports the last valid value.
  */
-void report_hiddev_strings(int fd, int max_ct, int depth) {
+static void report_hiddev_strings(int fd, int max_ct, int depth) {
    rpt_title("Device strings returned by ioctl(HIDIOCGSTRING):", depth);
    int d1 = depth+1;
    int string_index = 1;
@@ -123,7 +123,7 @@ void dbgrpt_hiddev_devinfo(struct hiddev_devinfo * dinfo, bool lookup_names, int
 }
 
 
-char * interpret_collection_type(__u32 type) {
+static char * interpret_collection_type(__u32 type) {
    char * result = NULL;
 
    // Per USB HID spec section 6.2.2.4 Main Items
@@ -154,7 +154,7 @@ char * interpret_collection_type(__u32 type) {
  *
  * Returns:  nothing
  */
-void report_hiddev_collection_info(struct hiddev_collection_info * cinfo, int depth) {
+static void report_hiddev_collection_info(struct hiddev_collection_info * cinfo, int depth) {
    int d1 = depth+1;
 
    rpt_structure_loc("hiddev_collection_info", cinfo, depth);
@@ -173,7 +173,7 @@ void report_hiddev_collection_info(struct hiddev_collection_info * cinfo, int de
  *
  * Returns:  nothing
  */
-void report_hiddev_string_descriptor(struct hiddev_string_descriptor * desc, int depth) {
+static void report_hiddev_string_descriptor(struct hiddev_string_descriptor * desc, int depth) {
    int d1 = depth+1;
    rpt_structure_loc("hiddev_string_descriptor", desc, depth);
    rpt_vstring(d1, "%-20s: %d",   "index", desc->index);
@@ -203,7 +203,7 @@ void report_hiddev_string_descriptor(struct hiddev_string_descriptor * desc, int
  * The value is built in an internal buffer and is valid
  * until the next call of this function.
  */
-char * interpret_field_bits(__u32 flags) {
+static char * interpret_field_bits(__u32 flags) {
 
 #define FLAG_BIT(_bitname) \
    if (flags & _bitname) \
@@ -419,7 +419,7 @@ void dbgrpt_hiddev_usage_ref_multi(struct hiddev_usage_ref_multi * uref_multi, i
  *  usage value of the field.
  *
  */
-void report_field_usage(
+static void report_field_usage(
         int  fd,
         int  report_type,
         int  report_id,
@@ -474,7 +474,7 @@ void report_field_usage(
  *
  * Returns:    nothing
  */
-void report_report_descriptors_for_report_type(int fd, __u32 report_type, int depth) {
+static void report_report_descriptors_for_report_type(int fd, __u32 report_type, int depth) {
    int ret;
    const int d0 = depth;
    const int d1 = d0 + 1;
@@ -628,7 +628,7 @@ void report_report_descriptors_for_report_type(int fd, __u32 report_type, int de
  *
  * Returns:    nothing
  */
-void report_all_report_descriptors(int fd, int depth) {
+static void report_all_report_descriptors(int fd, int depth) {
    report_report_descriptors_for_report_type(fd, HID_REPORT_TYPE_INPUT, depth);
    report_report_descriptors_for_report_type(fd, HID_REPORT_TYPE_OUTPUT, depth);
    report_report_descriptors_for_report_type(fd, HID_REPORT_TYPE_FEATURE, depth);
@@ -643,7 +643,7 @@ void report_all_report_descriptors(int fd, int depth) {
  *
  * Returns:    nothing
  */
-void report_all_collections(int fd, int depth) {
+static void report_all_collections(int fd, int depth) {
    int d1 = depth+1;
    // int d2 = depth+2;
    rpt_title("All collections for device:", depth);
@@ -759,7 +759,7 @@ void dbgrpt_hiddev_device_by_fd(int fd, int depth) {
 
 #ifdef NOT_NEEDED
 // pci_usb_ids functions now call pciusb_ids_ensure_initialized() as necessary
-void init_hiddev_reports() {
+void init_hiddev_reports(void) {
    pciusb_id_ensure_initialized();
    // names_init();
 }

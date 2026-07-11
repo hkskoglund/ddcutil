@@ -156,7 +156,7 @@ bye:
  *
  * Adapted from usbmonctl
  */
-Status_Errno
+static Status_Errno
 set_control_value(int fd,
                   int report_type,
                   int report_id,
@@ -216,7 +216,7 @@ bye:
  *
  * Returns:       status code
  */
-Public_Status_Code
+static Public_Status_Code
 set_usage_value_by_report_type_and_ucode(
                   int   fd,
                   __u32 report_type,
@@ -292,7 +292,7 @@ bye:
  *
  * Calls to this function are valid only for Feature or Input reports.
  */
-Public_Status_Code
+static Public_Status_Code
 usb_get_usage_value_by_vcprec(
       int                   fd,
       Usb_Monitor_Vcp_Rec * vcprec,
@@ -369,7 +369,7 @@ bye:
  *
  * Calls to this function are valid only for Feature or Output reports.
  */
-Public_Status_Code
+static Public_Status_Code
 usb_set_usage_value_by_vcprec(
       int                   fd,
       Usb_Monitor_Vcp_Rec * vcprec,
@@ -690,7 +690,7 @@ usb_set_vcp_value(                               // changed from set_vcp_value()
 
 // 7/2016: this code is based on USB HID Monitor spec.
 // have yet to see a monitor that supports VESA Version usage code
-__s32 usb_get_vesa_version_by_report_type(int fd, __u32 report_type) {
+static __s32 usb_get_vesa_version_by_report_type(int fd, __u32 report_type) {
    bool debug = false;
    __s32 maxval;
    __s32 curval;

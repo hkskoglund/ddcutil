@@ -40,7 +40,7 @@ typedef struct {
    intmax_t            tid;
 } Thread_Output_Settings;
 
-Thread_Output_Settings *  get_thread_settings();  // get settings for the current thread
+Thread_Output_Settings *  get_thread_settings(void);  // get settings for the current thread
 
 //
 // Output redirection
@@ -51,19 +51,20 @@ Thread_Output_Settings *  get_thread_settings();  // get settings for the curren
 
 void set_fout(FILE * fout);
 void set_ferr(FILE * ferr);
-void set_fout_to_default();
-void set_ferr_to_default();
-FILE * fout();
-FILE * ferr();
+void set_fout_to_default(void);
+void set_ferr_to_default(void);
+FILE * fout(void);
+FILE * ferr(void);
 
 //
 // Message level control
 //
 
-DDCA_Output_Level get_output_level();
+DDCA_Output_Level get_output_level(void);
 DDCA_Output_Level set_output_level(DDCA_Output_Level newval);
 void set_default_thread_output_level(DDCA_Output_Level ol);
 // const  adding "const" would require api change to ddca_output_level_name()
 char *            output_level_name(DDCA_Output_Level val);
+void set_default_thread_output_settings(FILE * fout, FILE * ferr);
 
 #endif /* CORE_PER_THREAD_SETTINGS_H_ */

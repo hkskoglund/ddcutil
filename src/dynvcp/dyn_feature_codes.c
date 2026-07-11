@@ -117,7 +117,7 @@ bool dyn_format_feature_detail_sl_lookup_with_sh(
  *         NULL if feature not found either in the user supplied feature definitions
  *         (Dynamic_Features_Record) or in the internal feature definitions
  */
-Display_Feature_Metadata *
+static Display_Feature_Metadata *
 dyn_get_feature_metadata_by_dfr_and_vspec_dfm(
      DDCA_Vcp_Feature_Code    feature_code,
      Dynamic_Features_Rec *   dfr,
@@ -395,7 +395,6 @@ dyn_format_nontable_feature_detail(
    buffer[0] = '\0';
    if (dfm->nontable_formatter) {
       Format_Normal_Feature_Detail_Function ffd_func = dfm->nontable_formatter;
-        // get_nontable_feature_detail_function(vfte, vcp_version);
       DBGTRC_NOPREFIX(debug, TRACE_GROUP,
             "Using normal feature detail function: %s", rtti_get_func_name_by_addr(ffd_func) );
       ok = ffd_func(code_info, vcp_version,  buffer, bufsz);
@@ -524,7 +523,7 @@ dyn_get_feature_name(
 }
 
 
-void init_dyn_feature_codes() {
+void init_dyn_feature_codes(void) {
    RTTI_ADD_FUNC(dyn_get_feature_metadata_by_dfr_and_vspec_dfm);
    RTTI_ADD_FUNC(dyn_get_feature_metadata_by_mmk_and_vspec);
    RTTI_ADD_FUNC(dyn_get_feature_metadata_by_dref);

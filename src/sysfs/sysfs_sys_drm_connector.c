@@ -86,7 +86,7 @@ void free_sys_drm_connector(void * display) {
 /** Frees the persistent GPtrArray of #Sys_Drm_Connector instances pointed
  *  to by global sys_drm_connectors.
  */
-void free_sys_drm_connectors() {
+void free_sys_drm_connectors(void) {
    if (sys_drm_connectors)
       g_ptr_array_free(sys_drm_connectors, true);
    sys_drm_connectors = NULL;
@@ -99,7 +99,7 @@ void free_sys_drm_connectors() {
  *  @param detailed_edid  if false, show only edid summary
  *  @param depth          logical indentation depth
  */
-void report_one_sys_drm_connector(Sys_Drm_Connector * cur, bool detailed_edid, int depth)
+static void report_one_sys_drm_connector(Sys_Drm_Connector * cur, bool detailed_edid, int depth)
 {
    int d0 = depth;
    int d1 = depth+1;
@@ -156,7 +156,7 @@ Sys_Drm_Connector * get_drm_connector(const char * fn, int depth) {
  *
  *  Has typedef Dir_Foreach_Func
  */
-void one_drm_connector(
+static void one_drm_connector(
       const char *  dirname,      // /sys/class/drm
       const char *  fn,           // e.g. card0-DP-1
       void *        accumulator,
@@ -231,7 +231,7 @@ Sys_Drm_Connector * one_drm_connector0(
  *
  *  Also sets global #sys_drm_connectors
  */
-GPtrArray * scan_sys_drm_connectors(int depth) {
+static GPtrArray * scan_sys_drm_connectors(int depth) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_I2C, "depth=%d", depth);
    if (depth < 0 && (IS_DBGTRC(debug, TRACE_GROUP)))
@@ -577,7 +577,7 @@ bool all_sysfs_i2c_info_drm(bool rescan) {
  *
  *  @return true/false
  */
-bool i2c_all_video_devices_drm() {
+bool i2c_all_video_devices_drm(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
@@ -643,7 +643,7 @@ Sys_Drm_Connector * i2c_check_businfo_connector(I2C_Bus_Info * businfo) {
 
 
 /** Module initialization */
-void init_sysfs_sys_drm_connector() {
+void init_sysfs_sys_drm_connector(void) {
 
    // Sys_Drm_Connector
    RTTI_ADD_FUNC(one_drm_connector);
@@ -668,7 +668,7 @@ void gdestroy_cbd(void * data) {
 }
 
 
-Connector_Busno_Dref_Table * create_connector_busnfo_dref_table() {
+Connector_Busno_Dref_Table * create_connector_busnfo_dref_table(void) {
    Connector_Busno_Dref_Table * cbdt = g_ptr_array_new_with_free_func(gdestroy_cbd);
    return cbdt;
 }

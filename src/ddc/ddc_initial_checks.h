@@ -17,7 +17,7 @@ extern bool  monitor_state_tests;
 Error_Info * ddc_initial_checks_by_dref(Display_Ref * dref, bool newly_added);
 void         explore_monitor_state(Display_Handle* dh);
 
-void init_ddc_initial_checks();
+void init_ddc_initial_checks(void);
 
 //#define TEST_SIMULATED_SLOW_DDC_BUS 9  // Simulate slow DDC response for testing recheck functionality.
 

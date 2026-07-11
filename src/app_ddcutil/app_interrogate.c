@@ -43,7 +43,7 @@
 
 // Default trace class for this file
 static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_TOP;
-static void reset_stats() {
+static void reset_stats(void) {
    ddc_reset_stats_main();
 }
 
@@ -118,7 +118,7 @@ void app_interrogate(Parsed_Cmd * parsed_cmd)
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 
-void init_app_interrogate() {
+void init_app_interrogate(void) {
    RTTI_ADD_FUNC(app_interrogate);
 }
 #endif

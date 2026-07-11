@@ -99,6 +99,6 @@ filter_feature_set(
 void dyn_free_feature_set(
       Dyn_Feature_Set *  feature_set);
 
-void init_dyn_feature_set();
+void init_dyn_feature_set(void);
 
 #endif /* DYN_FEATURE_SET_H_ */

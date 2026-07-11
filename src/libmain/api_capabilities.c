@@ -420,7 +420,7 @@ ddca_feature_list_from_capabilities(
    return result;
 }
 
-void init_api_capabilities() {
+void init_api_capabilities(void) {
    RTTI_ADD_FUNC(ddca_free_parsed_capabilities);
    RTTI_ADD_FUNC(ddca_get_capabilities_string);
    RTTI_ADD_FUNC(ddca_parse_capabilities_string);

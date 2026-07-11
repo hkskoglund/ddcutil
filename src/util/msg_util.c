@@ -133,7 +133,7 @@ char * get_msg_decoration(char * buf, guint bufsz, bool dest_syslog)
  *
  *  @return formatted wall time
  */
-char * formatted_wall_time() {
+char * formatted_wall_time(void) {
    static GPrivate  formatted_wall_time_key = G_PRIVATE_INIT(g_free);
    char * time_buf = get_thread_fixed_buffer(&formatted_wall_time_key, 40);
 

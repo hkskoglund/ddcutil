@@ -65,7 +65,7 @@ ddc_save_current_settings(
 
 
 void
-init_ddc_save_current_settings() {
+init_ddc_save_current_settings(void) {
    RTTI_ADD_FUNC(ddc_save_current_settings);
 }
 

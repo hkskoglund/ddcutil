@@ -26,7 +26,7 @@
 bool check_usb_monitor( char * device_name );
 
 #ifdef OLD
-Display_Info_List usb_get_valid_displays();
+Display_Info_List usb_get_valid_displays(void);
 #endif
 
 bool          usb_is_valid_display_ref(         Display_Ref * dref, bool emit_error_msg);
@@ -59,10 +59,10 @@ void        dbgrpt_usb_monitor_info(Usb_Monitor_Info * moninfo, int depth);
 Usb_Monitor_Info *
             usb_find_monitor_by_dh(Display_Handle * dh);
 bool        is_possible_monitor_by_hiddev_name(const char * hiddev_name);
-GPtrArray * get_usb_monitor_list();
-GPtrArray * get_usb_open_errors();
-void        discard_usb_monitor_list();
-void        init_usb_displays();
-void        terminate_usb_displays();
+GPtrArray * get_usb_monitor_list(void);
+GPtrArray * get_usb_open_errors(void);
+void        discard_usb_monitor_list(void);
+void        init_usb_displays(void);
+void        terminate_usb_displays(void);
 
 #endif /* USB_DISPLAYS_H_ */

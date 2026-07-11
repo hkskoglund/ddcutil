@@ -241,7 +241,7 @@ static void set_true(
  *
  *  If at least one device exists, we know that driver dev-i2c is built into the kernel or has been loaded.
  */
-bool dev_i2c_devices_exist() {
+bool dev_i2c_devices_exist(void) {
    bool debug = false;
    if (debug)
       printf("(%s) Starting.\n", __func__);

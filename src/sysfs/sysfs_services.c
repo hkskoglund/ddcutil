@@ -13,7 +13,7 @@
 #include "sysfs_services.h"
 
 /** Master initializer for directory sysfs */
-void init_sysfs_services() {
+void init_sysfs_services(void) {
    init_sysfs_dpms();
    init_sysfs_sys_drm_connector();
    init_i2c_sysfs_i2c_sys_info();
@@ -22,6 +22,6 @@ void init_sysfs_services() {
    init_i2c_sysfs_i2c_info();
 }
 
-void terminate_sysfs_services() {
+void terminate_sysfs_services(void) {
    terminate_i2c_sysfs_i2c_info();
 }

@@ -27,7 +27,7 @@
 
 /** Scans /proc/modules for information on loaded drivers of interest
  */
-int query_proc_modules_for_video() {
+int query_proc_modules_for_video(void) {
    bool debug = false;
    DBGMSF(debug, "Starting.");
 
@@ -87,7 +87,7 @@ int query_proc_modules_for_video() {
 /** Reports nvidia proprietary driver information by examining
  *  /proc/driver/nvidia.
  */
-bool query_proc_driver_nvidia() {
+bool query_proc_driver_nvidia(void) {
    bool debug = false;
    bool result = false;
    char * dn = "/proc/driver/nvidia/";

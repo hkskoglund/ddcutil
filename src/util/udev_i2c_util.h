@@ -17,7 +17,7 @@
 #include "udev_util.h"
 
 GPtrArray *                     // array of Udev_Device_Summary
-get_i2c_devices_using_udev();
+get_i2c_devices_using_udev(void);
 
 int udev_i2c_device_summary_busno(Udev_Device_Summary * summary);
 

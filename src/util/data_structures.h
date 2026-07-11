@@ -166,7 +166,7 @@ typedef bool IFilter(int i);
  */
 typedef void *Byte_Value_Array;
 
-Byte_Value_Array bva_create();
+Byte_Value_Array bva_create(void);
 void bva_free(Byte_Value_Array bva);
 void bva_sort(Byte_Value_Array bva);
 bool bva_sorted_eq(Byte_Value_Array bva1, Byte_Value_Array bva2);

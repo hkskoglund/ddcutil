@@ -69,7 +69,7 @@ static int cmdct = sizeof(cmdinfo)/sizeof(Cmd_Desc);
 /** Validates the Cmd_Desc data structure.
  *  Called during parser initialization.
  */
-void validate_cmdinfo() {
+static void validate_cmdinfo(void) {
    for (int ndx=0; ndx < cmdct; ndx++) {
       assert( cmdinfo[ndx].max_arg_ct <= MAX_ARGS);
    }
@@ -247,7 +247,7 @@ const Feature_Subset_Table_Entry subset_table[] = {
 const int subset_table_ct = sizeof(subset_table)/sizeof(Feature_Subset_Table_Entry);
 
 #ifndef NDEBUG
-void validate_subset_table() {
+static void validate_subset_table(void) {
    // quick and dirty check that tables are in sync
    // +3 for VCP_SUBSET_SINGLE_FEATURE, VCP_SUBSET_MULTI_FEATURE, VCP_SUBSET_NONE
    // -2 for triple VCP_SUBSET_KNOWN
@@ -260,7 +260,7 @@ void validate_subset_table() {
 /** Assemble a help message listing valid feature subsets.
  *  @return multi-line help string
  */
-char * assemble_command_argument_help() {
+char * assemble_command_argument_help(void) {
    GString * buf = g_string_sized_new(1000);
    g_string_append(buf,
          "Command Arguments\n"
@@ -293,7 +293,7 @@ char * assemble_command_argument_help() {
  *  Given a command
  */
 
-VCP_Feature_Subset find_subset(char * name, int cmd_id) {
+static VCP_Feature_Subset find_subset(char * name, int cmd_id) {
    assert(name && (cmd_id == CMDID_GETVCP || cmd_id == CMDID_VCPINFO));
    VCP_Feature_Subset result = VCP_SUBSET_NONE;
    char * us = strdup_uc(name);
@@ -620,7 +620,7 @@ char * maxtries_option_help =
 //
 
 #ifndef NDEBUG
-void init_cmd_parser_base() {
+void init_cmd_parser_base(void) {
    validate_cmdinfo();
    validate_subset_table();
 }

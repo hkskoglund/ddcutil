@@ -437,7 +437,7 @@ get_raw_value_for_feature_metadata_dfm(
  * Returns:
  *    status code
  */
-Public_Status_Code
+static Public_Status_Code
 collect_raw_feature_set_values2_dfm(
       Display_Handle *      dh,
       Dyn_Feature_Set*      feature_set,
@@ -738,7 +738,7 @@ ddc_get_formatted_value_for_dfm(
 }
 
 
-Public_Status_Code
+static Public_Status_Code
 show_feature_set_values2_dfm(
       Display_Handle *      dh,
       Dyn_Feature_Set*      feature_set,
@@ -912,7 +912,7 @@ ddc_show_vcp_values(
 }
 
 
-void init_ddc_output() {
+void init_ddc_output(void) {
    RTTI_ADD_FUNC(get_raw_value_for_feature_metadata);
    RTTI_ADD_FUNC(collect_raw_feature_set_values2_dfm);
    RTTI_ADD_FUNC(ddc_collect_raw_subset_values);

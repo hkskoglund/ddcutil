@@ -97,7 +97,7 @@ void ddc_enable_displays_cache(bool onoff) {
 }
 
 
-json_t* serialize_dpath(DDCA_IO_Path iopath) {
+static json_t* serialize_dpath(DDCA_IO_Path iopath) {
    json_t* jpath = json_object();
    json_t* jpath_mode = json_integer(iopath.io_mode);
    json_t* jpath_busno = json_integer(iopath.path.i2c_busno);
@@ -107,7 +107,7 @@ json_t* serialize_dpath(DDCA_IO_Path iopath) {
 }
 
 
-json_t * serialize_vspec(DDCA_MCCS_Version_Spec vspec) {
+static json_t * serialize_vspec(DDCA_MCCS_Version_Spec vspec) {
    json_t* jpath = json_object();
    json_t* jpath_mode = json_integer(vspec.major);
    json_t* jpath_busno = json_integer(vspec.minor);
@@ -117,7 +117,7 @@ json_t * serialize_vspec(DDCA_MCCS_Version_Spec vspec) {
 }
 
 
-json_t * serialize_parsed_edid(Parsed_Edid * pedid) {
+static json_t * serialize_parsed_edid(Parsed_Edid * pedid) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "pedid=%p", pedid);
    json_t* jpath = json_object();
@@ -141,9 +141,7 @@ json_t * serialize_parsed_edid(Parsed_Edid * pedid) {
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "Returning %p", jpath);
    return jpath;
 }
-
-
-json_t * serialize_mmk(Monitor_Model_Key * mmk) {
+static json_t * serialize_mmk(Monitor_Model_Key * mmk) {
    json_t* jpath = json_object();
 
    json_t* jmfg = json_string(mmk->mfg_id);
@@ -159,7 +157,7 @@ json_t * serialize_mmk(Monitor_Model_Key * mmk) {
 }
 
 
-json_t* serialize_one_display(Display_Ref * dref) {
+static json_t* serialize_one_display(Display_Ref * dref) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_DDCIO, "dref=%s", dref_repr_t(dref));
    if (debug)
@@ -213,7 +211,7 @@ json_t* serialize_one_display(Display_Ref * dref) {
 }
 
 
-DDCA_IO_Path deserialize_dpath(json_t* jpath) {
+static DDCA_IO_Path deserialize_dpath(json_t* jpath) {
    bool debug = false;
    json_t* jtmp = json_object_get(jpath, "io_mode");
    DDCA_IO_Mode mode = json_integer_value(jtmp);
@@ -227,7 +225,7 @@ DDCA_IO_Path deserialize_dpath(json_t* jpath) {
 }
 
 
-DDCA_MCCS_Version_Spec deserialize_vspec(json_t* jpath) {
+static DDCA_MCCS_Version_Spec deserialize_vspec(json_t* jpath) {
    DDCA_MCCS_Version_Spec vspec = {0,0};
    json_t* jtmp = json_object_get(jpath, "major");
    vspec.major = json_integer_value(jtmp);
@@ -238,7 +236,7 @@ DDCA_MCCS_Version_Spec deserialize_vspec(json_t* jpath) {
 }
 
 
-Parsed_Edid * deserialize_parsed_edid(json_t* jpath) {
+static Parsed_Edid * deserialize_parsed_edid(json_t* jpath) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    Parsed_Edid * parsed_edid = NULL;
@@ -274,7 +272,7 @@ Parsed_Edid * deserialize_parsed_edid(json_t* jpath) {
 }
 
 
-Monitor_Model_Key * deserialize_mmid(json_t* jpath) {
+static Monitor_Model_Key * deserialize_mmid(json_t* jpath) {
    bool debug = false;
    const char * mfg_id = json_string_value( json_object_get(jpath, "mfg_id"));
    const char * model_name = json_string_value( json_object_get(jpath, "model_name"));
@@ -286,7 +284,7 @@ Monitor_Model_Key * deserialize_mmid(json_t* jpath) {
 }
 
 
-Display_Ref *  deserialize_one_display(json_t* disp_node) {
+static Display_Ref *  deserialize_one_display(json_t* disp_node) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "");
    json_t* jtmp = NULL;
@@ -429,14 +427,14 @@ typedef enum {
 } Serialize_Mode;
 
 
-const char * serialize_mode_name(Serialize_Mode mode) {
+static const char * serialize_mode_name(Serialize_Mode mode) {
    char * result = (mode == serialize_mode_display) ? "serialize_mode_display"
                                                     : "serialize_mode_bus";
    return result;
 }
 
 
-char * ddc_serialize_displays_and_buses() {
+static char * ddc_serialize_displays_and_buses(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "");
 
@@ -475,7 +473,7 @@ char * ddc_serialize_displays_and_buses() {
 }
 
 
-GPtrArray * ddc_deserialize_displays_or_buses(const char * jstring, Serialize_Mode mode) {
+static GPtrArray * ddc_deserialize_displays_or_buses(const char * jstring, Serialize_Mode mode) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_DDCIO, "mode=%s, jstring:", serialize_mode_name(mode));
    DBGTRC_NOPREFIX(debug, DDCA_TRC_DDCIO, "%s", jstring);
@@ -590,12 +588,12 @@ GPtrArray * ddc_deserialize_buses(const char * jstring) {
  *  \return name of file, normally $HOME/.cache/ddcutil/displays
  */
 /* caller is responsible for freeing returned value */
-char * ddc_displays_cache_file_name() {
+char * ddc_displays_cache_file_name(void) {
    return xdg_cache_home_file("ddcutil", DISPLAYS_CACHE_FILENAME);
 }
 
 
-bool ddc_store_displays_cache() {
+bool ddc_store_displays_cache(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_DDCIO, "Starting");
    bool ok = false;
@@ -633,7 +631,7 @@ bool ddc_store_displays_cache() {
 }
 
 
-void ddc_restore_displays_cache() {
+void ddc_restore_displays_cache(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_DDCIO, "");
    char * fn = ddc_displays_cache_file_name();
@@ -671,7 +669,7 @@ void ddc_restore_displays_cache() {
 }
 
 
-void ddc_erase_displays_cache() {
+void ddc_erase_displays_cache(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_DDCIO, "");
    bool found = false;
@@ -693,7 +691,7 @@ void ddc_erase_displays_cache() {
 }
 
 
-void init_ddc_serialize() {
+void init_ddc_serialize(void) {
    RTTI_ADD_FUNC(ddc_deserialize_displays_or_buses);
    RTTI_ADD_FUNC(ddc_serialize_displays_and_buses);
    RTTI_ADD_FUNC(ddc_erase_displays_cache);

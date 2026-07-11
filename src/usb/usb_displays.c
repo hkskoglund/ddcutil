@@ -187,7 +187,7 @@ report_usb_monitors(GPtrArray * monitors, int depth) {
 // HID Report Inquiry
 //
 
-Usb_Monitor_Vcp_Rec * create_usb_monitor_vcp_rec(Byte feature_code) {
+static Usb_Monitor_Vcp_Rec * create_usb_monitor_vcp_rec(Byte feature_code) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "feature_code=0x%02x", feature_code);
    Usb_Monitor_Vcp_Rec * vcprec = calloc(1, sizeof(Usb_Monitor_Vcp_Rec));
@@ -418,7 +418,7 @@ is_possible_monitor_by_hiddev_name(const char * hiddev_name) {
 }
 
 
-Usb_Monitor_Info * create_usb_monitor_info(const char * hiddev_name) {
+static Usb_Monitor_Info * create_usb_monitor_info(const char * hiddev_name) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "hiddev_name |%s|", hiddev_name);
    Usb_Monitor_Info * moninfo = calloc(1,sizeof(Usb_Monitor_Info));
@@ -631,7 +631,7 @@ get_usb_monitor_list() {
 }
 
 
-GPtrArray * get_usb_open_errors() {
+GPtrArray * get_usb_open_errors(void) {
    return usb_open_errors;
 }
 
@@ -735,7 +735,7 @@ char * get_hiddev_devname_by_dref(Display_Ref * dref) {
  *
  * Returns:      Display_Info_List of Display_Refs
  */
-Display_Info_List usb_get_valid_displays() {
+Display_Info_List usb_get_valid_displays(void) {
    // static GPtrArray * usb_monitors;    // array of Usb_Monitor_Info
    bool debug = false;
    GPtrArray * all_usb_monitors = get_usb_monitor_list();

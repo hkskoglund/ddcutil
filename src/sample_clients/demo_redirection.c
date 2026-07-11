@@ -17,7 +17,7 @@
 #include "public/ddcutil_c_api.h"
 
 
-void capture_output_using_convenience_functions() {
+void capture_output_using_convenience_functions(void) {
    printf("\nCapturing output using API convenience functions...\n");
 
    ddca_start_capture(DDCA_CAPTURE_NOOPTS);
@@ -29,7 +29,7 @@ void capture_output_using_convenience_functions() {
 }
 
 
-void capture_output_using_basic_functions() {
+void capture_output_using_basic_functions(void) {
    printf("\nCapturing output to in core buffer using basic API functions..\n");
 
    size_t size;

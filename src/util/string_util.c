@@ -749,7 +749,7 @@ Null_Terminated_String_Array  ntsa_prepend(
 }
 
 
-Null_Terminated_String_Array ntsa_create_empty_array() {
+Null_Terminated_String_Array ntsa_create_empty_array(void) {
    Null_Terminated_String_Array new_array = calloc(1, sizeof(char *));
    *new_array = NULL;
    return new_array;

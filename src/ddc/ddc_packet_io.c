@@ -252,7 +252,7 @@ log_verbose_event(bool enabled, const char *format, ...)
 
 __thread GPtrArray * open_displays_for_thread;
 
-bool add_open_display_for_current_thread(Display_Handle * dh) {
+static bool add_open_display_for_current_thread(Display_Handle * dh) {
    const bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "open_displays_for_thread=%p, dh=%s",
          open_displays_for_thread, dh_repr_p(dh));
@@ -271,7 +271,7 @@ bool add_open_display_for_current_thread(Display_Handle * dh) {
 }
 
 
-bool remove_open_display_for_current_thread(Display_Handle * dh) {
+static bool remove_open_display_for_current_thread(Display_Handle * dh) {
    const bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%s", dh_repr_p(dh));
 
@@ -673,7 +673,7 @@ void ddc_close_display_wo_return(Display_Handle * dh) {
 
 
 /** Closes all open displays, ignoring any errors */
-void ddc_close_all_displays() {
+void ddc_close_all_displays(void) {
    const bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
    assert(open_displays);
@@ -751,8 +751,7 @@ DDCA_Status (*Write_Read_Raw_Function)(
  *   -errno if error in write
  *   DDCRC_READ_ALL_ZERO
  */
-// not static so that function can appear in backtrace
-DDCA_Status ddc_i2c_write_read_raw(
+static DDCA_Status ddc_i2c_write_read_raw(
          Display_Handle * dh,
          DDC_Packet *     request_packet_ptr,
          bool             read_bytewise,
@@ -1937,7 +1936,7 @@ ddc_write_only_with_retry(
 
 
 static void
-init_ddc_packet_io_func_name_table() {
+init_ddc_packet_io_func_name_table(void) {
    RTTI_ADD_FUNC(ddc_open_display);
    RTTI_ADD_FUNC(ddc_close_display);
    RTTI_ADD_FUNC(ddc_i2c_write_read_raw);

@@ -47,25 +47,25 @@ extern bool redirect_reports_to_syslog;
 extern bool tag_output;
 
 void rpt_set_default_ornamentation_enabled(bool onoff);
-bool rpt_get_ornamentation_enabled();
+bool rpt_get_ornamentation_enabled(void);
 bool rpt_set_ornamentation_enabled(bool enabled);
 
 void rpt_set_default_output_dest(FILE* output_dest);
 void rpt_push_output_dest(FILE* new_dest);
-void rpt_pop_output_dest();
-FILE * rpt_cur_output_dest();
-void rpt_reset_output_dest_stack();
+void rpt_pop_output_dest(void);
+FILE * rpt_cur_output_dest(void);
+void rpt_reset_output_dest_stack(void);
 void rpt_change_output_dest(FILE* new_dest);
-void rpt_debug_output_dest();
+void rpt_debug_output_dest(void);
 
 int rpt_get_indent(int depth);
 
-void rpt_flush();
+void rpt_flush(void);
 
 extern bool xrpt_trc_to_syslog_only;
 extern bool xrpt_trc_to_syslog;
 
-void rpt_nl();
+void rpt_nl(void);
 void rpt_title(const char * title, int depth);
 void rpt_label(int depth, const char * text);
 void rpt_label_collect(int depth, GPtrArray* collector, const char * text);

@@ -42,7 +42,7 @@ static char * del_hyphens(const char * src) {
  *
  *  \return newly allocated string containing boot id
  */
-char * get_current_boot_id() {
+char * get_current_boot_id(void) {
    char* boot_id_s =  file_get_first_line("/proc/sys/kernel/random/boot_id", /*verbose*/ true);
    assert(boot_id_s);     // don't deal with boot_id missing from /proc
    // printf("(%s) boot_id_s = %s\n", __func__, boot_id_s);

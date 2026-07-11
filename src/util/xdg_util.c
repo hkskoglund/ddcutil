@@ -85,7 +85,7 @@ static char * xdg_home_dir(
  *
  *  Caller is responsible for freeing the returned memory.
  */
-char * xdg_data_home_dir() {
+char * xdg_data_home_dir(void) {
    bool debug = false;
    char * result = xdg_home_dir("XDG_DATA_HOME", ".local/share");
    if (debug)
@@ -99,7 +99,7 @@ char * xdg_data_home_dir() {
  *
  *  Caller is responsible for freeing the returned memory.
  */
-char * xdg_config_home_dir() {
+char * xdg_config_home_dir(void) {
    bool debug = false;
    char * result = xdg_home_dir("XDG_CONFIG_HOME", ".config");
    if (debug)
@@ -113,7 +113,7 @@ char * xdg_config_home_dir() {
  *
  * Caller is responsible for freeing the returned memory.
  */
-char * xdg_cache_home_dir() {
+char * xdg_cache_home_dir(void) {
    bool debug = false;
    char * result = xdg_home_dir("XDG_CACHE_HOME", ".cache");
    if (debug)
@@ -127,7 +127,7 @@ char * xdg_cache_home_dir() {
  *
  *  Caller is responsible for freeing the returned memory.
  */
-char * xdg_state_home_dir() {
+char * xdg_state_home_dir(void) {
    bool debug = false;
    char * result = xdg_home_dir("XDG_STATE_HOME", ".local/state");
    if (debug)
@@ -164,7 +164,7 @@ static char * xdg_dirs(
  *
  *  Caller is responsible for freeing the returned memory.
  */
-char * xdg_data_dirs() {
+char * xdg_data_dirs(void) {
    return xdg_dirs("XDG_DATA_DIRS",  "/usr/local/share/:/usr/share");
 }
 
@@ -173,7 +173,7 @@ char * xdg_data_dirs() {
  *
  *  Caller is responsible for freeing the returned memory.
  */
-char * xdg_config_dirs() {
+char * xdg_config_dirs(void) {
    return xdg_dirs("XDG_CONFIG_DIRS",  "/etc/xdg"); }
 
 
@@ -182,7 +182,7 @@ char * xdg_config_dirs() {
  *
  *  Caller is responsible for freeing the returned memory.
  */
-char * xdg_data_path() {
+char * xdg_data_path(void) {
    bool debug = false;
    char * result = NULL;
    char * home_dir = xdg_data_home_dir();
@@ -206,7 +206,7 @@ char * xdg_data_path() {
  *
  *  Caller is responsible for freeing the returned memory.
  */
-char * xdg_config_path() {
+char * xdg_config_path(void) {
    bool debug = false;
    char * result = NULL;
    char * home_dir = xdg_config_home_dir();
@@ -490,7 +490,7 @@ char * find_xdg_state_file(
 }
 
 #ifdef TESTS
-void xdg_tests() {
+void xdg_tests(void) {
    printf( "xdg_data_home_dir():   %s\n", xdg_data_home_dir() );
    printf( "xdg_data_config_dir(): %s\n", xdg_config_home_dir() );
    printf( "xdg_data_cache_dir():  %s\n", xdg_cache_home_dir() );

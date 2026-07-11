@@ -8,7 +8,7 @@
 
 void dump_detailed_sys_bus_pci(int depth);
 
-void init_query_detailed_bus_pci_devices();
+void init_query_detailed_bus_pci_devices(void);
 
 #endif   // QUERY_SYSENV_DETAILED_BUS_PCI_DEVICES_H_
 

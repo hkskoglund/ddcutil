@@ -12,6 +12,6 @@
 extern bool  detect_phantom_displays;
 
 bool filter_phantom_displays(GPtrArray * all_displays);
-void init_ddc_phantom_displays();
+void init_ddc_phantom_displays(void);
 
 #endif /* DDC_PHANTOM_DISPLAYS_H_ */

@@ -28,6 +28,6 @@ void dyn_report_parsed_capabilities(
          Display_Ref *           dref,
          int                     depth);
 
-void init_dyn_parsed_capabilities();
+void init_dyn_parsed_capabilities(void);
 
 #endif /* DYN_PARSED_CAPABILITIES_H_ */

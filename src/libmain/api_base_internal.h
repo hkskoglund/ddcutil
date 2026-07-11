@@ -134,7 +134,7 @@ ddci_init(const char *      libopts,
                              #expr, __func__, __LINE__, __FILE__); \
           } \
           if (!(api_failure_mode & DDCI_PRECOND_RETURN))  \
-             abort(); \
+             abort(void); \
        } \
        erec; \
     } )
@@ -151,8 +151,8 @@ ddci_init(const char *      libopts,
 
 bool increment_active_api_calls(const char * funcname);
 void decrement_active_api_calls(const char * funcname);
-void quiesce_api();
-void unquiesce_api();
+void quiesce_api(void);
+void unquiesce_api(void);
 #define RESPECT_QUIESCE true
 #define NORESPECT_QUIESCE false
 

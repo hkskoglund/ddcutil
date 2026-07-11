@@ -300,7 +300,7 @@ get_single_subdir_name(
  *
  *  The assembled value will be silently truncated if necessary to fit in buffer
  */
-char *
+static char *
 assemble_sysfs_path2(
       char *        buffer,
       int           bufsz,

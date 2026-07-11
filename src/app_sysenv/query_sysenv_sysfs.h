@@ -21,11 +21,11 @@ Device_Ids read_device_ids1(char * cur_dir_name);
 Device_Ids read_device_ids2(char * cur_dir_name);
 
 void query_card_and_driver_using_sysfs(Env_Accumulator * accum);
-void query_loaded_modules_using_sysfs();
+void query_loaded_modules_using_sysfs(void);
 void query_sys_bus_i2c(Env_Accumulator * accum);
 void query_sys_amdgpu_parameters(int depth);
-void query_drm_using_sysfs();
+void query_drm_using_sysfs(void);
 void dump_sysfs_i2c(Env_Accumulator * accum);
-void init_query_sysenv_sysfs();
+void init_query_sysenv_sysfs(void);
 
 #endif /* QUERY_SYSENV_SYSFS_H_ */

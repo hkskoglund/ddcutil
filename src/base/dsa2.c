@@ -69,7 +69,7 @@ int   global_lookback                    = Default_Look_Back;
 int   dsa2_step_floor                    = Default_Step_Floor;
 
 
-bool dsa2_is_enabled() {
+bool dsa2_is_enabled(void) {
    return dsa2_enabled;
 }
 
@@ -130,7 +130,7 @@ typedef struct {
  *  @param  value of #Successful_Invocation (not a pointer)
  *  @return string representation
  */
-char * si_repr_t(Successful_Invocation si) {
+static char * si_repr_t(Successful_Invocation si) {
    static GPrivate  buf_key = G_PRIVATE_INIT(g_free);
    char * buf = get_thread_fixed_buffer(&buf_key, 40);
 
@@ -576,7 +576,7 @@ dsa2_multiplier_to_step(DDCA_Sleep_Multiplier multiplier) {
 
 
 #ifdef TEST
-void test_float_to_step_conversion() {
+void test_float_to_step_conversion(void) {
    for (int ndx = 0; ndx < adjusted_step_ct; ndx++) {
       DDCA_Sleep_Multiplier f = steps[ndx] / 100.0;
       int found_ndx = dsa2_multiplier_to_step(f);
@@ -682,7 +682,7 @@ dsa2_too_few_errors(int highest_tryct, int total_tryct, int interval) {
  *  @param  remaining_tries  number of tries remaining
  *  @return step number to be used for next try loop iteration
  */
-int dsa2_next_retry_step(int prev_step, int remaining_tries)
+static int dsa2_next_retry_step(int prev_step, int remaining_tries)
 {
     bool debug = false;
     DBGTRC_STARTING(debug, TRACE_GROUP, "prev_step=%d, remaining_tries=%d", prev_step, remaining_tries);
@@ -722,7 +722,7 @@ bye:
 
 
 #ifdef TESTING
-void test_dsa2_next_retry_step() {
+void test_dsa2_next_retry_step(void) {
    for (int max_tries = 5; max_tries <= 5; max_tries++) {
       for (int initial_step = 0; initial_step <= step_last; initial_step++) {
          int cur_step = initial_step;
@@ -1015,7 +1015,7 @@ dsa2_step_to_multiplier(int step) {
 }
 
 
-DDCA_Sleep_Multiplier dsa2_get_minimum_multiplier() {
+DDCA_Sleep_Multiplier dsa2_get_minimum_multiplier(void) {
    return dsa2_step_to_multiplier(dsa2_step_floor);
 }
 

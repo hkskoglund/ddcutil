@@ -16,7 +16,7 @@ DDC_Strategy ddc_strategies[] = {
       {DDCA_IO_USB, NULL, NULL }
 };
 
-void validate_ddc_strategies() {
+static void validate_ddc_strategies(void) {
    assert(  ddc_strategies[DDCA_IO_I2C].io_mode == DDCA_IO_I2C);
    assert(  ddc_strategies[DDCA_IO_USB].io_mode == DDCA_IO_USB);
 }
@@ -31,6 +31,6 @@ DDC_Raw_Reader ddc_raw_reader(Display_Handle * dh) {
    return ddc_strategies[dh->dref->io_path.io_mode].reader;
 }
 
-void init_ddc_strategies() {
+void init_ddc_strategies(void) {
    validate_ddc_strategies();
 }

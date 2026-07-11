@@ -18,6 +18,6 @@ extern bool enable_ddci_init_check_dev_i2c_devices_rw;
 void         i2c_discard_caches(Cache_Types caches);
 Error_Info * init_tracing(Parsed_Cmd * parsed_cmd);
 Error_Info * submaster_initializer(Parsed_Cmd * parsed_cmd);
-void         init_ddc_common_init();
+void         init_ddc_common_init(void);
 
 #endif /* DDC_COMMON_INIT_H_ */

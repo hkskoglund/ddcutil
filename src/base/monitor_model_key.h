@@ -38,7 +38,7 @@ mmk_value(
       uint16_t       product_code);
 
 Monitor_Model_Key
-mmk_undefined_value();
+mmk_undefined_value(void);
 
 Monitor_Model_Key
 mmk_value_from_edid(Parsed_Edid * edid);
@@ -94,6 +94,6 @@ char *
 mmk_repr(Monitor_Model_Key mmk);
 
 void
-init_monitor_model_key();
+init_monitor_model_key(void);
 
 #endif /* MONITOR_MODEL_KEY_H_ */

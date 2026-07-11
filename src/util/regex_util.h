@@ -11,7 +11,7 @@
 #include <regex.h>
 #include <stdint.h>
 
-void free_regex_hash_table();
+void free_regex_hash_table(void);
 
 bool compile_and_eval_regex(const char * pattern, const char * value);
 

@@ -167,7 +167,7 @@ ddc_find_display_ref_by_selector(Display_Selector * dsel) {
 
 
 void
-init_ddc_display_selection() {
+init_ddc_display_selection(void) {
    RTTI_ADD_FUNC(ddc_find_display_ref_by_selector);
    RTTI_ADD_FUNC(ddc_test_display_ref_by_selector);
 }

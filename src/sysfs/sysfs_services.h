@@ -7,7 +7,7 @@
 #ifndef SYSFS_SERVICES_H_
 #define SYSFS_SERVICES_H_
 
-void init_sysfs_services();
-void terminate_sysfs_services();
+void init_sysfs_services(void);
+void terminate_sysfs_services(void);
 
 #endif /* SYSFS_SERVICES_H_ */

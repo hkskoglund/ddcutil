@@ -21,7 +21,7 @@
 #include "udev_usb_util.h"
 
 
-Usb_Detailed_Device_Summary * new_usb_detailed_device_summary() {
+Usb_Detailed_Device_Summary * new_usb_detailed_device_summary(void) {
    Usb_Detailed_Device_Summary * devsum = calloc(1, sizeof(Usb_Detailed_Device_Summary));
    memcpy(devsum->marker, UDEV_DETAILED_DEVICE_SUMMARY_MARKER, 4);
    return devsum;

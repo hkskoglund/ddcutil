@@ -52,6 +52,6 @@ void ddc_dbgrpt_drefs(const char * msg, GPtrArray* ptrarray, int depth);
 void ddc_syslog_all_display_refs(DW_Context *ctx, const char * msg);
 
 /** @brief Initializes the display reference reporting subsystem. */
-void init_ddc_display_ref_reports();
+void init_ddc_display_ref_reports(void);
 
 #endif /* DDC_DISPLAY_REF_REPORTS_H_ */

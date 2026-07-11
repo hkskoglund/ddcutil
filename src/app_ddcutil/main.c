@@ -1438,7 +1438,7 @@ bye:
 }
 
 
-static void add_local_rtti_functions() {
+static void add_local_rtti_functions(void) {
    RTTI_ADD_FUNC(main);
    RTTI_ADD_FUNC(execute_cmd_with_optional_display_handle);
    RTTI_ADD_FUNC(find_dref_by_dsel);

@@ -53,7 +53,7 @@ void i2c_enable_cross_instance_locks(bool yesno) {
 // Debugging Functions
 //
 
-void show_flock(const char * filename, bool dest_syslog) {
+static void show_flock(const char * filename, bool dest_syslog) {
    if (dest_syslog)
       start_capture(DDCA_CAPTURE_NOOPTS);
 
@@ -99,7 +99,7 @@ bye:
 }
 
 
-void show_lsof(const char * filename) {
+static void show_lsof(const char * filename) {
    MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "Programs holding %s open:", filename);
    rpt_lsof(filename, 1);
    
@@ -114,7 +114,7 @@ void show_lsof(const char * filename) {
 }
 
 
-void explore_flock(int fd, const char * filename) {
+static void explore_flock(int fd, const char * filename) {
    int inode = get_inode_by_fd(fd);
    intmax_t pid = get_process_id();
    DBGMSG("pid=%jd filename = %s, inode=%d", pid, filename, inode);
@@ -315,7 +315,7 @@ Status_Errno flock_unlock_by_fd(int fd) {
 }
 
 
-void init_flock() {
+void init_flock(void) {
    RTTI_ADD_FUNC(flock_lock_by_fd);
    RTTI_ADD_FUNC(flock_unlock_by_fd);
 }

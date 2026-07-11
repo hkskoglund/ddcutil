@@ -700,7 +700,7 @@ ddc_enable_usb_display_detection(bool onoff) {
    return rc;
 }
 
-void init_ddc_displays() {
+void init_ddc_displays(void) {
    RTTI_ADD_FUNC(ddc_async_scan);
    RTTI_ADD_FUNC(ddc_close_all_displays);
    RTTI_ADD_FUNC(ddc_detect_all_displays);

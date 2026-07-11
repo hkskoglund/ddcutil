@@ -22,8 +22,8 @@ typedef struct {
    int      total_sleep_calls;
 } Sleep_Stats;
 
-void         init_sleep_stats();
-Sleep_Stats  get_sleep_stats();
+void         init_sleep_stats(void);
+Sleep_Stats  get_sleep_stats(void);
 void         report_sleep_stats(int depth);
 
 

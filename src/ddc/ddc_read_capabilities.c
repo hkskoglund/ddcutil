@@ -194,7 +194,7 @@ get_capabilities_string_by_dref(Display_Ref * dref, char **pcaps) {
 #endif
 
 
-void init_ddc_read_capabilities() {
+void init_ddc_read_capabilities(void) {
    RTTI_ADD_FUNC(ddc_get_capabilities_string);
    RTTI_ADD_FUNC(get_capabilities_into_buffer);
 }

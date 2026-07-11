@@ -497,7 +497,7 @@ void raw_scan_i2c_devices(Env_Accumulator * accum) {
 /** Checks each I2C device, using the normal code path
  */
 
-void query_i2c_buses() {
+void query_i2c_buses(void) {
    rpt_vstring(0,"Examining I2C buses, as detected by I2C layer...");
    sysenv_rpt_current_time(NULL, 1);
    i2c_dbgrpt_buses(true, true, 1 /* indentation depth */);    // in i2c_bus_core.c

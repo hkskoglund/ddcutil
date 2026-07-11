@@ -49,6 +49,6 @@ void           free_i2c_sys_info(I2C_Sys_Info * info);
 void           dbgrpt_i2c_sys_info(I2C_Sys_Info * info, int depth);
 void           dbgrpt_sys_bus_i2c(int depth);
 
-void           init_i2c_sysfs_i2c_sys_info();
+void           init_i2c_sysfs_i2c_sys_info(void);
 
 #endif /* SYSFS_I2C_SYS_INFO_H_ */

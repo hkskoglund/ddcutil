@@ -36,7 +36,7 @@
 /** \endcond */
 
 // *** Initialization ***
-bool devid_ensure_initialized();
+bool devid_ensure_initialized(void);
 
 
 // *** Device ID lookup ***

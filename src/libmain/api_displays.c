@@ -1458,7 +1458,7 @@ bool ddca_is_dynamic_sleep_enabled()
 // Module initialization
 //
 
-void init_api_displays() {
+void init_api_displays(void) {
    RTTI_ADD_FUNC(ddca_close_display);
    RTTI_ADD_FUNC(ddca_free_display_identifier);
    RTTI_ADD_FUNC(ddca_get_display_info_list2);

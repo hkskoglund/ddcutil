@@ -88,7 +88,7 @@ void test_one_checksum(Byte * bytes, int len, bool altmode, Byte expected, char 
 }
 
 
-void test_checksum() {
+void test_checksum(void) {
    puts("\ntest_checksum\n");
    Byte bytes[] = {0x6e, 0x51, 0x82, 0xf5, 0x01};
    test_one_checksum( bytes,                                   5, false, 0x49, "6.2" );
@@ -150,7 +150,7 @@ Byte * get_data_start(DDC_Packet * packet) {
  *  \param  pointer to packet
  *  \return maximum data size
  */
-int get_packet_max_size(DDC_Packet * packet) {
+static int get_packet_max_size(DDC_Packet * packet) {
    return packet->raw_bytes->buffer_size;
 }
 
@@ -177,7 +177,7 @@ int get_packet_max_size(DDC_Packet * packet) {
  *    will return this message when another message is received during execution.
  *    - Power ON, Power OFF, Auto Setup, Input, PIP Input, Auto Setup and Factory reset.
  */
-bool isNullPacket(DDC_Packet * packet) {
+static bool isNullPacket(DDC_Packet * packet) {
    return  (get_data_len(packet) == 0);
 }
 
@@ -205,7 +205,7 @@ void free_ddc_packet(DDC_Packet * packet) {
  *  \param  tag       debug string (may be NULL)
  *  \return pointer to newly allocated #DDC_Packet
  */
-DDC_Packet *
+static DDC_Packet *
 create_empty_ddc_packet(int max_size, const char * tag) {
    DDC_Packet * packet = malloc(sizeof(DDC_Packet));
    packet->raw_bytes = buffer_new(max_size, "empty DDC packet");
@@ -233,7 +233,7 @@ create_empty_ddc_packet(int max_size, const char * tag) {
  *  \param  tag          debug string (may be NULL)
  *  \return  pointer to created packet
  */
-DDC_Packet *
+static DDC_Packet *
 create_ddc_base_request_packet(
       Byte         source_addr,
       Byte *       data_bytes,
@@ -533,7 +533,7 @@ create_ddc_base_response_packet(
  *
  *  The pointer returned at packet_ptr_addr is non-null iff the status code is 0.
  */
-Status_DDC
+static Status_DDC
 create_ddc_response_packet(
        Byte *          i2c_response_bytes,
        int             response_bytes_buffer_size,
@@ -664,7 +664,7 @@ create_ddc_response_packet(
  *  \retval  0 success
  *  \retval  DDCRC_DDC_DATA
  */
-Status_DDC
+static Status_DDC
 interpret_multi_part_read_response(
        DDC_Packet_Type  response_type,
        Byte*            data_bytes,
@@ -748,7 +748,7 @@ typedef struct {
  * It is not an error if the supported_opcode byte is set false in an
  * otherwise well constructed response.
  */
-Status_DDC
+static Status_DDC
 interpret_vcp_feature_response_std(
        Byte*                         vcp_data_bytes,
        int                           bytect,
@@ -995,7 +995,7 @@ void dbgrpt_packet(DDC_Packet * packet, int depth) {
 }
 
 
-void init_ddc_packets() {
+void init_ddc_packets(void) {
    RTTI_ADD_FUNC(create_empty_ddc_packet);
    RTTI_ADD_FUNC(update_ddc_multi_part_read_request_packet_offset);
    RTTI_ADD_FUNC(create_ddc_base_request_packet);

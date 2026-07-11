@@ -10,7 +10,7 @@
 #include <glib.h>
 #include <stdbool.h>
 
-char *      get_current_boot_id();
+char *      get_current_boot_id(void);
 GPtrArray * get_current_boot_messages(char ** filter_terms, bool ignore_case, int limit);
 
 #endif /* SYSTEMD_UTIL_H_ */

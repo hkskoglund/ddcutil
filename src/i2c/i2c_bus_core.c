@@ -966,11 +966,11 @@ typedef struct {
 } Found_Sys_Drm_Connector;
 
 
-void free_found_sys_drm_connector_result_contents(Found_Sys_Drm_Connector rec) {
+static void free_found_sys_drm_connector_result_contents(Found_Sys_Drm_Connector rec) {
    free(rec.connector_name);
 }
 
-void dbgrpt_found_sys_drm_connector(Found_Sys_Drm_Connector val, int depth) {
+static void dbgrpt_found_sys_drm_connector(Found_Sys_Drm_Connector val, int depth) {
    rpt_vstring(depth, "Found_Sys_Drm_Connector:");
    rpt_vstring(depth+1, "connector_name:   %s", val.connector_name);
    rpt_vstring(depth+1, "connector_id:     %d", val.connector_id);
@@ -994,7 +994,7 @@ void dbgrpt_found_sys_drm_connector(Found_Sys_Drm_Connector val, int depth) {
  *  the heap, avoiding the need for the caller to free.
  */
 // n. result returned on stack
-Found_Sys_Drm_Connector find_sys_drm_connector_by_busno_or_edid(
+static Found_Sys_Drm_Connector find_sys_drm_connector_by_busno_or_edid(
                                  int busno, Byte * edid_bytes)
 {
    bool debug  = false;
@@ -1124,7 +1124,7 @@ Found_Sys_Drm_Connector find_sys_drm_connector_by_busno_or_edid(
  *  @return pointer to EDID bytes, caller responsible for freeing
  *          NULL if not found
  */
-Byte * get_connector_edid(const char * connector_name) {
+static Byte * get_connector_edid(const char * connector_name) {
    bool debug  = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "connector_name = %s", connector_name);
    int d = (debug) ? 1 : -1;
@@ -1262,7 +1262,7 @@ Byte * get_connector_edid(const char * connector_name) {
  // the function logic
  //
 
- Parsed_Edid * get_parsed_edid_for_businfo_using_sysfs(I2C_Bus_Info * businfo) {
+ static Parsed_Edid * get_parsed_edid_for_businfo_using_sysfs(I2C_Bus_Info * businfo) {
      assert(businfo);
      bool debug  = false;
      DBGTRC_STARTING(debug, DDCA_TRC_NONE,
@@ -1304,7 +1304,7 @@ Byte * get_connector_edid(const char * connector_name) {
   *  @param  adapter_class  class value as string
   *  @return true/false
   */
- bool is_adapter_class_display_controller(const char * adapter_class) {
+ static bool is_adapter_class_display_controller(const char * adapter_class) {
     bool debug = false;
     DBGTRC_STARTING(debug, DDCA_TRC_NONE, "class = %s", adapter_class);
 
@@ -1342,7 +1342,7 @@ Byte * get_connector_edid(const char * connector_name) {
   *  Writes to the system and (possibly) to the terminal if the instance is
   *  not found.
   */
-void set_connector_for_businfo_using_edid(I2C_Bus_Info * businfo) {
+static void set_connector_for_businfo_using_edid(I2C_Bus_Info * businfo) {
    bool debug  = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE,
           "Finding DRM connector name for bus i2c-%d using EDID, connector_directories_exist=%s",
@@ -1391,7 +1391,7 @@ void set_connector_for_businfo_using_edid(I2C_Bus_Info * businfo) {
 
 bool edp_always_laptop = true;
 
-bool is_laptop_for_businfo(I2C_Bus_Info * businfo) {
+static bool is_laptop_for_businfo(I2C_Bus_Info * businfo) {
    bool debug  = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "businfo=%p, busno=%d, edp_always_laptop=%s",
          businfo, businfo->busno, SBOOL(edp_always_laptop));
@@ -1441,7 +1441,7 @@ bool is_laptop_for_businfo(I2C_Bus_Info * businfo) {
 }
 
 
-bool check_x37_for_businfo(int fd, I2C_Bus_Info * businfo) {
+static bool check_x37_for_businfo(int fd, I2C_Bus_Info * businfo) {
    bool debug  = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "fd=%d, businfo=%p, use_x37_detection_table=%s",
          fd, businfo, SBOOL(use_x37_detection_table));
@@ -1783,7 +1783,7 @@ i2c_async_scan(GPtrArray * i2c_buses) {
  *
  *  @param i2c_buses #GPtrArray of pointers to #I2C_Bus_Info
  */
-void
+static void
 i2c_non_async_scan(GPtrArray * i2c_buses) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "checking %d buses", i2c_buses->len);
@@ -1848,7 +1848,7 @@ i2c_get_device_numbers_using_udev(bool include_ignorable_devices) {
  *
  *  @return array of bus numbers
  */
-Byte_Value_Array i2c_detect_attached_buses() {
+Byte_Value_Array i2c_detect_attached_buses(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "");
 #ifdef ENABLE_UDEV    // perhaps slightly faster   TODO: perform test
@@ -1876,7 +1876,7 @@ Byte_Value_Array i2c_detect_attached_buses() {
  *
  *  @return bitset of bus numbers
  */
-Bit_Set_256 i2c_detect_attached_buses_as_bitset() {
+Bit_Set_256 i2c_detect_attached_buses_as_bitset(void) {
    Byte_Value_Array bva = i2c_detect_attached_buses();
    Bit_Set_256  cur_buses = bs256_from_bva(bva);
    bva_free(bva);
@@ -1898,7 +1898,7 @@ Bit_Set_256 i2c_filter_buses_w_edid_as_bitset(BS256 bs_all_buses) {
 }
 
 
-Bit_Set_256 i2c_buses_w_edid_as_bitset() {
+Bit_Set_256 i2c_buses_w_edid_as_bitset(void) {
    BS256 bs_all_buses = i2c_detect_attached_buses_as_bitset();
    return i2c_filter_buses_w_edid_as_bitset(bs_all_buses);
 }
@@ -1912,7 +1912,7 @@ Bit_Set_256 i2c_buses_w_edid_as_bitset() {
  *
  *  @return  array of #I2C_Bus_Info for all attached buses
  */
-GPtrArray * i2c_detect_buses0() {
+GPtrArray * i2c_detect_buses0(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_I2C, "");
 
@@ -1990,7 +1990,7 @@ I2C_Bus_Info * i2c_get_and_check_bus_info(int busno) {
  *
  *  @return number of i2c buses
  */
-int i2c_detect_buses() {
+int i2c_detect_buses(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_I2C, "all_i2c_buses = %p", all_i2c_buses);
 
@@ -2221,7 +2221,7 @@ void i2c_report_active_bus(I2C_Bus_Info * businfo, int depth) {
 }
 
 
-static void init_i2c_bus_core_func_name_table() {
+static void init_i2c_bus_core_func_name_table(void) {
    RTTI_ADD_FUNC(i2c_buses_bitset_from_businfo_array);
    RTTI_ADD_FUNC(i2c_nonlaptop_buses_bitset_from_businfo_array);
    RTTI_ADD_FUNC(find_sys_drm_connector_by_busno_or_edid);
@@ -2257,12 +2257,12 @@ static void init_i2c_bus_core_func_name_table() {
 }
 
 
-void subinit_i2c_bus_core() {
+void subinit_i2c_bus_core(void) {
    // init_sysfs_drm_connector_names();
 }
 
 
-void init_i2c_bus_core() {
+void init_i2c_bus_core(void) {
    init_i2c_bus_core_func_name_table();
    open_failures_reported = EMPTY_BIT_SET_256;
 }

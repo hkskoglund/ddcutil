@@ -9,7 +9,7 @@
 
 #include "usb_services.h"
 
- void init_usb_services() {
+ void init_usb_services(void) {
     init_usb_base();
     init_usb_displays();
     init_usb_edid();

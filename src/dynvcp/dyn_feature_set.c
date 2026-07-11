@@ -225,7 +225,7 @@ dyn_create_feature_set1(
  *  @return  true/false depending on whether the feature code satisfies
  *           the selection criteria
  */
-bool test_show_feature(
+static bool test_show_feature(
       VCP_Feature_Subset    subset_id,
       Feature_Set_Flags     feature_set_flags,
 
@@ -366,7 +366,7 @@ bool test_show_feature(
  *  - FSF_RW_ONLY, FSF_RO_ONLY, FSF_WO_ONLy - filter feature ids by whether they are
  *    RW, RO, or WO
  */
-VCP_Feature_Set *
+static VCP_Feature_Set *
 create_vcp_feature_set(
       VCP_Feature_Subset     subset_id,
       DDCA_MCCS_Version_Spec vcp_version,
@@ -859,7 +859,7 @@ dyn_create_feature_set_from_feature_set_ref2(
 #endif
 
 
-void init_dyn_feature_set() {
+void init_dyn_feature_set(void) {
    RTTI_ADD_FUNC(dyn_create_feature_set);
    RTTI_ADD_FUNC(create_vcp_feature_set);
    RTTI_ADD_FUNC(create_dyn_feature_set_from_feature_set_ref);

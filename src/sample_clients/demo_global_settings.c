@@ -14,7 +14,7 @@
 #include "public/ddcutil_status_codes.h"
 
 
-void demo_build_information() {
+void demo_build_information(void) {
    printf("\nProbe static build information...\n");
 
    // Get the ddcutil version as a string in the form "major.minor.micro".

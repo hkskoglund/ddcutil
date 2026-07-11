@@ -757,7 +757,7 @@ static void load_id_file(Device_Id_Type id_type){
  *
  * Returns:    nothing
  */
-void report_device_ids_mlm(Device_Id_Type id_type) {
+static void report_device_ids_mlm(Device_Id_Type id_type) {
    Multi_Level_Map * all_devices = (id_type == ID_TYPE_PCI) ? pci_vendors_mlm : usb_vendors_mlm;
    GPtrArray * top_level_nodes = all_devices->root;
    int total_vendors = 0;
@@ -1002,7 +1002,7 @@ char * devid_hid_descriptor_item_type(gushort id) {
 
 
 // not used, but without this valgrind complains of memory leak
-char * devid_hid_descriptor_type(gushort id) {
+static char * devid_hid_descriptor_type(gushort id) {
    devid_ensure_initialized();
    char * result = NULL;
    result = get_simple_id_name(hid_descriptor_types, id);
@@ -1010,7 +1010,7 @@ char * devid_hid_descriptor_type(gushort id) {
 }
 
 // not used, but without this valgrind complains of memory leak
-char * devid_hid_descriptor_country_code(gushort id) {
+static char * devid_hid_descriptor_country_code(gushort id) {
    devid_ensure_initialized();
    char * result = NULL;
    result = get_simple_id_name(hid_country_codes, id);
@@ -1025,7 +1025,7 @@ char * devid_hid_descriptor_country_code(gushort id) {
 /** Initializes the PCI and USB id tables.
  *  If the tables are already initialized, does nothing.
  */
-bool devid_ensure_initialized() {
+bool devid_ensure_initialized(void) {
    bool debug = false;
    if (debug)
       printf("(%s) Starting. pci_vendors_mlm=%p, usb_vendors_mlm=%p\n",

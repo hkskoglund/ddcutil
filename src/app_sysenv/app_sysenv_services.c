@@ -7,7 +7,7 @@
 #include "query_sysenv_detailed_bus_pci_devices.h"
 #include "query_sysenv_sysfs.h"
  
-void init_app_sysenv_services() {
+void init_app_sysenv_services(void) {
    init_query_detailed_bus_pci_devices();
    init_query_sysenv_sysfs();
    init_query_sysenv();

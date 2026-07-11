@@ -10,7 +10,7 @@
 #include <stdbool.h>
 
 bool   check_video_adapters_list_implements_drm(GPtrArray * adapter_devices);
-bool   check_all_video_adapters_implement_drm();
+bool   check_all_video_adapters_implement_drm(void);
 
 typedef struct {
    int cardno;
@@ -28,7 +28,7 @@ int    sys_drm_connector_name_cmp(gconstpointer connector_name1, gconstpointer c
 Drm_Connector_Identifier parse_sys_drm_connector_name(const char * drm_connector);
 
 #ifdef UNUSED
-Bit_Set_32   get_sysfs_drm_card_numbers();
+Bit_Set_32   get_sysfs_drm_card_numbers(void);
 #endif
 
 #endif /* DRM_CARD_CONNECTOR_UTIL_H_ */

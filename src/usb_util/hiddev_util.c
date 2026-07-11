@@ -73,7 +73,7 @@ static int is_hiddev(const struct dirent *ent) {
  *
  * Returns:   GPtrArray of device device names.
  */
-GPtrArray * get_hiddev_device_names_using_filesys() {
+GPtrArray * get_hiddev_device_names_using_filesys(void) {
    bool debug = false;
    if (debug) printf("(%s) Starting...\n", __func__);
 
@@ -164,7 +164,7 @@ bye:
  *
  * Allows for easily switching between alternative implementations.
  */
-GPtrArray * get_hiddev_device_names() {
+GPtrArray * get_hiddev_device_names(void) {
    // temp, call both for testing
    GPtrArray * result = get_hiddev_device_names_using_udev();
    // g_ptr_array_free(result1, true);
@@ -490,7 +490,7 @@ void report_hid_field_locator(struct hid_field_locator * ploc, int depth) {
  *
  * Returns:    field information if true, NULL if false
  */
-struct hiddev_field_info *
+static struct hiddev_field_info *
 test_field_ucode(
    int    fd,
    __u32  report_type,
@@ -668,7 +668,7 @@ hiddev_find_report(int fd, __u32 report_type, __u32 ucode, bool match_all_ucodes
  *
  * It is the responsibility of the caller to free the returned struct.
  */
-struct hid_field_locator *
+static struct hid_field_locator *
 locate_edid_report(int fd) {
    bool debug = false;
 
@@ -715,7 +715,7 @@ locate_edid_report(int fd) {
  *
  * It is the responsibility of the caller to free the returned buffer.
  */
-Buffer *
+static Buffer *
 get_multibyte_value_by_uref_multi(
       int                             fd,
       struct hiddev_usage_ref_multi * uref_multi

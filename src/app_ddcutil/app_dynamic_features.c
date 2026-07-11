@@ -72,6 +72,6 @@ bye:
 }
 
 
-void init_app_dynamic_features() {
+void init_app_dynamic_features(void) {
    RTTI_ADD_FUNC(app_check_dynamic_features);
 }

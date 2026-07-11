@@ -66,14 +66,7 @@ is_module_loaded_using_sysfs(
 // Use C code instead of bash command to find all subdirectories
 // of /sys/devices having class x03
 
-#ifdef UNUSED
-bool not_ata(const char * simple_fn) {
-   return !str_starts_with(simple_fn, "ata");
-}
-#endif
-
-
-bool is_pci_dir(const char * simple_fn) {
+static bool is_pci_dir(const char * simple_fn) {
    bool debug = false;
    bool result = str_starts_with(simple_fn, "pci0");
    DBGF(debug, "simple_fn = %s, returning %s", simple_fn, sbool(result));
@@ -81,7 +74,7 @@ bool is_pci_dir(const char * simple_fn) {
 }
 
 
-bool predicate_starts_with_0(const char * simple_fn) {
+static bool predicate_starts_with_0(const char * simple_fn) {
    bool debug = false;
    bool result = str_starts_with(simple_fn, "0");
    DBGF(debug, "simple_fn = %s, returning %s", simple_fn, sbool(result));
@@ -89,7 +82,7 @@ bool predicate_starts_with_0(const char * simple_fn) {
 }
 
 
-void find_class_dirs(const char * dirname,
+static void find_class_dirs(const char * dirname,
                      const char * simple_fn,
                      void *       accumulator,
                      int          depth)
@@ -115,7 +108,7 @@ void find_class_dirs(const char * dirname,
 }
 
 
-void find_class03_dirs(const char * dirname,
+static void find_class03_dirs(const char * dirname,
                        const char * simple_fn,
                        void *       accumulator,
                        int          depth)
@@ -148,7 +141,7 @@ void find_class03_dirs(const char * dirname,
  *
  *  @return array of directory names, caller must free
  */
-GPtrArray * get_video_adapter_devices() {
+GPtrArray * get_video_adapter_devices(void) {
    bool debug = false;
    DBGF(debug, "Starting.");
 
@@ -174,7 +167,7 @@ GPtrArray * get_video_adapter_devices() {
  *  @remark
  *  This function exists as a shell for testing alternative algorithms
  */
-GPtrArray * get_video_adapter_devices() {
+GPtrArray * get_video_adapter_devices(void) {
    bool debug = false;
    // int64_t t0;
 #ifdef SLOW_DO_NOT_USE

@@ -10,6 +10,6 @@
 
 void report_experimental_options(Parsed_Cmd * parsed_cmd, int depth);
 
-void test_display_detection_variants();
+void test_display_detection_variants(void);
 
 #endif /* APP_EXPERIMENTAL_H_ */

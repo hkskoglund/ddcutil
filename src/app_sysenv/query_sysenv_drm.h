@@ -9,6 +9,6 @@
 #ifndef QUERY_SYSENV_DRM_H_
 #define QUERY_SYSENV_DRM_H_
 
-void probe_using_libdrm();
+void probe_using_libdrm(void);
 
 #endif /* QUERY_SYSENV_DRM_H_ */

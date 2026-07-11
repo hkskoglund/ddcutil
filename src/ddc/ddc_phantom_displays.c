@@ -109,7 +109,7 @@ is_phantom_display(Display_Ref* invalid_dref, Display_Ref * valid_dref) {
  *  @param dref2
  *  @return true/false
  */
-bool drefs_edid_equal(Display_Ref * dref1, Display_Ref * dref2) {
+static bool drefs_edid_equal(Display_Ref * dref1, Display_Ref * dref2) {
    bool debug = false;
    char * s = g_strdup( dref_repr_t(dref2));
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "dref1=%s, dref2=%s", dref_repr_t(dref1), s);
@@ -269,7 +269,7 @@ filter_phantom_displays(GPtrArray * all_displays) {
 }
 
 
-void init_ddc_phantom_displays() {
+void init_ddc_phantom_displays(void) {
    RTTI_ADD_FUNC(drefs_edid_equal);
    RTTI_ADD_FUNC(filter_phantom_displays);
    RTTI_ADD_FUNC(has_duplicate_edids);

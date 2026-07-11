@@ -238,7 +238,7 @@ void decrement_active_api_calls(const char *funcname) {
  *  If calls are still outstanding, an error messages is written to the
  *  system log, but this does not prevent queiescing,
  */
-void quiesce_api() {
+void quiesce_api(void) {
   bool debug = false;
   DBGTRC_STARTING(debug, DDCA_TRC_API, "");
 
@@ -285,7 +285,7 @@ void quiesce_api() {
 
 /** Unquiesce the API.
  */
-void unquiesce_api() {
+void unquiesce_api(void) {
   bool debug = false;
   DBGTRC_STARTING(debug, DDCA_TRC_API, "");
 
@@ -476,7 +476,7 @@ void __attribute__((constructor)) _libddcutil_constructor(void) {
 
 void profiling_enable(bool enabled) { ptd_api_profiling_enabled = enabled; }
 
-void profiling_reset() { ptd_profile_reset_all_stats(); }
+void profiling_reset(void) { ptd_profile_reset_all_stats(); }
 
 void profile_start_call(const void *func) { ptd_profile_function_start(func); }
 
@@ -1284,7 +1284,7 @@ double ddca_set_sleep_multiplier(double multiplier) {
   return old_value;
 }
 
-double ddca_get_sleep_multiplier() {
+double ddca_get_sleep_multiplier(void) {
   bool debug = false;
   API_PROLOG(debug, NORESPECT_QUIESCE, "");
 
@@ -1343,7 +1343,7 @@ void ddca_report_locks(int depth) {
   API_EPILOG_NO_RETURN(debug, NORESPECT_QUIESCE, "");
 }
 
-void init_api_base() {
+void init_api_base(void) {
   g_mutex_init(&active_calls_mutex);
   g_cond_init(&active_calls_cond);
   RTTI_ADD_FUNC(ddci_init);

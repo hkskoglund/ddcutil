@@ -369,7 +369,7 @@ dfr_check_by_mmk(
 #endif
 
 
-void init_dyn_feature_files() {
+void init_dyn_feature_files(void) {
    RTTI_ADD_FUNC(dfr_check_by_dref);
    RTTI_ADD_FUNC(dfr_load_by_mmk);
    RTTI_ADD_FUNC(dfr_find_feature_def_file);

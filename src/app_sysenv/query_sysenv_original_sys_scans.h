@@ -6,6 +6,6 @@
 #ifndef QUERY_SYSENV_ORIGINAL_SYS_SCANS_H_
 #define QUERY_SYSENV_ORIGINAL_SYS_SCANS_H_
 
-void dump_original_sys_scans();
+void dump_original_sys_scans(void);
 
 #endif /* QUERY_SYSENV_ORIGINAL_SYS_SCANS_H_ */
