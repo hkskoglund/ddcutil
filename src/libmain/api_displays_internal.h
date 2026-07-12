@@ -15,6 +15,8 @@
 #include "base/displays.h"
 #include "ddc/ddc_displays.h"    // for Dref_Validation_Options
 
+#include "libmain/api_base_internal.h"
+
 DDCA_Status      ddci_validate_ddca_display_ref2(
       DDCA_Display_Ref        ddca_dref,
       Dref_Validation_Options validation_options,
@@ -23,49 +25,38 @@ DDCA_Status      ddci_validate_ddca_display_ref2(
 DDCA_Status  validate_ddca_display_handle(     DDCA_Display_Handle ddca_dh, Display_Handle** dh_loc);
 Error_Info * validate_ddca_display_handle_erec(DDCA_Display_Handle ddca_dh, Display_Handle** dh_loc);
 
-#define WITH_VALIDATED_DR4(_ddca_dref, _ddcrc, _validation_options, _action) \
-   do { \
-      assert(library_initialized); \
-      _ddcrc = 0; \
-      free_thread_error_detail(); \
-      Display_Ref * dref0 = dref_from_published_ddca_dref(_ddca_dref); \
-      Display_Ref * dref = NULL; \
-      if (dref0) \
-         _ddcrc = dref_lock(dref0); \
-      if (_ddcrc == 0) \
-         _ddcrc = ddci_validate_ddca_display_ref2(_ddca_dref, _validation_options, &dref); \
-      if (_ddcrc == 0) { \
-         _action; \
-      } \
-      /* If the validator returned a different dref, unlock it here. */ \
-      if (dref && dref != dref0) \
-         dref_unlock(dref); \
-      if (dref0) \
-         dref_unlock(dref0); \
-   } while(0)
+static inline Error_Info * validate_ddca_display_handle_erec_helper(DDCA_Display_Handle ddca_dh, Display_Handle ** dh_out) {
+   assert(library_initialized);
+   free_thread_error_detail();
+   if (dh_out) *dh_out = NULL;
+   return validate_ddca_display_handle_erec(ddca_dh, dh_out);
+}
 
-#define WITH_VALIDATED_DH3(ddca_dh, _ddcrc, action) \
-   do { \
-      assert(library_initialized); \
-      _ddcrc = 0; \
-      free_thread_error_detail(); \
-      Display_Handle * dh = NULL; \
-      _ddcrc = validate_ddca_display_handle(ddca_dh, &dh); \
-      if (_ddcrc == 0) { \
-         action; \
-      } \
-   } while(0)
+static inline DDCA_Status validate_ddca_display_handle_helper(DDCA_Display_Handle ddca_dh, Display_Handle ** dh_out) {
+   assert(library_initialized);
+   DDCA_Status rc = 0;
+   if (dh_out) *dh_out = NULL;
+   free_thread_error_detail();
+   rc = validate_ddca_display_handle(ddca_dh, dh_out);
+   return rc;
+}
 
-#define WITH_VALIDATED_DH3_EREC(ddca_dh, _erec, action) \
-   do { \
-      assert(library_initialized); \
-      free_thread_error_detail(); \
-      Display_Handle * dh = NULL; \
-      (_erec) = validate_ddca_display_handle_erec((ddca_dh), &dh); \
-      if (!(_erec)) { \
-         action; \
-      } \
-   } while (0)
+static inline DDCA_Status ddci_validate_ddca_display_ref2_helper(
+      DDCA_Display_Ref ddca_dref,
+      Dref_Validation_Options validation_options,
+      Display_Ref ** dref_out)
+{
+   assert(library_initialized);
+   if (dref_out) *dref_out = NULL;
+   free_thread_error_detail();
+   return ddci_validate_ddca_display_ref2(ddca_dref, validation_options, dref_out);
+}
+
+/* Helper functions `validate_ddca_display_handle_helper` and
+ * `ddci_validate_ddca_display_ref2_helper` replace the previous
+ * `WITH_VALIDATED_DH3` and `WITH_VALIDATED_DR4` macros. */
+
+
 
 
 const char *

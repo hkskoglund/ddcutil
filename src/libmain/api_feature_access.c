@@ -58,8 +58,9 @@ ddca_get_non_table_vcp_value(
                                ddca_dh, dh_repr( (Display_Handle*)ddca_dh ), feature_code, valrec );
    API_PRECOND_W_EPILOG(valrec);
    Error_Info * ddc_excp = NULL;
-
-   WITH_VALIDATED_DH3_EREC(ddca_dh, ddc_excp,  {
+   Display_Handle * dh = NULL;
+   ddc_excp = validate_ddca_display_handle_erec_helper(ddca_dh, &dh);
+   if (!ddc_excp) {
        Parsed_Nontable_Vcp_Response * code_info = NULL;
        ddc_excp = ddc_get_nontable_vcp_value(
                      dh,
@@ -74,7 +75,7 @@ ddca_get_non_table_vcp_value(
           valrec->sl = code_info->sl;
           free(code_info);
        }
-    } );
+   }
 
    DDCA_Status psc = ERRINFO_STATUS(ddc_excp);
    char * retvals = (psc==0)
@@ -108,8 +109,10 @@ DDCA_Status ddca_get_table_vcp_value(
    API_PRECOND_W_EPILOG(table_value_loc);
    *table_value_loc = NULL;
 
-   WITH_VALIDATED_DH3_EREC(ddca_dh, ddc_excp,
-      {
+   {
+      Display_Handle * dh = NULL;
+      ddc_excp = validate_ddca_display_handle_erec_helper(ddca_dh, &dh);
+      if (!ddc_excp) {
          assert(table_value_loc);
          Buffer * p_table_bytes = NULL;
          ddc_excp =  ddc_get_table_vcp_value(dh, feature_code, &p_table_bytes);
@@ -127,7 +130,7 @@ DDCA_Status ddca_get_table_vcp_value(
          }
          TRACED_ASSERT_IFF(!ddc_excp, *table_value_loc);
       }
-   );
+   }
 
    ddcrc = ERRINFO_STATUS(ddc_excp);
    API_EPILOG_EREC_BEFORE_RETURN(debug, true, ddc_excp,
@@ -153,12 +156,12 @@ ddci_get_vcp_value(
    assert(pvalrec_loc);
 
    Error_Info * ddc_excp = NULL;
-   WITH_VALIDATED_DH3_EREC(ddca_dh, ddc_excp,
-      {
-         *pvalrec_loc = NULL;
-         ddc_excp = ddc_get_vcp_value(dh, feature_code, call_type, pvalrec_loc);
-      }
-   );
+   Display_Handle * dh = NULL;
+   ddc_excp = validate_ddca_display_handle_erec_helper(ddca_dh, &dh);
+   if (!ddc_excp) {
+      *pvalrec_loc = NULL;
+      ddc_excp = ddc_get_vcp_value(dh, feature_code, call_type, pvalrec_loc);
+   }
    DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, ddc_excp, "*pvalrec_loc=%p", *pvalrec_loc);
    return ddc_excp;
 }
@@ -253,7 +256,9 @@ ddca_get_any_vcp_value_using_implicit_type(
    *valrec_loc = NULL;
 
    Error_Info * erec = NULL;
-   WITH_VALIDATED_DH3_EREC(ddca_dh, erec, {
+   Display_Handle * dh = NULL;
+   erec = validate_ddca_display_handle_erec_helper(ddca_dh, &dh);
+   if (!erec) {
       DDCA_Vcp_Value_Type call_type = DDCA_NON_TABLE_VCP_VALUE;
       erec = get_value_type(ddca_dh, feature_code, &call_type);
       if (!erec) {
@@ -263,7 +268,7 @@ ddca_get_any_vcp_value_using_implicit_type(
                     call_type,
                     valrec_loc);
       }
-   });
+   }
    ASSERT_IFF(!erec, *valrec_loc);
    DDCA_Status ddcrc = ERRINFO_STATUS(erec);
    API_EPILOG_EREC_BEFORE_RETURN(debug, true, erec, "");
@@ -434,20 +439,22 @@ ddca_format_any_vcp_value_by_dref(
    API_PRECOND_W_EPILOG(valrec);
    *formatted_value_loc = NULL;
    DDCA_Status ddcrc = 0;
-   WITH_VALIDATED_DR4(ddca_dref, ddcrc, DREF_VALIDATE_BASIC_ONLY,
-         {
-               if (debug || IS_TRACING()) {
-                  DBGTRC_NOPREFIX(debug, TRACE_GROUP, "dref = %s", dref_repr_t(dref));
-                  dbgrpt_display_ref(dref,true, 1);
-               }
-               ddcrc = ddci_format_any_vcp_value(
-                         feature_code,
-                         get_vcp_version_by_dref(dref),
-                         dref->mmid,
-                         valrec,
-                         formatted_value_loc);
+   {
+      Display_Ref * dref = NULL;
+      ddcrc = ddci_validate_ddca_display_ref2_helper(ddca_dref, DREF_VALIDATE_BASIC_ONLY, &dref);
+      if (ddcrc == 0) {
+         if (debug || IS_TRACING()) {
+            DBGTRC_NOPREFIX(debug, TRACE_GROUP, "dref = %s", dref_repr_t(dref));
+            dbgrpt_display_ref(dref,true, 1);
          }
-   );
+         ddcrc = ddci_format_any_vcp_value(
+                   feature_code,
+                   get_vcp_version_by_dref(dref),
+                   dref->mmid,
+                   valrec,
+                   formatted_value_loc);
+      }
+   }
    API_EPILOG_BEFORE_RETURN(debug, NORESPECT_QUIESCE, ddcrc, "*formatted_value_loc = %p -> |%s|",
                                          *formatted_value_loc, *formatted_value_loc);
    return ddcrc;
@@ -515,20 +522,22 @@ ddca_format_non_table_vcp_value_by_dref(
    API_PRECOND_W_EPILOG(valrec);
    *formatted_value_loc = NULL;
    DDCA_Status ddcrc = 0;
-   WITH_VALIDATED_DR4(ddca_dref, ddcrc, DREF_VALIDATE_BASIC_ONLY,
-         {
-               if (debug || IS_TRACING()) {
-                  DBGTRC_NOPREFIX(debug, TRACE_GROUP, "dref = %s", dref_repr_t(dref));
-                  dbgrpt_display_ref(dref, true, 1);
-               }
-               ddcrc = ddci_format_non_table_vcp_value(
-                         feature_code,
-                         get_vcp_version_by_dref(dref),
-                         dref->mmid,
-                         valrec,
-                         formatted_value_loc);
+   {
+      Display_Ref * dref = NULL;
+      ddcrc = ddci_validate_ddca_display_ref2_helper(ddca_dref, DREF_VALIDATE_BASIC_ONLY, &dref);
+      if (ddcrc == 0) {
+         if (debug || IS_TRACING()) {
+            DBGTRC_NOPREFIX(debug, TRACE_GROUP, "dref = %s", dref_repr_t(dref));
+            dbgrpt_display_ref(dref, true, 1);
          }
-   );
+         ddcrc = ddci_format_non_table_vcp_value(
+                   feature_code,
+                   get_vcp_version_by_dref(dref),
+                   dref->mmid,
+                   valrec,
+                   formatted_value_loc);
+      }
+   }
 
    API_EPILOG_BEFORE_RETURN(debug, RESPECT_QUIESCE, ddcrc, "*formatted_value_loc = %p -> |%s|",
                                                *formatted_value_loc, *formatted_value_loc);
@@ -574,20 +583,22 @@ ddca_format_table_vcp_value_by_dref(
    API_PRECOND_W_EPILOG(table_value);
    *formatted_value_loc = NULL;
    DDCA_Status ddcrc = 0;
-   WITH_VALIDATED_DR4(ddca_dref, ddcrc, DREF_VALIDATE_BASIC_ONLY,
-         {
-               if (debug || IS_TRACING()) {
-                  DBGTRC_NOPREFIX(debug, TRACE_GROUP, "dref = %s", dref_repr_t(dref));
-                  dbgrpt_display_ref(dref,true,1);
-               }
-              ddcrc = ddci_format_table_vcp_value(
-                         feature_code,
-                         get_vcp_version_by_dref(dref),
-                         dref->mmid,
-                         table_value,
-                         formatted_value_loc);
+   {
+      Display_Ref * dref = NULL;
+      ddcrc = ddci_validate_ddca_display_ref2_helper(ddca_dref, DREF_VALIDATE_BASIC_ONLY, &dref);
+      if (ddcrc == 0) {
+         if (debug || IS_TRACING()) {
+            DBGTRC_NOPREFIX(debug, TRACE_GROUP, "dref = %s", dref_repr_t(dref));
+            dbgrpt_display_ref(dref,true,1);
          }
-   );
+         ddcrc = ddci_format_table_vcp_value(
+                    feature_code,
+                    get_vcp_version_by_dref(dref),
+                    dref->mmid,
+                    table_value,
+                    formatted_value_loc);
+      }
+   }
    API_EPILOG_BEFORE_RETURN(debug, RESPECT_QUIESCE, ddcrc,
                                "*formatted_value_loc = %p -> |%s|",
                                *formatted_value_loc, *formatted_value_loc);
@@ -607,9 +618,11 @@ ddci_set_single_vcp_value(
                                ddca_dh, valrec, verified_value_loc);
    Error_Info* ddc_excp = NULL;
    int psc;
-   WITH_VALIDATED_DH3(ddca_dh, psc, {
-         ddc_excp = ddc_set_verified_vcp_value_with_retry(dh, (DDCA_Any_Vcp_Value *)valrec, verified_value_loc);
-      } );
+   Display_Handle * dh = NULL;
+   psc = validate_ddca_display_handle_helper(ddca_dh, &dh);
+   if (psc == 0) {
+      ddc_excp = ddc_set_verified_vcp_value_with_retry(dh, (DDCA_Any_Vcp_Value *)valrec, verified_value_loc);
+   }
    DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, ddc_excp, "");
    return ddc_excp;
 }
@@ -854,8 +867,10 @@ ddca_get_profile_related_values(
    API_PRECOND_W_EPILOG(profile_values_string_loc);
    DDCA_Status psc = 0;
 
-   WITH_VALIDATED_DH3(ddca_dh, psc,
-      {
+   {
+      Display_Handle * dh = NULL;
+      psc = validate_ddca_display_handle_helper(ddca_dh, &dh);
+      if (psc == 0) {
          psc = dumpvcp_as_string(dh, profile_values_string_loc);
          TRACED_ASSERT_IFF(psc==0, *profile_values_string_loc);
          DBGTRC_RET_DDCRC(debug, TRACE_GROUP, psc,
@@ -863,7 +878,7 @@ ddca_get_profile_related_values(
                                  *profile_values_string_loc,
                                  *profile_values_string_loc);
       }
-   );
+   }
 
    API_EPILOG_BEFORE_RETURN(debug, RESPECT_QUIESCE, psc, "");
    return psc;
@@ -882,11 +897,11 @@ ddca_set_profile_related_values(
    API_PRECOND_W_EPILOG(profile_values_string);
    
    Error_Info * ddc_excp = NULL;
-   WITH_VALIDATED_DH3_EREC(ddca_dh, ddc_excp,
-      {
-         ddc_excp = loadvcp_by_string((char *)profile_values_string, dh);
-      }
-   );
+   Display_Handle * dh = NULL;
+   ddc_excp = validate_ddca_display_handle_erec_helper(ddca_dh, &dh);
+   if (!ddc_excp) {
+      ddc_excp = loadvcp_by_string((char *)profile_values_string, dh);
+   }
 
    DDCA_Status psc = ERRINFO_STATUS(ddc_excp);
    API_EPILOG_EREC_BEFORE_RETURN(debug, RESPECT_QUIESCE, ddc_excp, "");

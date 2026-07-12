@@ -63,21 +63,21 @@ ddca_get_capabilities_string(
    Error_Info * ddc_excp = NULL;
    DDCA_Status psc = 0;
 
-   WITH_VALIDATED_DH3(ddca_dh, psc,
-      {
+   {
+      Display_Handle * dh = NULL;
+      psc = validate_ddca_display_handle_helper(ddca_dh, &dh);
+      if (psc == 0) {
          char * p_cap_string = NULL;
          ddc_excp = ddc_get_capabilities_string(dh, &p_cap_string);
          psc = (ddc_excp) ? ddc_excp->status_code : 0;
          save_thread_error_detail(error_info_to_ddca_detail(ddc_excp));
          errinfo_free(ddc_excp);
          if (psc == 0) {
-            // make copy to prevent caller from mucking around in ddcutil's
-            // internal data structures
             *pcaps_loc = g_strdup(p_cap_string);
          }
          ASSERT_IFF(psc==0, *pcaps_loc);
       }
-   );
+   }
 
 #ifdef TMI
    API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, psc, "ddca_dh=%s, *pcaps_loc=%p -> |%s|",

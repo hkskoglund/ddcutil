@@ -150,54 +150,52 @@ ddca_get_feature_list_by_dref(
    DDCA_Status psc = 0;
    VCP_Feature_Subset subset = VCP_SUBSET_NONE;  // pointless initialization to avoid compile warning
 
-   WITH_VALIDATED_DR4(
-         ddca_dref, psc, DREF_VALIDATE_BASIC_ONLY,
-         {
-               DDCA_MCCS_Version_Spec vspec = // dref->vcp_version;
-                                             get_vcp_version_by_dref(dref);
-               DBGMSF(debug, "vspec=%s", format_vspec_verbose(vspec) );
-               assert(vcp_version_is_valid(vspec, /* allow unknown */ false));
+   {
+      Display_Ref * dref = NULL;
+      psc = ddci_validate_ddca_display_ref2_helper(ddca_dref, DREF_VALIDATE_BASIC_ONLY, &dref);
+      if (psc == 0) {
+         DDCA_MCCS_Version_Spec vspec = get_vcp_version_by_dref(dref);
+         DBGMSF(debug, "vspec=%s", format_vspec_verbose(vspec) );
+         assert(vcp_version_is_valid(vspec, /* allow unknown */ false));
 
-               switch (feature_set_id) {
-               case DDCA_SUBSET_KNOWN:
-                  subset = VCP_SUBSET_KNOWN;
-                  break;
-               case DDCA_SUBSET_COLOR:
-                  subset = VCP_SUBSET_COLOR;
-                  break;
-               case DDCA_SUBSET_PROFILE:
-                  subset = VCP_SUBSET_PROFILE;
-                  break;
-               case DDCA_SUBSET_MFG:
-                  subset = VCP_SUBSET_MFG;
-                  break;
-               case DDCA_SUBSET_UNSET:
-                  subset = VCP_SUBSET_NONE;
-                  break;
-               case DDCA_SUBSET_CAPABILITIES:
-                  subset = VCP_SUBSET_NONE;
-                  // Currently handled in ddcui
-                  DBGMSG("DDCA_SUBSET_CAPABILITIES -> VCP_SUBSET_NONE");
-                  break;
-               case DDCA_SUBSET_SCAN:
-                  subset = VCP_SUBSET_SCAN;
-                  break;
-               case DDCA_SUBSET_CUSTOM:
-                  subset = VCP_SUBSET_NONE;
-                  // handled in ddcui
-                  DBGMSG("DDCA_SUBSET_CUSTOM -> VCP_SUBSET_NONE");
-                  break;
-               }
-               DBGMSF(debug, "subset=%d=%s", subset, feature_subset_name( subset));
-               Feature_Set_Flags flags = 0x00;
-               if (!include_table_features)
-                  flags |= FSF_NOTABLE;
-               Dyn_Feature_Set * fset = dyn_create_feature_set(subset, dref, flags);
-               DDCA_Feature_List result = feature_list_from_dyn_feature_set(fset);
-               memcpy(feature_list_loc, &result, sizeof(DDCA_Feature_List));
-               dyn_free_feature_set(fset);
+         switch (feature_set_id) {
+         case DDCA_SUBSET_KNOWN:
+            subset = VCP_SUBSET_KNOWN;
+            break;
+         case DDCA_SUBSET_COLOR:
+            subset = VCP_SUBSET_COLOR;
+            break;
+         case DDCA_SUBSET_PROFILE:
+            subset = VCP_SUBSET_PROFILE;
+            break;
+         case DDCA_SUBSET_MFG:
+            subset = VCP_SUBSET_MFG;
+            break;
+         case DDCA_SUBSET_UNSET:
+            subset = VCP_SUBSET_NONE;
+            break;
+         case DDCA_SUBSET_CAPABILITIES:
+            subset = VCP_SUBSET_NONE;
+            DBGMSG("DDCA_SUBSET_CAPABILITIES -> VCP_SUBSET_NONE");
+            break;
+         case DDCA_SUBSET_SCAN:
+            subset = VCP_SUBSET_SCAN;
+            break;
+         case DDCA_SUBSET_CUSTOM:
+            subset = VCP_SUBSET_NONE;
+            DBGMSG("DDCA_SUBSET_CUSTOM -> VCP_SUBSET_NONE");
+            break;
          }
-   );
+         DBGMSF(debug, "subset=%d=%s", subset, feature_subset_name( subset));
+         Feature_Set_Flags flags = 0x00;
+         if (!include_table_features)
+            flags |= FSF_NOTABLE;
+         Dyn_Feature_Set * fset = dyn_create_feature_set(subset, dref, flags);
+         DDCA_Feature_List result = feature_list_from_dyn_feature_set(fset);
+         memcpy(feature_list_loc, &result, sizeof(DDCA_Feature_List));
+         dyn_free_feature_set(fset);
+      }
+   }
 
    DBGTRC_NOPREFIX(debug, TRACE_GROUP,
           "Feature list: %s", feature_list_string(feature_list_loc, "", ","));
@@ -376,25 +374,26 @@ ddca_get_feature_metadata_by_dref(
    assert(metadata_loc);
 
    DDCA_Status psc = 0;
-   WITH_VALIDATED_DR4(
-         ddca_dref, psc, DREF_VALIDATE_BASIC_ONLY,
-         {
-               DDCA_Feature_Metadata * external_metadata = NULL;
-               Display_Feature_Metadata * internal_metadata =
-                  dyn_get_feature_metadata_by_dref(feature_code, dref, true, create_default_if_not_found);
-               if (!internal_metadata) {
-                  psc = DDCRC_NOT_FOUND;
-               }
-               else {
-                  external_metadata = dfm_to_ddca_feature_metadata(internal_metadata);
-                  if (!external_metadata) {
-                     psc = DDCRC_OTHER;
-                  }
-                  dfm_free(internal_metadata);
-               }
-               *metadata_loc = external_metadata;
+   {
+      Display_Ref * dref = NULL;
+      psc = ddci_validate_ddca_display_ref2_helper(ddca_dref, DREF_VALIDATE_BASIC_ONLY, &dref);
+      if (psc == 0) {
+         DDCA_Feature_Metadata * external_metadata = NULL;
+         Display_Feature_Metadata * internal_metadata =
+            dyn_get_feature_metadata_by_dref(feature_code, dref, true, create_default_if_not_found);
+         if (!internal_metadata) {
+            psc = DDCRC_NOT_FOUND;
          }
-   );
+         else {
+            external_metadata = dfm_to_ddca_feature_metadata(internal_metadata);
+            if (!external_metadata) {
+               psc = DDCRC_OTHER;
+            }
+            dfm_free(internal_metadata);
+         }
+         *metadata_loc = external_metadata;
+      }
+   }
    API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, psc, "");
    return psc;
 }
@@ -414,31 +413,32 @@ ddca_get_feature_metadata_by_dh(
           feature_code, ddca_dh, dh_repr((Display_Handle *)ddca_dh), sbool(create_default_if_not_found), metadata_loc);
    API_PRECOND_W_EPILOG(metadata_loc);
    DDCA_Status psc = 0;
-   WITH_VALIDATED_DH3(
-         ddca_dh, psc,
-         {
-               if (debug)
-                  dbgrpt_display_ref(dh->dref, true, 1);
+   {
+      Display_Handle * dh = NULL;
+      psc = validate_ddca_display_handle_helper(ddca_dh, &dh);
+      if (psc == 0) {
+         if (debug)
+            dbgrpt_display_ref(dh->dref, true, 1);
 
-               DDCA_Feature_Metadata * external_metadata = NULL;
-               Display_Feature_Metadata * internal_metadata =
-                  dyn_get_feature_metadata_by_dh(feature_code, dh, /*check_udf=*/ true, create_default_if_not_found);
-               if (!internal_metadata) {
-                  psc = DDCRC_NOT_FOUND;
-               }
-               else {
-                  external_metadata = dfm_to_ddca_feature_metadata(internal_metadata);
-                  if (!external_metadata) {
-                     psc = DDCRC_OTHER;
-                  }
-                  dfm_free(internal_metadata);
-               }
-               *metadata_loc = external_metadata;
-                if (psc == 0 && IS_DBGTRC(debug,TRACE_GROUP)) {
-                   dbgrpt_ddca_feature_metadata(external_metadata, 5);
-                }
+         DDCA_Feature_Metadata * external_metadata = NULL;
+         Display_Feature_Metadata * internal_metadata =
+            dyn_get_feature_metadata_by_dh(feature_code, dh, /*check_udf=*/ true, create_default_if_not_found);
+         if (!internal_metadata) {
+            psc = DDCRC_NOT_FOUND;
          }
-      );
+         else {
+            external_metadata = dfm_to_ddca_feature_metadata(internal_metadata);
+            if (!external_metadata) {
+               psc = DDCRC_OTHER;
+            }
+            dfm_free(internal_metadata);
+         }
+         *metadata_loc = external_metadata;
+         if (psc == 0 && IS_DBGTRC(debug,TRACE_GROUP)) {
+            dbgrpt_ddca_feature_metadata(external_metadata, 5);
+         }
+      }
+   }
    API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, psc, "");
 }
 
@@ -542,18 +542,20 @@ ddca_dfr_check_by_dref(DDCA_Display_Ref ddca_dref)
    API_PROLOGX(debug, RESPECT_QUIESCE, "ddca_dref=%p", ddca_dref);
 
    DDCA_Status psc = 0;
-   WITH_VALIDATED_DR4(ddca_dref, psc, DREF_VALIDATE_BASIC_ONLY,
-      {
-            Error_Info * ddc_excp = dfr_check_by_dref(dref);
-            if (ddc_excp) {
-               if (ddc_excp->status_code != DDCRC_NOT_FOUND) {
-                  psc = ddc_excp->status_code;
-                  save_thread_error_detail(error_info_to_ddca_detail(ddc_excp));
-               }
-               errinfo_free(ddc_excp);
+   {
+      Display_Ref * dref = NULL;
+      psc = ddci_validate_ddca_display_ref2_helper(ddca_dref, DREF_VALIDATE_BASIC_ONLY, &dref);
+      if (psc == 0) {
+         Error_Info * ddc_excp = dfr_check_by_dref(dref);
+         if (ddc_excp) {
+            if (ddc_excp->status_code != DDCRC_NOT_FOUND) {
+               psc = ddc_excp->status_code;
+               save_thread_error_detail(error_info_to_ddca_detail(ddc_excp));
             }
+            errinfo_free(ddc_excp);
+         }
       }
-   );
+   }
 
    API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, psc, "");
 }
@@ -567,19 +569,21 @@ ddca_dfr_check_by_dh(DDCA_Display_Handle ddca_dh)
    API_PROLOGX(debug, RESPECT_QUIESCE, "ddca_dh=%p", ddca_dh);
 
    DDCA_Status psc = 0;
-   WITH_VALIDATED_DH3(ddca_dh, psc,
-      {
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "dh=%s", dh_repr_p(dh));
-            Error_Info * ddc_excp = dfr_check_by_dh(dh);
-            if (ddc_excp) {
-               if (ddc_excp->status_code != DDCRC_NOT_FOUND) {
-                  psc = ddc_excp->status_code;
-                  save_thread_error_detail(error_info_to_ddca_detail(ddc_excp));
-               }
-               errinfo_free(ddc_excp);
-           }
+   {
+      Display_Handle * dh = NULL;
+      psc = validate_ddca_display_handle_helper(ddca_dh, &dh);
+      if (psc == 0) {
+         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "dh=%s", dh_repr_p(dh));
+         Error_Info * ddc_excp = dfr_check_by_dh(dh);
+         if (ddc_excp) {
+            if (ddc_excp->status_code != DDCRC_NOT_FOUND) {
+               psc = ddc_excp->status_code;
+               save_thread_error_detail(error_info_to_ddca_detail(ddc_excp));
+            }
+            errinfo_free(ddc_excp);
+         }
       }
-   );
+   }
 
    API_EPILOG_RET_DDCRC(debug, RESPECT_QUIESCE, psc, "ddca_dh=%p->%s.",
           ddca_dh, dh_repr((Display_Handle *)ddca_dh) );

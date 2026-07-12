@@ -840,20 +840,22 @@ ddca_get_display_info(
    API_PRECOND_W_EPILOG(dinfo_loc);
    DDCA_Status ddcrc = DDCRC_OK;
 
-   // if ddc_validate_display_ref() fails, returns its status code
-   WITH_VALIDATED_DR4(
-         ddca_dref, ddcrc, DREF_VALIDATE_EDID | DREF_VALIDATE_DDC_COMMUNICATION_FAILURE_OK,
-         {
-            DDCA_Display_Info * info = calloc(1, sizeof(DDCA_Display_Info));
-            if (info) {
-               ddci_init_display_info(dref, info);
-               *dinfo_loc = info;
-            }
-            else {
-               ddcrc = DDCRC_OTHER;
-            }
+   {
+      Display_Ref * dref = NULL;
+      ddcrc = ddci_validate_ddca_display_ref2_helper(ddca_dref,
+               DREF_VALIDATE_EDID | DREF_VALIDATE_DDC_COMMUNICATION_FAILURE_OK,
+               &dref);
+      if (ddcrc == 0) {
+         DDCA_Display_Info * info = calloc(1, sizeof(DDCA_Display_Info));
+         if (info) {
+            ddci_init_display_info(dref, info);
+            *dinfo_loc = info;
          }
-   );
+         else {
+            ddcrc = DDCRC_OTHER;
+         }
+      }
+   }
 
    API_EPILOG_BEFORE_RETURN(debug, RESPECT_QUIESCE, ddcrc, "ddca_dref=%p, dref=%s", ddca_dref, dref_reprx_t(dref0));
    return ddcrc;
@@ -876,20 +878,22 @@ ddca_get_display_info2(
    API_PRECOND_W_EPILOG(dinfo_loc);
    DDCA_Status ddcrc = DDCRC_OK;
 
-   // if ddc_validate_display_ref() fails, returns its status code
-   WITH_VALIDATED_DR4(
-         ddca_dref, ddcrc, DREF_VALIDATE_EDID | DREF_VALIDATE_DDC_COMMUNICATION_FAILURE_OK,
-         {
-            DDCA_Display_Info2 * info = calloc(1, sizeof(DDCA_Display_Info2));
-            if (info) {
-               ddci_init_display_info2(dref, info);
-               *dinfo_loc = info;
-            }
-            else {
-               ddcrc = DDCRC_OTHER;
-            }
+   {
+      Display_Ref * dref = NULL;
+      ddcrc = ddci_validate_ddca_display_ref2_helper(ddca_dref,
+               DREF_VALIDATE_EDID | DREF_VALIDATE_DDC_COMMUNICATION_FAILURE_OK,
+               &dref);
+      if (ddcrc == 0) {
+         DDCA_Display_Info2 * info = calloc(1, sizeof(DDCA_Display_Info2));
+         if (info) {
+            ddci_init_display_info2(dref, info);
+            *dinfo_loc = info;
          }
-   );
+         else {
+            ddcrc = DDCRC_OTHER;
+         }
+      }
+   }
 
    API_EPILOG_BEFORE_RETURN(debug, RESPECT_QUIESCE, ddcrc, "ddca_dref=%p, dref=%s", ddca_dref, dref_reprx_t(dref0));
    return ddcrc;
