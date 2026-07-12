@@ -447,7 +447,7 @@ ddca_format_any_vcp_value_by_dref(
                          valrec,
                          formatted_value_loc);
          }
-   )
+   );
    API_EPILOG_BEFORE_RETURN(debug, NORESPECT_QUIESCE, ddcrc, "*formatted_value_loc = %p -> |%s|",
                                          *formatted_value_loc, *formatted_value_loc);
    return ddcrc;
@@ -528,7 +528,7 @@ ddca_format_non_table_vcp_value_by_dref(
                          valrec,
                          formatted_value_loc);
          }
-   )
+   );
 
    API_EPILOG_BEFORE_RETURN(debug, RESPECT_QUIESCE, ddcrc, "*formatted_value_loc = %p -> |%s|",
                                                *formatted_value_loc, *formatted_value_loc);
@@ -587,7 +587,7 @@ ddca_format_table_vcp_value_by_dref(
                          table_value,
                          formatted_value_loc);
          }
-   )
+   );
    API_EPILOG_BEFORE_RETURN(debug, RESPECT_QUIESCE, ddcrc,
                                "*formatted_value_loc = %p -> |%s|",
                                *formatted_value_loc, *formatted_value_loc);

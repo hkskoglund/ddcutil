@@ -853,7 +853,7 @@ ddca_get_display_info(
                ddcrc = DDCRC_OTHER;
             }
          }
-   )
+   );
 
    API_EPILOG_BEFORE_RETURN(debug, RESPECT_QUIESCE, ddcrc, "ddca_dref=%p, dref=%s", ddca_dref, dref_reprx_t(dref0));
    return ddcrc;
@@ -889,7 +889,7 @@ ddca_get_display_info2(
                ddcrc = DDCRC_OTHER;
             }
          }
-   )
+   );
 
    API_EPILOG_BEFORE_RETURN(debug, RESPECT_QUIESCE, ddcrc, "ddca_dref=%p, dref=%s", ddca_dref, dref_reprx_t(dref0));
    return ddcrc;
