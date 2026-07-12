@@ -159,8 +159,6 @@ static void get_edid_descriptor_strings(
    strcpy(snbuf,    "");
    strcpy(otherbuf, "");
 
-   int fields_found = 0;
-
    // 4 descriptor blocks beginning at offset 54.  Each block is 18 bytes.
    // In each block, bytes 0-3 indicates the contents.
    int descriptor_ndx = 0;
@@ -200,7 +198,6 @@ static void get_edid_descriptor_strings(
             if (debug)
                printf("(%s) name = %s\n", __func__, nameslot);
 
-         fields_found++;
          }
       }
    }

@@ -156,7 +156,6 @@ GArray * dw_detect_xevent_screen_change(XEvent_Data *evdata) {
 
    GArray * busnos = NULL;
    bool event_found = false;
-   int notify_processed = 0;
    XEvent event;
    RROutput first_output = None;
    int first_busno = -1;
@@ -165,7 +164,6 @@ GArray * dw_detect_xevent_screen_change(XEvent_Data *evdata) {
    // Process all pending modern notify events to capture monitor details.
    while (XCheckTypedEvent(evdata->dpy, evdata->rr_notify_eventno, &event)) {
       event_found = true;
-      notify_processed++;
       XRRNotifyEvent *ne = (XRRNotifyEvent *)&event;
       if (ne->subtype == RRNotify_OutputChange) {
          XRROutputChangeNotifyEvent *oe = (XRROutputChangeNotifyEvent *)ne;
