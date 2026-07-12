@@ -1085,7 +1085,7 @@ parse_command(
 
    GOptionEntry preparser_options[] = {
          {"hh",         '\0', 0, G_OPTION_ARG_NONE, &hidden_help_flag, "Show hidden options", NULL},
-         {NULL},
+         {.long_name = NULL},
    };
 
    GOptionEntry initial_options[] = {
@@ -1109,7 +1109,7 @@ parse_command(
          // move to preparser_options if also implemented for libddcutil
          {"noconfig",'\0', 0, G_OPTION_ARG_NONE,     &disable_config_flag, "Do not process configuration file", NULL},
 
-         {NULL},
+         {.long_name = NULL},
        };
 
 
@@ -1138,7 +1138,7 @@ parse_command(
          {"ro",      '\0', 0, G_OPTION_ARG_NONE,     &ro_only_flag,     "Include only RO features",         NULL},
          {"wo",      '\0', 0, G_OPTION_ARG_NONE,     &wo_only_flag,     "Include only WO features",         NULL},
 
-      {NULL},
+      {NULL, '\0', 0, 0, NULL, NULL, NULL},
    };
 
    GOptionEntry common_options[] = {
@@ -1332,7 +1332,7 @@ parse_command(
                                G_OPTION_ARG_NONE, &timeout_i2c_io_flag, "Deprecated",  NULL},
 //    {"no-timeout-ddc-io",'\0',G_OPTION_FLAG_REVERSE,
 //                            G_OPTION_ARG_NONE,  &timeout_i2c_io_flag,   "Do not wrap DDC IO in timeout (default)",  NULL},
-      {NULL},
+      {.long_name = NULL},
    };
 
    GOptionEntry debug_options[] = {
@@ -1438,13 +1438,13 @@ parse_command(
       {"s2",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &parsed_cmd->s2,  "Special string 2",  "string"},
       {"s3",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &parsed_cmd->s3,  "Special string 3",  "string"},
       {"s4",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &parsed_cmd->s4,  "Special string 4",  "string"},
-      {NULL},
+      { .long_name = NULL },
    };
 
    GOptionEntry final_options[] = {
       {G_OPTION_REMAINING,
                  '\0', 0,  G_OPTION_ARG_STRING_ARRAY, &cmd_and_args, "ARGUMENTS description",   "command [arguments...]"},
-      { NULL }
+      { .long_name = NULL }
    };
 
    // DBG("Looking for --hh...");
