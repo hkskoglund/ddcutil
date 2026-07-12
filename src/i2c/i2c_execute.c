@@ -187,16 +187,6 @@ i2c_set_addr(int fd, int addr) {
 static bool read_with_timeout  = false;
 static bool write_with_timeout = false;
 
-static void set_i2c_fileio_use_timeout(bool yesno) {
-   read_with_timeout  = yesno;
-   write_with_timeout = yesno;
-}
-
-static bool get_i2c_fileio_use_timeout(void) {
-   return read_with_timeout;
-}
-
-
 /** Writes to i2c bus using write()
  *
  * @param  fd              Linux file descriptor

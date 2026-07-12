@@ -117,18 +117,6 @@ void report_mlm_level(MLM_Level * level_desc, int depth) {
    rpt_int("total_entries", NULL, level_desc->total_entries, d1);
 }
 
-
-// Debugging function
-static void mlm_cur_entries(Multi_Level_Map * mlt) {
-   int d1 = 1;
-   rpt_vstring(0, "Multi_Level_Table.  levels=%d", mlt->levels);
-   for (int ndx=0; ndx < mlt->levels; ndx++) {
-      rpt_vstring(d1, "  mlt->level_detail[%d].cur_entry=%p, addr of entry=%p",
-                      ndx, mlt->level_detail[ndx].cur_entry,  &mlt->level_detail[ndx].cur_entry);
-   }
-}
-
-
 static
 void report_mlm_node(
         Multi_Level_Map * header,

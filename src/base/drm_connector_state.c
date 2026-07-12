@@ -564,19 +564,6 @@ static GPtrArray * drm_get_all_connector_states(void) {
    return allstates;
 }
 
-
-/** Remove all records from a GPtrArray of #Drm_Connector_State records,
- *  but keep the array.
- *
- *  @param cstates  pointer to GPtrArray
- */
-static void empty_drm_connector_states(GPtrArray * cstates) {
-   if (cstates) {
-      g_ptr_array_remove_range(cstates, 0, cstates->len);
-   }
-}
-
-
 /** Destroy a GPtrArray of #Drm_Connector_State records
  *
  *  @param cstates  pointer to GPtrArray

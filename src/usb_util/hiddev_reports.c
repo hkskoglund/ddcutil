@@ -164,23 +164,6 @@ static void report_hiddev_collection_info(struct hiddev_collection_info * cinfo,
    rpt_vstring(d1, "%-20s: %u",        "level", cinfo->level);
 }
 
-
-/* Outputs debug report for struct hiddev_string_descriptor
- *
- * Arguments:
- *    desc          pointer to struct hiddev_string_descriptor
- *    depth         logical indentation depth
- *
- * Returns:  nothing
- */
-static void report_hiddev_string_descriptor(struct hiddev_string_descriptor * desc, int depth) {
-   int d1 = depth+1;
-   rpt_structure_loc("hiddev_string_descriptor", desc, depth);
-   rpt_vstring(d1, "%-20s: %d",   "index", desc->index);
-   rpt_vstring(d1, "%-20s: |%s|", "value", desc->value);
-}
-
-
 #ifdef REF
 #define HID_FIELD_CONSTANT    0x001
 #define HID_FIELD_VARIABLE    0x002

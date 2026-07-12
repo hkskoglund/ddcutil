@@ -104,21 +104,6 @@ typedef struct descriptor_path {
    struct libusb_interface_descriptor * inter;
 } Descriptor_Path;
 
-
-static void report_descriptor_path(Descriptor_Path * pdpath, int depth) {
-   int d1 = depth+1;
-
-   rpt_structure_loc("Descriptor_Path", pdpath, depth);
-   rpt_vstring(d1, "%-20s %d", "busno:", pdpath->busno);
-   rpt_vstring(d1, "%-20s %d", "devno:", pdpath->devno);
-   rpt_vstring(d1, "%-20s %p", "desc:",  pdpath->desc);
-   rpt_vstring(d1, "%-20s %p", "dev:",  pdpath->dev);
-   rpt_vstring(d1, "%-20s %p", "config:",  pdpath->config);
-   rpt_vstring(d1, "%-20s %p", "interface:",  pdpath->interface);
-   rpt_vstring(d1, "%-20s %p", "inter:",  pdpath->inter);
-}
-
-
 //
 // Identify HID interfaces that that are not keyboard or mouse
 //

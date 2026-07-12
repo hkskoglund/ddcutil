@@ -739,19 +739,6 @@ char *vnt_interpret_flags_t(uint32_t flags_val,
   return buf;
 }
 
-/** Shows the contents of a **Value_Name_Title table.
- *  Output is written to stdout.
- *
- * @param table pointer to table
- */
-static void vnt_debug_table(Value_Name_Title *table) {
-  printf("Value_Name_Title table:\n");
-  Value_Name_Title *cur = table;
-  for (; cur->name; cur++) {
-    printf("   %2d %-30s %s\n", cur->value, cur->name, cur->title);
-  }
-}
-
 // bva - Byte Value Array
 //
 // An opaque structure containing an array of bytes that
@@ -1789,18 +1776,6 @@ bool store_bytehex_list(const char *start, int len, void *data_struct,
  */
 bool bva_store_bytehex_list(Byte_Value_Array bva, char *start, int len) {
   return store_bytehex_list(start, len, bva, bva_appender);
-}
-
-/** Parses a list of bytehex values and stores the result in a **Bit_Set_256**.
- *
- * @param pbitset   where to return result **Bit_Set_256** instance
- * @param start     starting address of hex values
- * @param len       length of hex values
- *
- * @return false if any input data cannot be parsed, true otherwise
- */
-static bool bs256_store_bytehex_list(Bit_Set_256 *pbitset, char *start, int len) {
-  return store_bytehex_list(start, len, pbitset, bs256_appender);
 }
 
 //

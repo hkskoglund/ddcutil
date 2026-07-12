@@ -67,16 +67,6 @@ static void invoke_prepare_for_sleep_callbacks(bool preparing) {
    g_mutex_unlock(&sleep_callback_mutex);
 }
 
-static void dbgrpt_GDBusMessage(GDBusMessage* msg, int depth) {
-   int d0 = depth;
-   int d1 = depth+1;
-   rpt_vstring(d0,"Message type: %d", g_dbus_message_get_message_type(msg));   // SIGNAL, METHOD_CALL, etc
-   rpt_vstring(d1,"sender:    %s", g_dbus_message_get_sender(msg));    // org.freedesktop.login1
-   rpt_vstring(d1,"interface: %s", g_dbus_message_get_interface(msg)); // org.freedesktop.login1.Manager
-   rpt_vstring(d1,"member:    %s", g_dbus_message_get_member(msg));    // PrepareForSleep
-   rpt_vstring(d1,"path:      %s", g_dbus_message_get_path(msg));      // /org/freedesktop/login1
-}
-
 static _Atomic bool quit_sleep_watch_thread = false;
 static _Atomic uint64_t last_prepare_for_sleep_ns = 0;
 static _Atomic uint64_t last_resume_from_sleep_ns = 0;

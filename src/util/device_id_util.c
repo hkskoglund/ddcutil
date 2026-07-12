@@ -745,53 +745,6 @@ static void load_id_file(Device_Id_Type id_type){
 // Internal Report Functions
 //
 
-/* Reports a device id table.
- *
- * Arguments:
- *    id_type
- *
- * Returns:    nothing
- */
-static void report_device_ids_mlm(Device_Id_Type id_type) {
-   Multi_Level_Map * all_devices = (id_type == ID_TYPE_PCI) ? pci_vendors_mlm : usb_vendors_mlm;
-   GPtrArray * top_level_nodes = all_devices->root;
-   int total_vendors = 0;
-   int total_devices = 0;
-   int total_subsys  = 0;
-   guint vctr, dctr, sctr;
-   MLM_Node * cur_vendor;
-   MLM_Node * cur_device;
-   MLM_Node * cur_subsys;
-   for (vctr=0; vctr < top_level_nodes->len; vctr++) {
-      total_vendors++;
-      cur_vendor = g_ptr_array_index(top_level_nodes, vctr);
-      printf("%04x %s\n", cur_vendor->code, cur_vendor->name);
-      if (cur_vendor->children) {
-         for (dctr=0; dctr < cur_vendor->children->len; dctr++) {
-            total_devices++;
-            cur_device = g_ptr_array_index(cur_vendor->children, dctr);
-            printf("\t%04x %s\n", cur_device->code, cur_device->name);
-            if (cur_device->children) {
-               for (sctr=0; sctr < cur_device->children->len; sctr++) {
-                  total_subsys++;
-                  cur_subsys = g_ptr_array_index(cur_device->children, sctr);
-                  if (id_type == ID_TYPE_PCI)
-                     printf("\t\t%04x %04x %s\n",
-                            cur_subsys->code>>16, cur_subsys->code&0xffff, cur_subsys->name);
-                  else
-                     printf("\t\t%04x %s\n",
-                            cur_subsys->code, cur_subsys->name);
-               }
-            }
-         }
-      }
-   }
-   char * level3_name = (id_type == ID_TYPE_PCI) ? "subsystems" : "interfaces";
-   printf("(%s) Total vendors: %d, total devices: %d, total %s: %d\n",
-          __func__, total_vendors, total_devices, level3_name, total_subsys);
-}
-
-
 //
 // *** Name Lookup ***
 //
@@ -994,24 +947,6 @@ char * devid_hid_descriptor_item_type(gushort id) {
    result = get_simple_id_name(hid_descriptor_item_types, id);
    return result;
 }
-
-
-// not used, but without this valgrind complains of memory leak
-static char * devid_hid_descriptor_type(gushort id) {
-   devid_ensure_initialized();
-   char * result = NULL;
-   result = get_simple_id_name(hid_descriptor_types, id);
-   return result;
-}
-
-// not used, but without this valgrind complains of memory leak
-static char * devid_hid_descriptor_country_code(gushort id) {
-   devid_ensure_initialized();
-   char * result = NULL;
-   result = get_simple_id_name(hid_country_codes, id);
-   return result;
-}
-
 
 //
 // *** Initialization ***

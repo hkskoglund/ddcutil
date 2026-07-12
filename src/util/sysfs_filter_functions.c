@@ -131,17 +131,6 @@ bool predicate_any_D_00hh(const char * value) {
 }
 
 
-/** Tests if a value (for a class attribute) indicates a display device,
- *  e.g. the value starts with "0x03"
- *
- *  @param  value value to test
- *  @result true/false
- */
-static bool class_display_device_predicate(const char * value) {
-   return str_starts_with(value, "0x03");
-}
-
-
 //
 // Predicate functions for filenames and attribute values, of
 // typedef Filname_Filter_Func_With_Arg
@@ -245,14 +234,6 @@ bool is_cardN_dir(const char * dirname, const char * simple_fn) {
    bool result = predicate_cardN(simple_fn);
    return result;
 }
-
-
-static bool is_drm_dir(const char * dirname, const char * simple_fn) {
-   (void)dirname;  // currently unused
-   bool result = streq(simple_fn, "drm");
-   return result;
-}
-
 
 /** Does dirname/simple_fn have attribute class with value
  *  display controller or docking station?

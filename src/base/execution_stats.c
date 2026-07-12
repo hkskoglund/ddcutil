@@ -129,13 +129,6 @@ static int total_io_event_count(void) {
    return total;
 }
 
-
-// No effect on program logic, but makes debug messages easier to scan
-static uint64_t normalize_timestamp(uint64_t timestamp) {
-   return timestamp - program_start_timestamp;
-}
-
-
 /** Called immediately after an I2C IO call, this function updates the total
  *  number of calls and elapsed time for categories of calls.
  *

@@ -145,16 +145,6 @@ Byte * get_data_start(DDC_Packet * packet) {
    return (packet) ? packet->raw_bytes->bytes+3 : NULL;
 }
 
-
-/** Returns the maximum size of the raw bytes buffer in a #DDC_Packet
- *  \param  pointer to packet
- *  \return maximum data size
- */
-static int get_packet_max_size(DDC_Packet * packet) {
-   return packet->raw_bytes->buffer_size;
-}
-
-
 /** Checks if a packet contains a DDC Null Message.
  *  A null message has 0 length.
  *  \param  pointer to packet

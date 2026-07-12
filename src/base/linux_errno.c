@@ -292,18 +292,6 @@ static const int errno_desc_ct = sizeof(errno_desc)/sizeof(Status_Code_Info);
 #define WORKBUF_SIZE 300
 static char workbuf[WORKBUF_SIZE];
 
-
-/** Debugging function that displays the errno description table.
- */
-static void show_errno_desc_table(void) {
-   printf("(%s) errno_desc table:\n", __func__);
-   for (int ndx=0; ndx < errno_desc_ct; ndx++) {
-      Status_Code_Info cur = errno_desc[ndx];
-      printf("(%3d, %-20s, %s\n", cur.code, cur.name, cur.description);
-   }
-}
-
-
 /* Returns the Status_Code_Info record for the specified error number
  *
  * @param  errnum    linux error number, in positive, unmodulated form

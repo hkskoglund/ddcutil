@@ -247,14 +247,6 @@ gaux_ptr_array_copy(
    return dest;
 }
 
-
-// has signature GCopyFunc
-static gpointer g_string_copy_func(gconstpointer src, gpointer data) {
-   (void)data;  // currently unused
-   return (gpointer) g_strdup((gchar*) src);
-}
-
-
 GPtrArray *
 gaux_deep_copy_string_array(GPtrArray * old_array) {
    GPtrArray * result = g_ptr_array_sized_new(old_array->len);

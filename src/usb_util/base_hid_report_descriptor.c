@@ -126,21 +126,6 @@ static char * unit_name(unsigned int data, unsigned int len) {
 }
 
 
-/** Debugging function.
- */
-static void report_raw_hid_report_item(Hid_Report_Descriptor_Item * item, int depth) {
-   int d1 = depth+1;
-   rpt_structure_loc("Hid_Report_Item", item, depth);
-   rpt_vstring(d1, "%-20s:  0x%02x", "btype", item->btype);
-   rpt_vstring(d1, "%-20s:  0x%02x", "btag", item->btag);
-   // rpt_vstring(d1, "%-20s:  %d",     "bsize", item->bsize);
-   // rpt_vstring(d1, "%-20s:  %d",     "bsize_orig", item->bsize_orig);
-   rpt_vstring(d1, "%-20s:  %d",     "bsize_bytect", item->bsize_bytect);
-   rpt_vstring(d1, "%-20s:  0x%08x", "data", item->data);
-}
-
-
-
 void free_hid_report_item_list(Hid_Report_Descriptor_Item * head) {
    while (head) {
       Hid_Report_Descriptor_Item * next = head->next;

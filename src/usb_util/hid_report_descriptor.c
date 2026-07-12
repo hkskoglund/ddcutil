@@ -87,21 +87,6 @@ static void free_parsed_hid_field(Parsed_Hid_Field * phf) {
    }
 }
 
-static void free_parsed_hid_report(Parsed_Hid_Report * phr) {
-   if (phr) {
-      if (phr->hid_fields) {
-          g_ptr_array_set_free_func(phr->hid_fields, (GDestroyNotify) free_parsed_hid_field);
-          g_ptr_array_free(phr->hid_fields, true);
-      }
-      free(phr);
-   }
-}
-
-// wrap free_parsed_hid_report() in signature of GDestroyNotify()
-static void free_parsed_hid_report_func(gpointer data) {
-   free_parsed_hid_report((Parsed_Hid_Report *) data);
-}
-
 static void free_parsed_hid_collection(Parsed_Hid_Collection * phc) {
    if (phc) {
       if (phc->reports) {
@@ -955,26 +940,6 @@ bool is_monitor_by_parsed_hid_report_descriptor(Parsed_Hid_Descriptor * phd) {
 
    return is_monitor;
 }
-
-
-static uint16_t get_vcp_code_from_parsed_hid_report(Parsed_Hid_Report * rpt) {
-   uint16_t vcp_code = 0;
-   if (rpt->report_type == HID_REPORT_TYPE_FEATURE &&
-         rpt->hid_fields &&
-         rpt->hid_fields->len == 1) {
-      Parsed_Hid_Field * f = g_ptr_array_index(rpt->hid_fields, 0);
-      // n. ignoring possibility of report count > 1, multiple usages
-      if (f->usage_page == 0x80) {
-         // vcp_code = f->extended_usage & 0xffff;
-         vcp_code = g_array_index(f->extended_usages, uint32_t, 0) & 0xffff;
-         assert( (vcp_code & 0xff00) == 0);
-      }
-
-   }
-   return vcp_code;
-}
-
-
 
 void dbgrpt_vcp_code_report(Vcp_Code_Report * vcr, int depth) {
    int d1 = depth+1;

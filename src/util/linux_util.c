@@ -52,29 +52,6 @@
 
 #include "linux_util.h"
 
-
-/** Tests whether a file is readable by trying to read from it, as opposed to
-  * considering all the rules re permissions, file type, links, etc.
-  *
-  * \param filename
-  * \return true if file can be read from false if not
-  */
-static bool is_readable_file(const char * filename)
-{
-   // avoid all the rules re permissions, file type, links, ls etc
-   // just try to read from the file
-   bool result = false;
-   int fd = open(filename, O_RDONLY);
-   if (fd >= 0) {
-      char buf;
-      if (read(fd, &buf, 1) > 0)
-         result = true;
-      close(fd);
-   }
-   return result;
-}
-
-
 /** Gets the value of a kernel configuration parameter from file
   * /boot/config-KERNEL_RELEASE", where KERNEL_RELEASE is the kernel release name.
   *
@@ -285,46 +262,6 @@ int module_status_by_modules_builtin_or_existence(const char * module_name) {
                module_name, result, kernel_module_types[result]);
    return result;
 }
-
-
-/** Examines file /boot/config-<kernel version> to determine whether module
- *  i2c-dev exists and if so whether it is built into the kernel or is a
- *  loadable module.
- *
- *  @retval y   built into kernel
- *  @retval m   built as loadable module
- *  @retval n   not built
- *  @retval X   /boot/config file not found, or CONFIG_I2C_CHARDEV line not found
- */
-static char i2c_dev_status_by_boot_config_file(void) {
-   struct utsname utsbuf;
-   int rc = uname(&utsbuf);
-   assert(rc == 0);
-
-   char config_fn[PATH_MAX];
-   g_snprintf(config_fn, PATH_MAX, "/boot/config-%s", utsbuf.release);
-
-   char status = 'X';
-   if ( !regular_file_exists(config_fn) ) {
-      stderr_printf_color("Kernel configuration file not found: %s\n", config_fn);
-   }
-   else {
-      char cmd[100];
-      g_snprintf(cmd, 100, "grep CONFIG_I2C_CHARDEV= /boot/config-%s", utsbuf.release);
-      int pos = strlen("CONFIG_I2C_CHARDEV=");
-
-      char * cmd_result = execute_shell_cmd_one_line_result(cmd);
-      if (!cmd_result) {
-         stderr_printf_color("CONFIG_I2C_CHARDEV not found in %s\n", config_fn);
-      }
-      else {
-         status = cmd_result[pos];
-         free(cmd_result);
-      }
-   }
-   return status;
-}
-
 
 /** Gets the id number of the current thread
  *

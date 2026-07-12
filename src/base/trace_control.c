@@ -116,11 +116,6 @@ void dbgrpt_traced_function_table(int depth) {
 }
 
 
-static void dbgrpt_backtraced_function_table(int depth) {
-   dbgrpt_traced_object_table(backtraced_function_table, "backtraced_function_table", depth);
-}
-
-
 void dbgrpt_traced_callstack_call_table(int depth) {
    dbgrpt_traced_object_table(traced_callstack_call_table, "traced_callstack_call_table", depth);
 }

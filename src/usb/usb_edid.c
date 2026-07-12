@@ -70,14 +70,6 @@ static void free_model_sn_pair(struct model_sn_pair * p) {
    }
 }
 
-static void report_model_sn_pair(struct model_sn_pair * p, int depth) {
-   int d1 = depth+1;
-   rpt_structure_loc("struct model_sn_pair",p, depth);
-   rpt_vstring(d1, "model:  %s", p->model);
-   rpt_vstring(d1, "sn:     %s", p->sn);
-}
-
-
 //
 // EIZO Specific Functions
 //

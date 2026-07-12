@@ -158,15 +158,6 @@ bool check_all_video_adapters_implement_drm(void) {
 #endif
  }
 
- static int get_drm_connector_type(const char * name) {
-#ifdef USE_LIBDRM
-    return lookup_drm_connector_type(name);
-#else
-    return -1;
-#endif
- }
-
-
 char * dci_repr(Drm_Connector_Identifier dci) {
    char * buf = g_strdup_printf("[dci:cardno=%d,connector_id=%d,connector_type=%d=%s,connector_type_id=%d]",
          dci.cardno, dci.connector_id,

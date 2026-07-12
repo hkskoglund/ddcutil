@@ -98,55 +98,6 @@ bye:
    }
 }
 
-
-static void show_lsof(const char * filename) {
-   MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "Programs holding %s open:", filename);
-   rpt_lsof(filename, 1);
-   
-   char cmd[256];
-   g_snprintf(cmd, sizeof(cmd), "lsof %s", filename);
-   
-   GPtrArray* lsof_lines = execute_shell_cmd_collect(cmd);
-   for (guint ndx = 0; ndx < lsof_lines->len; ndx++) {
-      MSG_W_SYSLOG(DDCA_SYSLOG_WARNING, "   %s", (char*) g_ptr_array_index(lsof_lines, ndx));
-   }
-   g_ptr_array_free(lsof_lines, true);
-}
-
-
-static void explore_flock(int fd, const char * filename) {
-   int inode = get_inode_by_fd(fd);
-   intmax_t pid = get_process_id();
-   DBGMSG("pid=%jd filename = %s, inode=%d", pid, filename, inode);
-   execute_shell_cmd_rpt("lslocks|grep /dev/i2c", 1);
-   
-   char cmd[256];
-   g_snprintf(cmd, sizeof(cmd), "cat /proc/locks | cut -d' ' -f'7 8' | grep 00:05:%d | cut -d' ' -f'1'", inode);
-   execute_shell_cmd_rpt(cmd, 1);
-   
-   GPtrArray * pids_locking_inode = execute_shell_cmd_collect(cmd);
-   if (pids_locking_inode) {
-      rpt_vstring(1, "Processing locking inode %jd:", inode);
-      for (guint ndx = 0; ndx < pids_locking_inode->len; ndx++) {
-         // cast to avoid coverity warning:
-         rpt_vstring(2, "%s", (char*) g_ptr_array_index(pids_locking_inode, ndx));
-      }
-      g_ptr_array_free(pids_locking_inode, true);
-   }
-
-   g_snprintf(cmd, sizeof(cmd), "cat /proc/%jd/status | grep -E -e Name -e State -e '^Pid:'", pid);
-   execute_shell_cmd_rpt(cmd, 1);
-   
-   GPtrArray * pids = execute_shell_cmd_collect(cmd);
-   if (pids) {
-      for (guint ndx = 0; ndx < pids->len; ndx++) {
-         // cast to avoid coverity warning
-         rpt_vstring(3, "%s", (char *) g_ptr_array_index(pids, ndx));
-      }
-      g_ptr_array_free(pids, true);
-   }
-}
-
 #ifdef EXPERIMENTAL_FLOCK_RECOVERY
 static bool simple_ioctl_read_edid_by_fd(
       int  fd,

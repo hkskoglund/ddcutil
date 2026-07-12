@@ -135,45 +135,6 @@ bool rpt_set_ornamentation_enabled(bool enabled) {
 // Indentation
 //
 
-// Functions that allow for temporarily changing the number of indentation
-// spaces per logical indentation depth on the current thread.
-// 10/16/15: not currently used
-
-/** Sets the spaces-per-indentation-depth to be used for report functions.
- *  The current spaces-per-depth is saved on the thread-specific spaces-per-depth stack.
- *
- *  @param new_dest  new output destination
- */
-static void rpt_push_indent(int new_spaces_per_depth) {
-   Per_Thread_Settings * settings = get_thread_settings();
-   assert(settings->indent_spaces_stack_pos < INDENT_SPACES_STACK_SIZE-1);
-   settings->indent_spaces_stack[++settings->indent_spaces_stack_pos] = new_spaces_per_depth;
-}
-
-
-/** Pops the space-per-indentation-depth stack.
- *
- *  @remark
- *  No effect if stack is empty.
- */
-static void rpt_pop_indent(void) {
-   Per_Thread_Settings * settings = get_thread_settings();
-   if (settings->indent_spaces_stack_pos >= 0)
-      settings->indent_spaces_stack_pos--;
-}
-
-
-/** Empties the space-per-indentation-depth stack.
- *
- *  The effect is to reset the per-thread spaces-per-indentation-depth
- *  to its default value.
- */
-static void rpt_reset_indent_stack(void) {
-   Per_Thread_Settings * settings = get_thread_settings();
-   settings->indent_spaces_stack_pos = -1;
-}
-
-
 /** Given a logical indentation depth, returns the number of spaces
  *  of indentation to be used.
  *
@@ -658,26 +619,6 @@ void rpt_multiline(int depth, ...) {
    va_end(args);
 }
 
-
-/** Convenience function that writes multiple constant strings to the
- *  debug destination(s).
- *
- *  @param depth    logical indentation depth
- *  @param ...      pointers to constant strings,
- *                  last pointer is NULL to terminate list
- */
-static void drpt_multiline(int depth, ...) {
-   va_list args;
-   va_start(args, depth);
-   char * s = NULL;
-   while( (s = va_arg(args, char *)) != NULL) {
-      // rpt_title(s, depth);
-      xrpt_label_collect(XRPT_TRC, depth, s, NULL);
-   }
-   va_end(args);
-}
-
-
 /** Writes all strings in a GPtrArray to the current output destination
  *  and/or debug messages destinations.
  *
@@ -702,17 +643,6 @@ static void xrpt_g_ptr_array(Byte opts, int depth, GPtrArray * strings) {
 void rpt_g_ptr_array(int depth, GPtrArray * strings) {
       xrpt_g_ptr_array(XRPT_RPT, depth, strings);
 }
-
-
-/** Writes all strings in a GPtrArray to the debug destinations
- *
- * @param  depth   logical indentation depth
- * @param  strings pointer to GPtrArray of strings
- */
-static void drpt_g_ptr_array(int depth, GPtrArray * strings) {
-      xrpt_g_ptr_array(XRPT_RPT, depth, strings);
-}
-
 
 /** Writes a hex dump to the current output destination or the system log,
  *  with indentation, but without ornamentation.

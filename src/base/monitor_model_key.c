@@ -187,14 +187,6 @@ mmk_new_from_string(const char * s) {
    return result;
 }
 
-
-static bool is_valid_mmk(const char * sval) {
-   Monitor_Model_Key mmk = mmk_value_from_string(sval);
-   return mmk.defined;
-}
-
-
-
 Monitor_Model_Key *
 mmk_new_from_edid(
       Parsed_Edid * edid)
