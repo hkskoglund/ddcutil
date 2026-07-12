@@ -82,32 +82,6 @@ static bool predicate_starts_with_0(const char * simple_fn) {
 }
 
 
-static void find_class_dirs(const char * dirname,
-                     const char * simple_fn,
-                     void *       accumulator,
-                     int          depth)
-{
-    bool debug = false;
-    DBGF(debug, "Starting. dirname=%s, simple_fn=%s, accumulator=%p, depth=%d",
-          dirname, simple_fn, accumulator, depth);
-    char * subdir = g_strdup_printf("%s/%s", dirname, simple_fn);
-    GPtrArray* accum = accumulator;
-    char * result = NULL;
-    bool found = RPT_ATTR_TEXT(-1, &result, dirname, simple_fn, "class");
-    if (found) {
-       DBGF(debug, "subdir=%s has attribute class = %s. Adding.", subdir, result);
-       free(result);
-       g_ptr_array_add(accum, g_strdup(subdir));
-    }
-    else {
-       DBGF(debug, "subdir=%s does not have attribute class", subdir);
-       DBGF(debug, "Examining subdirs of %s", subdir);
-       dir_foreach(subdir, predicate_starts_with_0, find_class_dirs, accumulator, depth+1);
-    }
-    free(subdir);
-}
-
-
 static void find_class03_dirs(const char * dirname,
                        const char * simple_fn,
                        void *       accumulator,
