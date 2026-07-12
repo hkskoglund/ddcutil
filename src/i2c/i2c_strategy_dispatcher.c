@@ -226,6 +226,9 @@ Status_Errno_DDC invoke_i2c_writer(
       Byte * bytes_to_write)
 {
    bool debug = false;
+   const I2C_IO_Strategy * strategy = NULL;
+   int busno;
+   
    DBGTRC_STARTING(debug, TRACE_GROUP,
                  "fd=%d, filename=%s, slave_address=0x%02x, bytect=%d, bytes_to_write=%p -> %s",
                  fd,
@@ -236,9 +239,8 @@ Status_Errno_DDC invoke_i2c_writer(
                  hexstring_t(bytes_to_write, bytect));
 
    // n. prior to gcc 11, declaration cannot immediately follow label
-   const I2C_IO_Strategy * strategy = NULL;
 retry:
-   int busno = extract_number_after_hyphen(filename_for_fd_t(fd));
+   busno = extract_number_after_hyphen(filename_for_fd_t(fd));
    strategy = i2c_resolve_strategy(busno);
 
    if (!strategy) {
@@ -285,8 +287,9 @@ Status_Errno_DDC invoke_i2c_reader(
 
      // n. prior to gcc 11, declaration cannot immediately follow label
      const I2C_IO_Strategy * strategy = NULL;
+     int busno;
 retry:
-     int busno = extract_number_after_hyphen(filename_for_fd_t(fd));
+     busno = extract_number_after_hyphen(filename_for_fd_t(fd));
      strategy = i2c_resolve_strategy(busno);
 
      if (!strategy) {
