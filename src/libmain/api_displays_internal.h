@@ -61,11 +61,11 @@ Error_Info * validate_ddca_display_handle_erec(DDCA_Display_Handle ddca_dh, Disp
       assert(library_initialized); \
       free_thread_error_detail(); \
       Display_Handle * dh = NULL; \
-      _erec = validate_ddca_display_handle_erec(ddca_dh, &dh ); \
-      if (!_erec)  { \
-         (action); \
+      (_erec) = validate_ddca_display_handle_erec((ddca_dh), &dh); \
+      if (!(_erec)) { \
+         action; \
       } \
-   } while(0);
+   } while (0)
 
 
 const char *
