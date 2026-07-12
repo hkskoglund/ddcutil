@@ -263,7 +263,7 @@ static Bool dw_is_ddc_event(Display * dsp, XEvent * evt, XPointer arg) {
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "dsp=%p, evt=%p, arg=%p", dsp, evt, arg);
 
    bool result = false;
-   XEvent_Data * evdata = (XEvent_Data*) arg;
+   XEvent_Data * evdata = (XEvent_Data*)(void*) arg;
 
    if (evt->xany.window == evdata->msg_win &&
        evt->type == ClientMessage &&

@@ -404,7 +404,7 @@ finalize_feature(
       last_entry.value_code = 0x00;
       last_entry.value_name = NULL;
       g_array_append_val(cur_feature_values, last_entry);
-      cur_feature_metadata->sl_values = (DDCA_Feature_Value_Entry*) cur_feature_values->data;
+      cur_feature_metadata->sl_values = (DDCA_Feature_Value_Entry*)(void*) cur_feature_values->data;
    }
 
    if ( cur_feature_metadata->version_feature_flags & (DDCA_RW | DDCA_RO | DDCA_WO) )

@@ -152,8 +152,10 @@ feature_list_count_old(
 int feature_list_count(
       DDCA_Feature_List * feature_list)
 {
-   // regard the array of 32 bytes as an array of 8 4-byte unsigned integers
-   uint64_t * list2 = (uint64_t *) feature_list;
+   // copy the 32 bytes into a local uint64_t array to avoid unaligned
+   // accesses and strict-aliasing issues from casting
+   uint64_t list2[4];
+   memcpy(list2, feature_list->bytes, sizeof(list2));
    unsigned int ct = 0;
    for (int ndx = 0; ndx < 4; ndx++) {
       // clever algorithm for counting number of bits per Brian Kernihgan
