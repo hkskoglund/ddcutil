@@ -86,14 +86,6 @@ void device_xref_set_i2c_bus_scan_complete(void) {
    }
 }
 
-#ifdef UNUSED
-bool device_xref_i2c_bus_scan_complete(void) {
-   return i2c_bus_scan_complete;
-}
-#endif
-
-
-
 /** Finds an existing cross-reference entry with the specified
  *  128 byte EDID value.
  *

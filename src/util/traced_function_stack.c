@@ -73,15 +73,6 @@ void reset_current_traced_function_stack(void) {
 }
 
 
-#ifdef UNUSED
-bool suspend_traced_function_stack(bool onoff) {
-   bool old = traced_function_stack_suspended;
-   traced_function_stack_suspended = onoff;
-   return old;
-}
-#endif
-
-
 /** Reports the contents of the specified traced function stack.
  *
  *  @param stack    traced function stack to report

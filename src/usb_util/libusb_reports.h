@@ -94,9 +94,6 @@ char * class_code_title(Byte val);
 // Misc utilities
 
 char *    lookup_libusb_string(     struct libusb_device_handle * dh, int string_id);
-#ifdef UNUSED
-wchar_t * lookup_libusb_string_wide(struct libusb_device_handle * dh, int string_id);
-#endif
 
 // Report functions for libusb data structures
 

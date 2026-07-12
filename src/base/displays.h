@@ -256,11 +256,6 @@ bool          dref_eq(Display_Ref* this, Display_Ref* that);
 
 const char *  dref_get_i2c_driver(Display_Ref* dref);
 
-#ifdef UNUSED
-bool dref_set_alive(Display_Ref * dref, bool alive);
-bool dref_get_alive(Display_Ref * dref);
-#endif
-
 Display_Ref* get_dref_by_busno_or_connector(int busno, const char * connector, bool ignore_invalid);
 #define      GET_DREF_BY_BUSNO(_busno, _ignore) \
              get_dref_by_busno_or_connector(_busno,NULL, (_ignore))
@@ -303,9 +298,6 @@ void             free_display_handle(Display_Handle * dh);
 typedef Byte Display_Selection_Options;
 
 int    hiddev_name_to_number(const char * hiddev_name);
-#ifdef UNUSED
-char * hiddev_number_to_name(int hiddev_number);
-#endif
 
 /** For recording /dev/i2c and hiddev open errors */
 typedef struct {

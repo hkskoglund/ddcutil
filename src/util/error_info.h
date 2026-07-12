@@ -87,12 +87,6 @@ Error_Info * errinfo_new_with_cause(
       const char *   detail_fmt,
       ...);
 
-#ifdef UNUSED
-Error_Info * errinfo_new_chained(
-      Error_Info *   cause,
-      const char *   func);
-#endif
-
 Error_Info * errinfo_new_with_causes(
       int            status_code,
       Error_Info **  causes,
@@ -107,15 +101,6 @@ Error_Info * errinfo_new_with_causes_gptr(
       const char *   func,
       char *         detail,
       ...);
-
-#ifdef UNUSED
-Error_Info * errinfo_new_with_callee_status_codes(
-      int            status_code,
-      int *          callee_status_codes,
-      int            callee_status_code_ct,
-      const char *   callee_func,
-      const char *   func);
-#endif
 
 void errinfo_add_cause(
       Error_Info *   erec,

@@ -77,44 +77,8 @@ typedef struct {
 } Failsim_Result;
 
 Failsim_Result fsim_check_failure(const char * fn, const char * funcname);
-
-#ifdef UNUSED
-#ifdef ENABLE_FAILSIM
-#define FAILSIM \
-   do { \
-      Failsim_Result __rcsim = fsim_check_failure(__FILE__, __func__); \
-      if (__rcsim.force_failure)        \
-         return __rcsim.failure_value;  \
-   } while(0);
-
-#define FAILSIM_EXT(__addl_cmds) \
-   do { \
-      Failsim_Result __rcsim = fsim_check_failure(__FILE__, __func__); \
-      if (__rcsim.force_failure) {      \
-         __addl_cmds;     \
-         return __rcsim.failure_value;  \
-      } \
-   } while(0);
-#else
-#define FAILSIM
-#define FAILSIM_EXT(__addl_cmds)
-#endif
-#endif
-
 bool        fsim_bool_injector(bool status, const char * fn, const char * func);
 int         fsim_int_injector(int status, const char * fn, const char * func);
 Error_Info* fsim_errinfo_injector(Error_Info* status, const char * fn, const char * func);
-
-#ifdef UNUSED
-#ifdef ENABLE_FAILSIM
-#define INJECT_BOOL_ERROR(status)    fsim_bool_injector(status, __FILE__, __func__)
-#define INJECT_INT_ERROR(status)     fsim_int_injector(status, __FILE__, __func__)
-#define INJECT_ERRINFO_ERROR(status) fsim_errinfo_injector(status, __FILE__, __func__)
-#else
-#define INJECT_BOOL_ERROR(status)  status
-#define INJECT_INT_ERROR(status)   status
-#define INJECT_ERRINFO_ERROR(status) status
-#endif
-#endif
 
 #endif /* FAILSIM_H_ */

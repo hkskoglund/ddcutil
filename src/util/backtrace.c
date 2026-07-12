@@ -17,15 +17,6 @@
 #include <syslog.h>
 #include <unistd.h>
 
-#ifdef UNUSED
-#ifdef TARGET_BSD
-#include <pthread_np.h>
-#else
-#include <sys/types.h>
-#include <sys/syscall.h>
-#include <syslog.h>
-#endif
-#endif
 /** \endcond */
 
 #include "string_util.h"

@@ -457,47 +457,6 @@ get_version_sensitive_sl_values(
    return result;
 }
 
-#ifdef UNUSED
-DDCA_Feature_Value_Entry *
-get_highest_version_sl_values(
-       VCP_Feature_Table_Entry *  vfte)
-{
-   bool debug = false;
-
-   DDCA_MCCS_Version_Id version_found = DDCA_MCCS_VNONE;
-
-   DDCA_Feature_Value_Entry * result = vfte->v22_sl_values;
-   if (result)
-      version_found = DDCA_MCCS_V22;
-   else {
-      result = vfte->v30_sl_values;
-      if (result)
-         version_found = DDCA_MCCS_V30;
-
-      else {
-         result = vfte->v21_sl_values;
-         if (result)
-            version_found = DDCA_MCCS_V21;
-         else {
-            result = vfte->default_sl_values;
-            if (result)
-               version_found = DDCA_MCCS_V20;
-         }
-      }
-   }
-
-   if (debug) {
-      if (result)
-         DBGMSG("Feature = 0x%02x, Returning sl value list for version %s",
-                vfte->code, format_vcp_version_id(version_found));
-      else
-         DBGMSG("Feature = 0x%02x, No SL value table found", vfte->code);
-   }
-   return result;
-}
-#endif
-
-
 /** Returns the version specific feature name from a feature table entry.
  *
  *  @param  vfte          feature table entry
@@ -978,46 +937,6 @@ vcp_get_feature_table_entry(int ndx) {
    assert( 0 <= ndx && ndx < vcp_feature_code_count);
    return &vcp_code_table[ndx];
 }
-
-
-#ifdef UNUSED
-VCP_Feature_Table_Entry *
-vcp_create_dynamic_feature(
-      DDCA_Vcp_Feature_Code   id,
-      DDCA_Feature_Metadata * dynamic_metadata)
-{
-   bool debug = false;
-   DBGMSF(debug, "Starting. id=0x%02x", id);
-   VCP_Feature_Table_Entry * pentry = vcp_new_feature_table_entry(id);
-   pentry->v20_name = dynamic_metadata->feature_name;
-   pentry->desc = dynamic_metadata->feature_desc;
-
-   pentry->v20_flags = dynamic_metadata->feature_flags;
-   if (pentry->v20_flags & DDCA_SIMPLE_NC) {
-      if (dynamic_metadata->sl_values) {
-         // WRONG needs to a function that can find the lookup table
-         pentry->nontable_formatter = format_feature_detail_sl_lookup;
-           //   dyn_format_nontable_feature_detail
-         pentry->default_sl_values = dynamic_metadata->sl_values;   // need to copy?
-      }
-      else {
-         pentry->nontable_formatter = format_feature_detail_sl_byte;
-      }
-   }
-   else if (pentry->v20_flags & DDCA_STD_CONT) {
-      pentry->nontable_formatter = format_feature_detail_standard_continuous;
-   }
-   else {
-      // 3/2018: complex cont may not work for API callers
-      pentry->nontable_formatter = format_feature_detail_debug_bytes;
-   }
-   pentry->vcp_global_flags = DDCA_SYNTHETIC_VCP_FEATURE_TABLE_ENTRY;   // indicates caller should free
-   pentry->vcp_global_flags |= DDCA_USER_DEFINED;
-   DBGMSF(debug, "Done");
-   return pentry;
-}
-#endif
-
 
 /* Creates a dummy VCP feature table entry for a feature code.
  * It is the responsibility of the caller to free this memory.

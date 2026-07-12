@@ -15,21 +15,6 @@
 #include "util/edid.h"
 #include "base/status_code_mgt.h"
 
-#ifdef UNUSED
-#define REPORT_IOCTL_ERROR_AND_QUIT(_ioctl_name, _rc) \
-   do { \
-         printf("(%s) ioctl(%s) returned %d (0x%08x), errno=%d: %s\n", \
-                __func__, \
-                _ioctl_name, \
-                _rc, \
-                _rc, \
-                errno, \
-                strerror(errno) \
-               ); \
-         ddc_abort(errno); \
-   } while(0)
-#endif
-
 /* Describes a USB connected monitor.  */
 #define USB_MONITOR_INFO_MARKER "UMNF"
 typedef struct usb_monitor_info {

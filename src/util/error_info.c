@@ -477,26 +477,6 @@ errinfo_new_with_cause(
 }
 
 
-#ifdef UNUSED
-/** Creates a new #Error_Info instance, including a reference to another
- *  instance that is the cause of the current error.  The status code
- *  of the new instance is the same as that of the referenced instance.
- *
- *  \param  cause pointer to another #Error_Info that is included as a cause
- *  \param  func  name of function creating new instance
- *  \return pointer to new instance
- */
-Error_Info * errinfo_new_chained(
-      Error_Info * cause,
-      const char * func)
-{
-   VALID_ERROR_INFO_PTR(cause);
-   Error_Info * erec = errinfo_new_with_cause(cause->status_code, cause, func);
-   return erec;
-}
-#endif
-
-
 /** Creates a new #Error_Info instance with a collection of
  *  instances specified as the causes.
  *
@@ -561,41 +541,6 @@ Error_Info * errinfo_new_with_causes_gptr(
    DBGF(debug, "Returning: %p", (void*) result);
    return result;
 }
-
-
-#ifdef UNUSED
-
-// For creating a new Ddc_Error when the called functions
-// return status codes not Ddc_Errors.
-
-
-/** Creates a new #Error_Info instance, including references to multiple
- *  status codes from called functions that contribute to the current error.
- *  Each of the callee status codes is wrapped in a synthesized #Error_Info
- *  instance that is included as a cause.
- *
- *  \param  status_code
- *  \param  callee_status_codes    array of status codes
- *  \param  callee_status_code_ct  number of status codes in **callee_status_codes**
- *  \param  callee_func            name of function that returned **callee** status codes
- *  \param  func                   name of function generating new #Error_Info
- *  \return pointer to new instance
- */
-Error_Info * errinfo_new_with_callee_status_codes(
-      int    status_code,
-      int *  callee_status_codes,
-      int                   callee_status_code_ct,
-      const char *          callee_func,
-      const char *          func)
-{
-   Error_Info * result = errinfo_new(status_code, func);
-   for (int ndx = 0; ndx < callee_status_code_ct; ndx++) {
-      Error_Info * cause = errinfo_new(callee_status_codes[ndx],callee_func);
-      errinfo_add_cause(result, cause);
-   }
-   return result;
-}
-#endif
 
 
 //

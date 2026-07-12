@@ -121,20 +121,6 @@ const char * io_event_name(IO_Event_Type event_type) {
 }
 
 
-#ifdef UNUSED
-int max_event_name_length(void) {
-   int result = 0;
-   int ndx = 0;
-   for (;ndx < IO_EVENT_TYPE_CT; ndx++) {
-      int curval = strlen(io_event_stats[ndx].name);
-      if (curval > result)
-         result = curval;
-   }
-   return result;
-}
-#endif
-
-
 static int total_io_event_count(void) {
    int total = 0;
    size_t ndx = 0;
@@ -142,17 +128,6 @@ static int total_io_event_count(void) {
       total += io_event_stats[ndx].call_count;
    return total;
 }
-
-
-#ifdef UNUSED
-uint64_t total_io_event_nanosec(void) {
-   uint64_t total = 0;
-   int ndx = 0;
-   for (;ndx < IO_EVENT_TYPE_CT; ndx++)
-      total += io_event_stats[ndx].call_nanosec;
-   return total;
-}
-#endif
 
 
 // No effect on program logic, but makes debug messages easier to scan

@@ -143,44 +143,6 @@ GPtrArray * get_i2c_smbus_devices_using_udev(void) {
 }
 #endif
 
-
-#ifdef UNUSED
-/** Given a specified I2C bus number, checks a list of I2C device
- *  summaries to see if it is the bus number of a SMBUS device.
- *
- *  \param  summaries    array of Udev_Device_Summary
- *  \param  sbusno       I2C bus number, as string
- *
- *  \return  **true** if the number is that of an SMBUS device, **false* if not
- */
-bool
-is_smbus_device_summary(GPtrArray * summaries, char * sbusno) {
-   bool debug = false;
-   char devname [10];
-   snprintf(devname, sizeof(devname), "i2c-%s", sbusno);
-   // DBGMSF(debug, "sbusno=|%s|, devname=|%s|", sbusno, devname);
-   if (debug)
-      printf("(%s) sbusno=|%s|, devname=|%s|\n", __func__, sbusno, devname);
-   bool result = false;
-   for (int ndx = 0; ndx < summaries->len; ndx++) {
-      Udev_Device_Summary * summary = g_ptr_array_index(summaries, ndx);
-      if ( streq(summary->sysname, devname) &&
-           str_starts_with(summary->sysattr_name, "SMBus") )
-      {
-         result = true;
-         break;
-      }
-   }
-   // DBGMSF(debug, "Returning: %s", bool_repr(result), result);
-   if (debug)
-      printf("(%s) Returning: %s", __func__, bool_repr(result));
-   return result;
-}
-#endif
-
-
-
-
 /** Gets the bus numbers of I2C devices reported by UDEV,
  *  optionally filtered by the sys attribute name (e.g. to eliminate SMBus devices).
  *

@@ -84,30 +84,6 @@ extern void drmFreeDevice(drmDevicePtr *device);
 #endif
 
 
-#ifdef UNUSED
-// can't find basename, roll our own
-char * basename0(char * fn) {
-   char * result = NULL;
-   if (fn) {
-      int l = strlen(fn);
-      if (l == 0)
-         result = fn;
-      else {
-         char * p = fn+(l-1);
-         while (*p != '/') {
-            if (p == fn) {
-               break;
-            }
-            p--;
-         }
-         result = (p == fn) ? p : p+1;
-      }
-   }
-   return result;
-}
-#endif
-
-
 static void report_drmVersion(drmVersion * vp, int depth) {
    rpt_vstring(depth, "Version:     %d.%d.%d",
                       vp->version_major, vp->version_minor, vp->version_patchlevel);

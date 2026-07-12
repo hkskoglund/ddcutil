@@ -337,30 +337,6 @@ static Status_Code_Info * find_errno_description(int errnum) {
    return result;
 }
 
-
-#ifdef UNUSED
-static char dummy_errno_description[WORKBUF_SIZE];
-static Status_Code_Info dummy_errno_desc;
-
-// n. returned value is valid only until next call
-Status_Code_Info * create_dynamic_errno_info(int errnum) {
-   Status_Code_Info * result = &dummy_errno_desc;
-   result->code = errnum;
-   result->name = NULL;
-
-   // would be simpler to use strerror_r(), but the return value of
-   // that function depends on compiler switches.
-   char * s = strerror(errnum);  // generates an unknown code message for unrecognized errnum
-   int sz = sizeof(dummy_errno_description);
-   strncpy(dummy_errno_description, s, sz);
-   dummy_errno_description[sz-1] = '\0';    // ensure trailing null in case strncpy truncated
-   result->description = dummy_errno_description;
-
-   return result;
-}
-#endif
-
-
 /** Simple call to get a description string for a Linux errno value.
  *
  *  For use in specifically reporting an unmodulated Linux error number.

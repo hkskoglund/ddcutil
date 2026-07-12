@@ -300,20 +300,6 @@ bool dbgtrc_returning_string(
    TRACED_ASSERT( ( (_cond1) && (_cond2) ) || ( !(_cond1) && !(_cond2) ) )
 #endif
 
-#ifdef UNUSED
-#define TRACED_ABORT(_assertion) \
-   do { \
-      int line = __LINE__;  \
-      dbgtrc(true, __func__, __LINE__, __FILE__,   \
-                   "Assertion failed: \"%s\" in file %s at line %d",  \
-                   #_assertion, __FILE__,  __LINE__);   \
-      syslog(LOG_ERR, "Assertion failed: \"%s\" in file %s at line %d",  \
-                      #_assertion, __FILE__,  __LINE__);   \
-      __assert_fail(#_assertion, __FILE__, line, __func__); \
-   } while (0)
-#endif
-
-
 #define CLOSE_W_ERRMSG(_fd) \
    do \
    { \
@@ -344,11 +330,6 @@ bool dbgtrc_returning_string(
     dbgtrc( (debug_flag) ? DDCA_TRC_ALL : (trace_group), DBGTRC_OPTIONS_NONE, \
             __func__, __LINE__, __FILE__, format, ##__VA_ARGS__)
 
-#ifdef UNUSED
-#define DBGTRC_SYSLOG(debug_flag, trace_group, format, ...) \
-    dbgtrc( (debug_flag) ? DDCA_TRC_ALL : (trace_group), DBGTRC_OPTIONS_SYSLOG, \
-            __func__, __LINE__, __FILE__, format, ##__VA_ARGS__)
-#endif
 
 #define DBGTRC_STARTING(debug_flag, trace_group, format, ...) \
    do { \
@@ -614,17 +595,6 @@ void program_logic_error(
    program_logic_error(__func__, __LINE__, __FILE__, format, ##__VA_ARGS__)
 
 void set_default_thread_output_settings(FILE * fout, FILE * ferr);
-
-#ifdef UNUSED
-void core_errmsg_emitter(
-      GPtrArray*   errmsgs,
-      GPtrArray *  errinfo_accum,
-      bool         verbose,
-      int          rc,
-      const char * func,
-      const char * msg, ...);
-#endif
-
 
 //
 // Use of system log

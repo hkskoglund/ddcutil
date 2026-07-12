@@ -70,44 +70,6 @@ bool fn_any(const char * filename, const char * ignore) {
 // *** Common Functions
 //
 
-#ifdef UNUSED
-static
-void add_video_device_to_array(
-      const char * dirname,     //
-      const char * fn,
-      void *       data,
-      int          depth)
-{
-   bool debug = false;
-   DBGMSF(debug, "dirname=%s, fn=%s", dirname, fn);
-   GPtrArray* accumulator = (GPtrArray*) data;
-   char * s = g_strdup_printf("%s/%s", dirname, fn);
-   g_ptr_array_add(accumulator, s);
-   // RPT_ATTR_TEXT(    1, NULL, dirname, fn, "class");
-   // RPT_ATTR_REALPATH(1, NULL, dirname, fn, "driver");
-}
-
-
-/** Gets all sysfs devices with class video device, i.e. x03
- *
- *  @return array of fully qualified device paths
- */
-GPtrArray * get_sys_video_devices(void) {
-   bool debug = false;
-   GPtrArray * video_devices = g_ptr_array_new_with_free_func(g_free);
-   DBGTRC_STARTING(debug, TRACE_GROUP, "video_devices=%p", video_devices);
-
-   dir_filtered_ordered_foreach("/sys/bus/pci/devices",
-                       has_class_display,      // filter function
-                       NULL,                    // ordering function
-                       add_video_device_to_array,
-                       video_devices,                    // accumulator
-                       -1);
-   DBGTRC_DONE(debug, TRACE_GROUP,"Returning array with %d video devices", video_devices->len);
-   return video_devices;
-}
-#endif
-
 
 //
 // Extract bus numbers, connetor_id, and name from card-connector directories
@@ -1275,61 +1237,6 @@ get_i2c_sysfs_driver_by_busno(int busno) {
    return driver_name;
 }
 
-
-#ifdef UNUSED
-/** Gets the name of the driver for a /dev/i2c-N device,
- *  i.e. the basename of /sys/bus/i2c/devices/i2c-n/device/driver/module
- *
- *  \param  device_name   e.g. /dev/i2c-n
- *  \return newly allocated string containing driver name
- *          NULL if not found
- *
- *  \remark
- *  Caller is responsible for freeing returned value
- */
-char *
-get_i2c_sysfs_driver_by_device_name(char * device_name) {
-   bool debug = false;
-   if (debug)
-      printf("(%s) Starting. device_name = %s", __func__, device_name);
-   char * driver_name = NULL;
-   int busno = extract_number_after_hyphen(device_name);
-   if (busno >= 0) {
-      driver_name = get_i2c_sysfs_driver_by_busno(busno);
-   }
-   if (debug)
-      printf("(%s) Done. Returning: %s", __func__, driver_name);
-   return driver_name;
-}
-#endif
-
-
-#ifdef UNUSED
-/** Gets the name of the driver for a /dev/i2c-N device, specified by its file descriptor.
- *  i.e. the basename of /sys/bus/i2c/devices/i2c-n/device/driver/module
- *
- *  \param  fd   file descriptor
- *  \return newly allocated string containing driver name
- *          NULL if not found
- *
- *  \remark
- *  Caller is responsible for freeing returned value
- */
-char *
-get_i2c_sysfs_driver_by_fd(int fd) {
-   bool debug = false;
-   char * driver_name = NULL;
-   int busno = extract_number_after_hyphen(filename_for_fd_t(fd));
-   if (busno >= 0) {
-      driver_name = get_i2c_sysfs_driver_by_busno(busno);
-   }
-   if (debug)
-      printf("(%s) fd=%d, returning %s\n", __func__, fd, driver_name);
-   return driver_name;
-}
-#endif
-
-
 /** Gets the class of an I2C device,
  *  i.e. /sys/bus/i2c/devices/i2c-n/device/class
  *  or related adapter paths reachable through sysfs symlinks.
@@ -1599,7 +1506,4 @@ void init_i2c_sysfs_base(void) {
    RTTI_ADD_FUNC(sysfs_connector_directories_exist);
    RTTI_ADD_FUNC(sysfs_find_adapter);
    RTTI_ADD_FUNC(sysfs_is_ignorable_i2c_device);
-#ifdef UNUSED
-   RTTI_ADD_FUNC(get_sys_video_devices);
-#endif
 }

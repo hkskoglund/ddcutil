@@ -202,31 +202,6 @@ char * lookup_libusb_string(struct libusb_device_handle * dh, int string_id) {
    return libusb_string_buffer;
 }
 
-#ifdef UNUSED
-// unused, and requires include of wchar.h
-wchar_t libusb_string_buffer_wide[LIBUSB_STRING_BUFFER_SIZE];
-
-wchar_t * lookup_libusb_string_wide(struct libusb_device_handle * dh, int string_id) {
-   int rc = libusb_get_string_descriptor(
-               dh,
-               string_id,
-               33,         // US English
-               (unsigned char *) libusb_string_buffer_wide,  // N. CAST
-               LIBUSB_STRING_BUFFER_SIZE);
-   if (rc < 0) {
-        REPORT_LIBUSB_ERROR("libusb_get_string_descriptor_wide",  rc, LIBUSB_CONTINUE);
-        wcscpy(libusb_string_buffer_wide, L"<Unknown string>");
-   }
-   else {
-      // printf("(%s) rc=%d, wcslen(libusb_string_buffer_wide)=%d, strlen=%d\n",
-      //       __func__, rc, wcslen(libusb_string_buffer_wide), strlen(libusb_string_buffer_wide) );
-      // assert(rc == wcslen(libusb_string_buffer));
-
-   }
-   return (wchar_t *) libusb_string_buffer;
-}
-#endif
-
 
 // from lsusb.c
 /* ---------------------------------------------------------------------- */

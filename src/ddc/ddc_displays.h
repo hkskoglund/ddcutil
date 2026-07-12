@@ -45,9 +45,6 @@ GPtrArray *  ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc);
 void         ddc_ensure_displays_detected(void);
 void         ddc_discard_detected_displays(void);
 bool         ddc_displays_already_detected(void);
-#ifdef UNUSED
-Display_Ref* detect_display_by_businfo(I2C_Bus_Info * businfo);
-#endif
 DDCA_Status  ddc_enable_usb_display_detection(bool onoff);
 bool         ddc_is_usb_display_detection_enabled(void);
 void         dbgrpt_bus_open_errors(GPtrArray * open_errors, int depth);

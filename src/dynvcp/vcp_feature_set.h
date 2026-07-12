@@ -47,20 +47,6 @@ create_vcp_feature_set_from_feature_set_ref(
    Feature_Set_Flags       flags);
  //  bool                    force);
 
-
-
-#ifdef UNUSED
-VCP_Feature_Set * create_single_feature_set_by_vcp_entry(VCP_Feature_Table_Entry * vcp_entry);
-VCP_Feature_Set * create_single_feature_set_by_hexid(Byte id, bool force);
-void replace_vcp_feature_set_entry(
-      VCP_Feature_Set * feature_set,
-      unsigned          index,
-      VCP_Feature_Table_Entry * new_entry);
-VCP_Feature_Subset get_feature_set_subset_id(VCP_Feature_Set * feature_set);
-void filter_feature_set(VCP_Feature_Set * fset, VCP_Feature_Set_Filter_Func func);
-DDCA_Feature_List feature_list_from_feature_set(VCP_Feature_Set * feature_set);
-#endif
-
 void init_vcp_feature_set(void);
 
 #endif /* VCP_FEATURE_SET_H_ */

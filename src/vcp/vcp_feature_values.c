@@ -204,15 +204,6 @@ void free_single_vcp_value(DDCA_Any_Vcp_Value * vcp_value) {
    DBGMSF(debug, "Done");
 }
 
-
-#ifdef UNUSED
-// wrap free_single_vcp_value() in signature of GDestroyNotify()
-void free_single_vcp_value_func(gpointer data) {
-   free_single_vcp_value((DDCA_Any_Vcp_Value *) data);
-}
-#endif
-
-
 /** Creates a #DDCA_Any_Vcp_Value from the individual field values.
  *
  *  @param  feature_code
@@ -313,37 +304,6 @@ create_single_vcp_value_by_parsed_vcp_response(
    }
    return valrec;
 }
-
-
-#ifdef UNUSED
-// temp for aid in conversion
-
-Parsed_Vcp_Response * single_vcp_value_to_parsed_vcp_response(
-      DDCA_Any_Vcp_Value * valrec) {
-   Parsed_Vcp_Response * presp = calloc(1, sizeof(Parsed_Vcp_Response));
-   presp->response_type = valrec->value_type;
-   if (valrec->value_type == DDCA_NON_TABLE_VCP_VALUE) {
-      presp->non_table_response = calloc(1, sizeof(Parsed_Nontable_Vcp_Response));
-      // presp->non_table_response->cur_value = VALREC_CUR_VAL(valrec);
-      // presp->non_table_response->max_value = VALREC_MAX_VAL(valrec);
-      presp->non_table_response->mh  = valrec->val.c_nc.mh;
-      presp->non_table_response->ml  = valrec->val.c_nc.ml;
-      presp->non_table_response->sh  = valrec->val.c_nc.sh;
-      presp->non_table_response->sl  = valrec->val.c_nc.sl;
-      presp->non_table_response->supported_opcode = true;
-      presp->non_table_response->valid_response = true;
-      presp->non_table_response->vcp_code = valrec->opcode;
-   }
-   else {
-      assert(valrec->value_type == DDCA_TABLE_VCP_VALUE);
-      Buffer * buf2 = buffer_new(valrec->val.t.bytect, __func__);
-      buffer_put(buf2, valrec->val.t.bytes, valrec->val.t.bytect);
-      buffer_free(buf2,__func__);
-   }
-   return presp;
-}
-#endif
-
 
 Nontable_Vcp_Value * single_vcp_value_to_nontable_vcp_value(DDCA_Any_Vcp_Value * valrec) {
    bool debug = false;

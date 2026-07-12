@@ -104,13 +104,6 @@ dsa2_set_average_tries_upper_bound(DDCA_Sleep_Multiplier avg_tries) {
 // Utility Functions
 //
 
-#ifdef UNUSED
-int dpath_busno(DDCA_IO_Path dpath) {
-   assert(dpath.io_mode == DDCA_IO_I2C);
-   return        dpath.path.i2c_busno;
-}
-#endif
-
 
 //
 // Successful Invocation Struct
@@ -523,28 +516,6 @@ dsa2_get_results_table_by_busno(int busno, bool create_if_not_found) {
    DBGTRC_RET_STRUCT(debug, TRACE_GROUP, "Results_Table", dbgrpt_results_table, rtable);
    return rtable;
 }
-
-
-#ifdef UNUSED
-// static
-void set_multiplier(Results_Table * rtable, Sleep_Multiplier multiplier) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "multiplier=%7.3f", multiplier);
-   rtable->cur_step = dsa2_multiplier_to_step(multiplier);
-   DBGTRC_DONE(debug, TRACE_GROUP, "Set cur_step=%d", initial_step);
-}
-
-
-void
-dsa2_set_multiplier_by_path(DDCA_IO_Path dpath, Sleep_Multiplier multiplier) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "dpath=%s, multiplier=%7.3f", dpath_repr_t(&dpath), multiplier);
-   Results_Table * rtable = dsa2_get_results_table_by_busno(dpath_busno(dpath));
-   rtable->cur_step = dsa2_multiplier_to_step(multiplier);
-   DBGTRC_DONE(debug, TRACE_GROUP, "Set cur_step=%d", initial_step);
-}
-#endif
-
 
 /** Given a floating point multiplier value, return the index of the step
  *  with the greatest value less than the value specified.
@@ -1054,20 +1025,6 @@ void dsa2_report_internal(Results_Table * rtable, int depth) {
    rpt_vstring(d1, "Retryable Failures: %3d", rtable->retryable_failure_ct);
    rpt_vstring(d1, "Latest avg tryct:  %4.1f", rtable->latest_avg_tryct_10/10.0);
 }
-
-
-#ifdef UNUSED
-void dsa2_report_internal_all(int depth) {
-   int d1 = depth+1;
-   rpt_label(depth, "Dynamic Sleep Adjustment (algorithm 2)");
-   for (int busno = 0; busno <= I2C_BUS_MAX; busno++) {
-      Results_Table * rtable = dsa2_get_results_table_by_busno(busno, false);
-      if (rtable)
-         dsa2_report_internal(rtable, d1);
-   }
-}
-#endif
-
 
 //
 // Persistent Statistics

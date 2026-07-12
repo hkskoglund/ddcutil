@@ -38,14 +38,6 @@ int    ini_file_load(
            GPtrArray*        errmsgs,
            Parsed_Ini_File** ini_file_loc);
 
-#ifdef UNUSED
-
-bool ini_file_validate(Parsed_Ini_File *            parsed_ini_file,
-                       Ini_Valid_Section_Key_Pair   valid_segment_key_pairs[],
-                       int                          kvp_ct,
-                       GPtrArray *                  errmsgs);
-#endif
-
 char * ini_file_get_value(
            Parsed_Ini_File * ini_file,
            const char *      segment,

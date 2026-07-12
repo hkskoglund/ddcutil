@@ -245,29 +245,6 @@ monitor_model_key_eq(
    return result;
 }
 
-
-#ifdef UNUSED
-Monitor_Model_Key *
-monitor_model_key_undefined_new() {
-   Monitor_Model_Key * result = calloc(1, sizeof(Monitor_Model_Key));
-   // memcpy(result->marker, MONITOR_MODEL_KEY_MARKER, 4);
-   return result;
-}
-
-// needed at API level?
-Monitor_Model_Key
-monitor_model_key_assign(Monitor_Model_Key old) {
-   return old;
-}
-
-bool monitor_model_key_is_defined(Monitor_Model_Key mmk) {
-   // DDCA_Monitor_Model_Key undefined = monitor_model_key_undefined_value();
-   // bool result = monitor_model_key_eq(mmk, undefined);
-   return mmk.defined;
-}
-#endif
-
-
 /** Returns a string form of a Monitor_Model_Key, suitable for use as an
  *  identifier in file names, hash keys, etc.
  *

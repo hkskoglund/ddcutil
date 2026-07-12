@@ -113,27 +113,6 @@ bye:
    return loc;
 }
 
-
-#ifdef UNUSED
-bool is_eizo_monitor(int fd) {
-   bool debug = false;
-   bool result = false;
-   struct hiddev_devinfo dev_info;
-   int rc = ioctl(fd, HIDIOCGDEVINFO, &dev_info);
-   if (rc != 0) {
-      REPORT_IOCTL_ERROR("HIDIOCGDEVINFO", rc);
-      goto bye;
-   }
-   if (dev_info.vendor == 0x056d && dev_info.product == 0x0002)
-      result = true;
-
-bye:
-   DBGMSF(debug, "Returning %s", bool_repr(result));
-   return result;
-}
-#endif
-
-
 /* Gets the model and serial number of an Eizo monitor using an Eizo specific report.
  *
  * Finds the specific report, then reads it.

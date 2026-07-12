@@ -136,63 +136,6 @@ dyn_create_dynamic_feature_from_dfr_metadata(Dyn_Feature_Metadata * dfr_metadata
    return dfm;
 }
 
-#ifdef UNUSED
-static Dyn_Feature_Metadata *
-dyn_create_feature_metadata_from_vcp_feature_table_entry(
-      VCP_Feature_Table_Entry * pentry,
-      DDCA_MCCS_Version_Spec    vspec)
-{
-   Display_Feature_Metadata * dfm =
-     extract_version_feature_info_from_feature_table_entry(pentry, vspec, /*version_sensitive*/ true);
-
-   if (pentry->vcp_global_flags & DDCA_SYNTHETIC_VCP_FEATURE_TABLE_ENTRY)
-      free_synthetic_vcp_entry(pentry);
-
-   Dyn_Feature_Metadata * meta = dfm_to_ddca_feature_metadata(dfm);
-   dfm_free(dfm);
-   return meta;
-}
-#endif
-
-
-#ifdef UNUSED
-Display_Feature_Metadata *
-dyn_create_dynamic_feature_from_vcp_feature_table_entry_dfm(
-      VCP_Feature_Table_Entry * vfte, DDCA_MCCS_Version_Spec vspec)
-{
-   assert(vfte);
-   bool debug = false;
-   DBGMSF(debug, "Starting. id=0x%02x", vfte->code);
-   // Internal_Feature_Metadata * ifm = calloc(1, sizeof(Internal_Feature_Metadata));
-   Dyn_Feature_Metadata * meta = dyn_create_feature_metadata_from_vcp_feature_table_entry(vfte, vspec);
-   Display_Feature_Metadata * dfm = dfm_from_dyn_feature_metadata(meta);
-   free_ddca_feature_metadata(meta);
-   free(meta);
-
-   if (dfm->version_feature_flags & DDCA_SIMPLE_NC) {
-      if (dfm->sl_values)
-         dfm->nontable_formatter_sl = dyn_format_feature_detail_sl_lookup;
-      else
-         dfm->nontable_formatter = format_feature_detail_sl_byte;
-   }
-   else if (dfm->version_feature_flags & DDCA_STD_CONT)
-      dfm->nontable_formatter = format_feature_detail_standard_continuous;
-   else if (dfm->version_feature_flags & DDCA_TABLE)
-      dfm->table_formatter = default_table_feature_detail_function;
-   else
-      dfm->nontable_formatter = format_feature_detail_debug_bytes;
-
-   // pentry->vcp_global_flags = DDCA_SYNTHETIC;   // indicates caller should free
-   // pentry->vcp_global_flags |= DDCA_USER_DEFINED;
-   assert(dfm);
-   if (debug || IS_TRACING()) {
-      DBGMSF(debug, "Done.  Returning: %p", dfm);
-      dbgrpt_display_feature_metadata(dfm, 1);
-   }
-   return dfm;
-}
-#endif
-
 static Dyn_Feature_Set *
 dyn_create_feature_set1(
       VCP_Feature_Subset   subset_id,
@@ -736,60 +679,6 @@ create_vcp_feature_set_from_feature_set_ref(
 }
 
 
-
-#ifdef UNUSED
-Dyn_Feature_Set *
-dyn_create_single_feature_set_by_hexid2(
-      DDCA_Vcp_Feature_Code  feature_code,
-      DDCA_Display_Ref       display_ref,
-      bool                  force)
-{
-   bool debug = false;
-   DBGMSF(debug, "feature_code=0x%02x, display_ref=%s, force=%s",
-                 feature_code, dref_repr_t(display_ref), sbool(force));
-   Display_Ref * dref = (Display_Ref *) display_ref;
-   assert( dref && memcmp(dref->marker, DISPLAY_REF_MARKER, 4) == 0);
-
-   Dyn_Feature_Set * result = calloc(1, sizeof(Dyn_Feature_Set));
-   memcpy(result->marker, DYN_FEATURE_SET_MARKER, 4);
-   result->dref = dref;
-   result->subset = VCP_SUBSET_SINGLE_FEATURE;
-   result->members_dfm = g_ptr_array_new();
-   Display_Feature_Metadata *  dfm = NULL;
-   if (dref->dfr) {
-      Dyn_Feature_Metadata * feature_metadata  =
-         dyn_get_dynamic_feature_metadata(dref->dfr, feature_code);
-      if (feature_metadata) {
-         dfm = dyn_create_dynamic_feature_from_dfr_metadata(feature_metadata);
-      }
-   }
-
-   if (!dfm) {
-      VCP_Feature_Table_Entry* vcp_entry = NULL;
-       if (force)
-          vcp_entry = vcp_find_feature_by_hexid_w_default(feature_code);
-       else
-          vcp_entry = vcp_find_feature_by_hexid(feature_code);
-       if (vcp_entry)
-          dfm = dyn_create_dynamic_feature_from_vcp_feature_table_entry_dfm(
-                   vcp_entry,
-                   get_vcp_version_by_dref(dref) );
-                   // dref->vcp_version);
-   }
-
-   if (dfm)
-      g_ptr_array_add(result->members_dfm, dfm);
-
-   else {
-      // free_dyn_feature_set(result)   ??
-      // result = NULL  ??
-   }
-
-   DBGMSF(debug, "Done. Returning %p", result);
-   return result;
-}
-#endif
-
 // replaces
 // VCP_Feature_Table_Entry * get_feature_set_entry(VCP_Feature_Set feature_set, unsigned index);
 
@@ -819,36 +708,6 @@ dyn_get_feature_set_size(
    int result = feature_set->members_dfm->len;
    return result;
 }
-
-#ifdef UNUSED
-Dyn_Feature_Set *
-dyn_create_feature_set_from_feature_set_ref2(
-   Feature_Set_Ref *       fsref,
-   DDCA_Display_Ref        dref,
-   Feature_Set_Flags       flags)
-{
-   bool debug = false;
-   DBGTRC(debug, TRACE_GROUP, "Starting. fsref=%s, dref=%s, flags=%s",
-          fsref_repr_t(fsref), dref_repr_t(dref), interpret_feature_flags_t(flags));
-
-   Dyn_Feature_Set* result = NULL;
-   if (fsref->subset == VCP_SUBSET_SINGLE_FEATURE) {
-      // iftests within function
-      result = dyn_create_single_feature_set_by_hexid2(fsref->specific_feature, dref, flags & FSF_FORCE);
-   }
-   else {
-      result = dyn_create_feature_set(fsref->subset, dref, flags);
-   }
-
-   if (debug || IS_TRACING()) {
-      DBGMSG("Returning VCP_Feature_Set %p",  result);
-      if (result)
-         dbgrpt_dyn_feature_set(result, true, 1);
-   }
-   return result;
-}
-#endif
-
 
 void init_dyn_feature_set(void) {
    RTTI_ADD_FUNC(dyn_create_feature_set);

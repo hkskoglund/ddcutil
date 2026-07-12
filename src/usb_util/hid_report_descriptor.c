@@ -116,14 +116,6 @@ static void free_parsed_hid_collection(Parsed_Hid_Collection * phc) {
    }
 }
 
-#ifdef UNUSED
-// wrap free_parsed_hid_collection() in signature of GDestroyNotify()
-void free_parsed_hid_collection_func(gpointer data) {
-   free_parsed_hid_collection((Parsed_Hid_Collection *) data);
-}
-#endif
-
-
 
 void free_parsed_hid_descriptor(Parsed_Hid_Descriptor * phd) {
    if (phd) {
@@ -727,15 +719,7 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
                Maximum extents are equal to 0 then they will revert to their default
                interpretation.
              */
-#ifdef WRONG
-            // see section 6.2.2.7 for correct algorithm
-            hf->physical_minimum = (cur_globals->physical_minimum)
-                                       ? cur_globals->physical_minimum
-                                       : cur_globals->logical_minimum;
-            hf->physical_maximum = (cur_globals->physical_maximum)
-                                       ? cur_globals->physical_maximum
-                                       : cur_globals->logical_maximum;
-#endif
+
             hf->physical_minimum = cur_globals->physical_minimum;
             hf->physical_maximum = cur_globals->physical_maximum;
 

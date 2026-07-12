@@ -67,23 +67,6 @@ DDCA_Trace_Group trace_class_name_to_value(const char * name) {
 
 DDCA_Trace_Group trace_levels = DDCA_TRC_NONE;   // 0x00
 
-#ifdef UNUSED
-/** Replaces the groups to be traced.
- *
- * @param trace_flags bit flags indicating groups to trace
- *
- * @ingroup dbgtrace
- */
-void set_trace_groups(DDCA_Trace_Group trace_flags) {
-   bool debug = false;
-   if (debug)
-      printf("(%s) trace_flags=0x%04x\n", __func__, trace_flags);
-
-   trace_levels = trace_flags;
-}
-#endif
-
-
 /** Adds to the groups to be traced.
  *
  * @param trace_flags bit flags indicating groups to trace
@@ -429,10 +412,6 @@ bool is_traced_file(const char * filename) {
 void report_tracing(int depth) {
    int d1 = depth+1;
    rpt_label(depth, "Trace Options:");
-
-#ifdef UNUSED
-   show_trace_destination();
-#endif
 
    char * buf = vnt_interpret_flags(trace_levels, trace_group_table, true /* use title */, ", ");
    rpt_vstring(d1, "Trace groups active:     %s", (buf && strlen(buf)>0) ? buf : "none");

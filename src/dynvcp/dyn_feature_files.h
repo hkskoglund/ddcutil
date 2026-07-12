@@ -29,9 +29,6 @@ dfr_load_by_mmk(
 
 Error_Info * dfr_check_by_dref(Display_Ref * dref);
 Error_Info * dfr_check_by_dh(Display_Handle * dh);
-#ifdef UNUSED
-Error_Info * dfr_check_by_mmk(Monitor_Model_Key mmk);
-#endif
 
 void init_dyn_feature_files(void);
 

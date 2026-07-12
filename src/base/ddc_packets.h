@@ -119,10 +119,6 @@ bool is_double_byte(Byte * pb);
 
 // Byte xor_bytes(Byte * bytes, int len);
 Byte ddc_checksum(Byte * bytes, int len, bool altmode);
-#ifdef UNUSED
-bool valid_ddc_packet_checksum(Byte * readbuf);
-#endif
-// void test_checksum();
 
 
 typedef
@@ -201,16 +197,6 @@ DDC_Packet *
 create_ddc_getvcp_request_packet(
       Byte          vcp_code,
       const char *  tag);
-
-#ifdef UNUSED
-Status_DDC
-create_ddc_getvcp_response_packet(
-      Byte *        i2c_response_bytes,
-      int           response_bytes_buffer_size,
-      Byte          expected_vcp_opcode,
-      const char *  tag,
-      DDC_Packet ** packet_ptr);
-#endif
 
 DDC_Packet *
 create_ddc_setvcp_request_packet(

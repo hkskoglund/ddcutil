@@ -27,8 +27,4 @@ int    sys_drm_connector_name_cmp0(const char * s1, const char * s2);
 int    sys_drm_connector_name_cmp(gconstpointer connector_name1, gconstpointer connector_name2);
 Drm_Connector_Identifier parse_sys_drm_connector_name(const char * drm_connector);
 
-#ifdef UNUSED
-Bit_Set_32   get_sysfs_drm_card_numbers(void);
-#endif
-
 #endif /* DRM_CARD_CONNECTOR_UTIL_H_ */

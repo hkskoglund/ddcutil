@@ -113,14 +113,6 @@ void report_build_options(int depth) {
    NOT_SET(ENABLE_USB);
 #endif
 
-#ifdef UNUSED
-#ifdef ENABLE_TRACE
-   IS_SET(ENABLE_TRACE);
-#else
-   NOT_SET(ENABLE_TRACE);
-#endif
-#endif
-
 #ifdef WITH_ASAN
    IS_SET(WITH_ASAN);
 #else

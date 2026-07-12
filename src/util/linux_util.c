@@ -354,47 +354,6 @@ intmax_t get_process_id(void)
    return pid;
 }
 
-
-#ifdef UNUSED
-char * get_file_owner(const char * fqfn) {
-   struct stat st;
-   char * result = NULL;
-
-   if (stat(fqfn, &st) == -1) {
-      perror("stat");
-   }
-
-   struct passwd *pw = getpwuid(st.st_uid);
-   //    struct group  *gr = getgrgid(st.st_gid);
-
-   printf("Owner: %s\n", pw ? pw->pw_name : "unknown");
-   // printf("Group: %s\n", gr ? gr->gr_name : "unknown");
-
-   result = (pw) ? pw->pw_name : "unknown";
-   return result;
-}
-
-
-char * get_file_group(const char * fqfn) {
-   struct stat st;
-   char * result = NULL;
-
-   if (stat(fqfn, &st) == -1) {
-      perror("stat");
-   }
-
-   // struct passwd *pw = getpwuid(st.st_uid);
-   struct group  *gr = getgrgid(st.st_gid);
-
-   // printf("Owner: %s\n", pw ? pw->pw_name : "unknown");
-   printf("Group: %s\n", gr ? gr->gr_name : "unknown");
-
-   result = (gr) ? gr->gr_name : "unknown";
-   return result;
-}
-#endif
-
-
 /** Gets the owner and group ids for a file.
  *
  *  @param fqfn     name of file to check
@@ -582,36 +541,6 @@ bye:
    return collector;
 }
 
-
-#ifdef UNUSED
-GPtrArray * rpt_facl_collect(const char * fqfn) {
-   return rpt_facl_collect0(fqfn, NULL, 0);
-}
-#endif
-
-#ifdef UNUSED
-void report_facl(const char * fqfn, int depth) {
-   GPtrArray * lines = rpt_facl_collect0(fqfn, NULL, depth);
-   for (int ndx = 0; ndx < lines->len; ndx++) {
-      char * s = g_ptr_array_index(lines, ndx);
-      rpt_vstring(depth, "%s", s);
-   }
-   g_ptr_array_free(lines, true);
-}
-#endif
-
-#ifdef UNUSED
-void report_facl_to_syslog(const char * fqfn, int log_level, int depth) {
-   GPtrArray * lines = rpt_facl_collect0(fqfn, NULL, depth);
-   for (int ndx = 0; ndx < lines->len; ndx++) {
-      char * s = g_ptr_array_index(lines, ndx);
-      syslog(log_level, "%s", s);
-   }
-   g_ptr_array_free(lines, true);
-}
-#endif
-
-
 /** Collects information regarding an unexpected open() failure, and
  *  returns it as an array of lines.
  *
@@ -681,20 +610,6 @@ GPtrArray* diagnose_open_failure_collect(const char * fqfn,
    rpt_lsof_collect0(fqfn, collector);
 
 #ifdef USE_DBUS
-#ifdef WRONG
-  uint64_t interval_millis = 5000;
-  uint64_t resumed_millisec = millisec_since_resumed_from_sleep();
-
-  char * s0 = g_strdup_printf("millisec_since_returned_from_sleep(): %"PRIu64, resumed_millisec);
-  DBGF(debug, "%s", s0);
-  g_ptr_array_add(collector, s0);
-  bool recently_returned =  (resumed_millisec < interval_millis);
-  char * s1 = g_strdup_printf("interval_millis: %"PRIu64", recently returned = %s",
-        interval_millis, SBOOL(recently_returned));
-  DBGF(debug, s1);
-  g_ptr_array_add(collector, s1);
-  free(s1);
-#endif
 
    uint64_t elapsed_ns = ldbus_elapsed_since_resume_from_sleep_ns();
    char * s2 = NULL;
@@ -712,29 +627,6 @@ GPtrArray* diagnose_open_failure_collect(const char * fqfn,
    DBGF(debug, "Done.    returning collector = %p", collector);
    return collector;
 }
-
-
-#ifdef UNUSED
-/** Writes a report regarding an unexpected open() failure to the terminal.
- *
- *  @param   fqfn  file name
- *  @param   msg   if non-NULL, first line of the report
- */
-void diagnose_open_failure(const char * fqfn, const char * msg) {
-   bool debug = false;
-   DBGF(debug, "Starting, fqfn=%s, msg=%s", fqfn, msg);
-   GPtrArray * lines = diagnose_open_failure_collect(fqfn, msg, NULL);
-   // rpt_facl_collect0(fqfn, lines, 1);
-   for (int ndx = 0; ndx < lines->len; ndx++) {
-      char * s = g_strdup_printf("%s",
-                                 (char*) g_ptr_array_index(lines, ndx));
-      rpt_vstring(0, "%s", s);
-      // syslog(LOG_DEBUG, "%s", s);
-   }
-   g_ptr_array_free(lines, true);
-   DBGF(debug, "Done.");
-}
-#endif
 
 
 /** Writes a report regarding an unexpected open() failure to the system log

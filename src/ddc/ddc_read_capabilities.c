@@ -160,40 +160,6 @@ ddc_get_capabilities_string(
    return ddc_excp;
 }
 
-
-#ifdef UNUSED
-Error_Info *
-get_capabilities_string_by_dref(Display_Ref * dref, char **pcaps) {
-   assert(dref);
-   bool debug = false;
-   DBGMSF(debug, "Starting. dref=%s", dref_repr_t(dref));
-
-   Public_Status_Code psc = 0;
-   Error_Info * ddc_excp = NULL;
-   if (!dref->capabilities_string) {
-      Display_Handle * dh = NULL;
-      psc = ddc_open_display(dref, CALLOPT_NONE, &dh);
-      if (psc == 0) {
-         ddc_excp = ddc_get_capabilities_string(dh, &dref->capabilities_string);
-         int rc = ERRINFO_STATUS(ddc_excp);
-         if (rc == -EBADF) {
-            DBGMSF(debug, "EBADF, skipping ddc_close_display()");
-         }
-         else
-            ddc_close_display(dh);
-      }
-      else
-         ddc_excp = errinfo_new(psc, __func__);
-   }
-   *pcaps = dref->capabilities_string;
-   DBGMSF(debug, "Done.    Returning: %p", ddc_excp);
-   DBGMSF(debug, "Done.     dref = %s, error_info = %s, capabilities: %s", dref_repr_t(dref),
-          errinfo_summary(ddc_excp), *pcaps);
-   return ddc_excp;
-}
-#endif
-
-
 void init_ddc_read_capabilities(void) {
    RTTI_ADD_FUNC(ddc_get_capabilities_string);
    RTTI_ADD_FUNC(get_capabilities_into_buffer);

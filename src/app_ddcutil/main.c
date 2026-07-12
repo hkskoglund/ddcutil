@@ -217,61 +217,6 @@ report_all_options(Parsed_Cmd * parsed_cmd, char * config_fn, char * default_opt
 // Initialization functions called only once but factored out of main() to clarify mainline
 //
 
-#ifdef UNUSED
-#ifdef TARGET_LINUX
-
-static bool
-validate_environment_using_libkmod()
-{
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "");
-
-   bool ok = false;
-   if (is_module_loaded_using_sysfs("i2c_dev")) {  // only finds loadable modules, not those built into kernel
-      ok = true;
-   }
-   else {
-      int module_status = module_status_using_libkmod("i2c-dev");
-      if (module_status == 0) {   // MODULE_STATUS_NOT_FOUND
-         ok = false;
-         emit_terminal_error("Module i2c-dev is not loaded and not built into the kernel.");
-      }
-      else if (module_status == KERNEL_MODULE_BUILTIN) {   // 1
-         ok = true;
-      }
-      else if (module_status == KERNEL_MODULE_LOADABLE_FILE) {   //
-
-         int rc = is_module_loaded_using_libkmod("i2c_dev");
-         if (rc == 0) {
-            emit_terminal_error("Loadable module i2c-dev exists but is not loaded.");
-            ok = false;
-         }
-         else if (rc == 1) {
-            ok = true;
-         }
-         else {
-            assert(rc < 0);
-            emit_terminal_error("ddcutil cannot determine if loadable module i2c-dev is loaded.");
-            ok = true;  // make this just a warning, we'll fail later if not in kernel
-            emit_terminal_error("Execution may fail.");
-         }
-      }
-
-      else {
-         assert(module_status < 0);
-         emit_terminal_error("ddcutil cannot determine if module i2c-dev is loaded or built into the kernel.");
-         ok = true;  // make this just a warning, we'll fail later if not in kernel
-         emit_terminal_error("Execution may fail.");
-      }
-   }
-
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, ok, "");
-   return ok;
-}
-#endif
-#endif
-
-
 static bool
 validate_environment()
 {
@@ -1103,19 +1048,6 @@ main(int argc, char *argv[]) {
    dyn_report_parsed_capabilities(pcaps, NULL, NULL, 0);
 #endif
 
-#ifdef UNUSED
-#ifdef USE_X11
-   if (!(parsed_cmd->flags&CMD_FLAG_F12)) {
-      dpms_check_x11_asleep();
-      if (dpms_state & DPMS_STATE_X11_ASLEEP) {
-         // DBGMSF(true, "DPMS sleep mode is active. Terminating execution.");
-         MSG_W_SYSLOG(DDCA_SYSLOG_NOTICE, "DPMS sleep mode is active.  Terminating execution");
-        goto bye;
-      }
-   }
-#endif
-#endif
-
    if (!master_initializer(parsed_cmd))
       goto bye;
 
@@ -1444,9 +1376,4 @@ static void add_local_rtti_functions(void) {
    RTTI_ADD_FUNC(find_dref_by_dsel);
    RTTI_ADD_FUNC(verify_i2c_access);
    RTTI_ADD_FUNC(verify_i2c_access_for_single_bus);
-#ifdef UNUSED
-#ifdef TARGET_LINUX
-   RTTI_ADD_FUNC(validate_environment_using_libkmod);
-#endif
-#endif
 }

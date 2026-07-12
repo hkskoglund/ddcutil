@@ -80,95 +80,6 @@ bool enable_dynamic_features = false;
 //
 //
 
-#ifdef UNUSED
-// Dynamic feature records are currently hung off the Display_Ref for a display,
-// so there is no need to look them up in a central table.
-// This might change if support for dynamically adding and removing displays is added,
-// in which case some variant of this code might prove useful.
-
-static GHashTable * dynamic_features_records;
-
-
-// entries are only added, never deleted or replaced
-static void
-dfr_init() {
-   if (!dynamic_features_records) {
-      dynamic_features_records = g_hash_table_new(
-                                   g_str_hash,
-                                   g_str_equal);
-   }
-}
-
-
-static void
-dfr_save(
-      Dynamic_Features_Rec * dfr)
-{
-   char * key = mmk_model_id_string(
-                   dfr->mfg_id,
-                   dfr->model_name,
-                   dfr->product_code);
-   if (!dynamic_features_records)
-      dfr_init();
-   g_hash_table_insert(dynamic_features_records, key, dfr);
-}
-
-Dynamic_Features_Rec *
-dfr_lookup(
-      char *   mfg_id,
-      char *   model_name,
-      uint16_t product_code)
-{
-   Dynamic_Features_Rec * result = NULL;
-   if (dynamic_features_records) {
-      char * key = mmk_model_id_string(mfg_id, model_name, product_code);
-      result = g_hash_table_lookup(dynamic_features_records, key);
-      assert(memcmp(result->marker, DYNAMIC_FEATURES_REC_MARKER, 4) == 0);
-      // if (result->flags & DFR_FLAGS_NOT_FOUND)
-      //    result = NULL;
-      free(key);
-   }
-   return result;
-}
-
-Dynamic_Features_Rec *
-dfr_get(
-      char *   mfg_id,
-      char *   model_name,
-      uint16_t product_code)
-{
-   Dynamic_Features_Rec * result = NULL;
-   Dynamic_Features_Rec * existing = NULL;
-
-   existing = dfr_lookup(mfg_id, model_name, product_code);
-   if (existing) {
-      if (existing->flags & DFR_FLAGS_NOT_FOUND) {
-         // we've already checked and it's not there
-         result = NULL;
-      }
-      else
-         result = existing;
-   }
-   else {
-      // ??? what to do with errors from loading file?
-   }
-   return result;
-}
-
-/* static */ DDCA_Feature_Metadata *
-get_feature_metadata(
-      GHashTable * features,
-      uint8_t      feature_code)
-{
-   DDCA_Feature_Metadata * result =
-   g_hash_table_lookup(features, GINT_TO_POINTER(feature_code));
-   if (result)
-      assert( memcmp(result->marker, DDCA_FEATURE_METADATA_MARKER, 4) == 0);
-   return result;
-}
-#endif
-
-
 /** Look for feature definition file on the XDG_DATA_PATH
  *
  *  \param simple_fn  simple filename, without ".mccs" suffix
@@ -266,40 +177,11 @@ dfr_load_by_mmk(
    *dfr_loc = dfr;
 
    free(simple_fn);
-#ifdef UNUSED
-   dfr_save(dfr);
-#endif
 
    ASSERT_IFF(errs, (*dfr_loc)->flags & DFR_FLAGS_NOT_FOUND);
    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, errs, "*dfr_loc=%p", *dfr_loc);
    return errs;
 }
-
-#ifdef UNUSED
-/** Search the file system for a feature definition file indicated by an EDID,
- *  and create a #Dynamic_Features_Rec for the result.
- *
- *  @param  mmk  monitor specifier
- *  @param  dfr_loc where to return the created #Dynamic_Features_Rec
- *  @return #Error_Info struct describing errors.
- *
- *  @remark
- *  If a #Error_Info struct is returned, then a dummy #Dynamic_Features_Rec is
- *  created and returned, with flag DFR_FLAGS_NOT_FOUND set.  This record can then
- *  be saved along with with valid #Dynamic_Features_Rec instances to avoid
- *  repeatedly scanning for non-existent or invalid feature definition files.
- */
-Error_Info *
-dfr_load_by_edid(
-      Parsed_Edid *           edid,
-      Dynamic_Features_Rec ** dfr_loc)
-{
-   Monitor_Model_Key mmk = monitor_model_key_value(
-         edid->mfg_id, edid->model_name, edid->product_code);
-   return dfr_load_by_mmk(mmk, dfr_loc);
-}
-#endif
-
 
 Error_Info *
 dfr_check_by_dref(
@@ -339,35 +221,6 @@ dfr_check_by_dh(
    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, errs, "dh->dref->drf=%p", dh->dref->dfr);
    return errs;
 }
-
-
-#ifdef UNUSED
-Error_Info *
-dfr_check_by_mmk(
-      Monitor_Model_Key mmk)
-{
-   bool debug = false;
-   DBGTRC(debug, TRACE_GROUP, "Starting. dref=%s", mmk_repr(mmk));
-
-   Error_Info * errs = NULL;
-   Dynamic_Features_Rec * dfr = NULL;
-   if (enable_dynamic_features)    // global variable
-   {
-      errs = dfr_load_by_mmk(mmk, &dfr);
-   }
-
-   if (debug || IS_TRACING_GROUP(DDCA_TRC_UDF) ) {
-      if (errs) {
-         DBGMSG("Done.  Returning errs: ");
-         errinfo_report(errs, 1);
-      }
-      else
-         DBGMSG("Done.  dfr=%p", dfr);
-   }
-   return errs;
-}
-#endif
-
 
 void init_dyn_feature_files(void) {
    RTTI_ADD_FUNC(dfr_check_by_dref);

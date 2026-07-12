@@ -283,32 +283,6 @@ GPtrArray * get_all_sysfs_i2c_info(bool rescan, int depth) {
    return all_i2c_info;
 }
 
-
-#ifdef UNUSED
-char * get_conflicting_drivers_for_bus(int busno) {
-   Sysfs_I2C_Info * info = get_i2c_info(busno, -1);
-   char * result = join_string_g_ptr_array(info->conflicting_driver_names, ", ");
-   free_sysfs_i2c_info(info);
-   return result;
-}
-#endif
-
-
-#ifdef UNUSED
-static bool is_potential_i2c_display(Sysfs_I2C_Info * info) {
-   assert(info);
-   bool debug = false;
-   char * uname = strdup_uc(info->name);
-   bool result = str_starts_with(info->adapter_class, "0x03") && str_contains(uname, "SMBUS")<0;
-   free(uname);
-   DBGMSF(debug, "busno=%d, adapter_class=%s, name=%s, returning %s",
-                 info->busno, info->adapter_class, info->name, SBOOL(result));
-   return result;
-}
-#endif
-
-
-
 /** Return the bus numbers for all video adapter i2c buses, filtering out
  *  those, such as ones with SMBUS in their name, that are definitely not
  *  used for DDC/CI communication with a monitor.

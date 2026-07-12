@@ -726,64 +726,8 @@ char * get_hiddev_devname_by_dref(Display_Ref * dref) {
 // Display_Info_list Functions
 //
 
-#ifdef UNUSED
-/* Returns a list of all valid USB HID compliant monitors,
- * in a form expected by higher levels of ddcutil, namely
- * a collection of Display_Refs
- *
- * Arguments:    none
- *
- * Returns:      Display_Info_List of Display_Refs
- */
-Display_Info_List usb_get_valid_displays(void) {
-   // static GPtrArray * usb_monitors;    // array of Usb_Monitor_Info
-   bool debug = false;
-   GPtrArray * all_usb_monitors = get_usb_monitor_list();
-
-   Display_Info_List info_list = {0,NULL};
-   Display_Info info_recs[256];  // coverity flags uninitialized scalar
-
-   DBGMSF(debug, "Found %d USB displays", __func__, usb_monitors->len);
-   info_list.info_recs = calloc(usb_monitors->len,sizeof(Display_Info));
-   for (int ndx=0; ndx<all_usb_monitors->len; ndx++) {
-      Usb_Monitor_Info  * curmon = g_ptr_array_index(usb_monitors,ndx);
-      Display_Ref * dref = create_usb_display_ref(
-                              curmon->hiddev_devinfo->busnum,
-                              curmon->hiddev_devinfo->devnum,
-                              curmon->hiddev_device_name);
-      info_recs[ndx].dispno = -1;    // not yet set
-      info_recs[ndx].dref = dref;
-      info_recs[ndx].edid = curmon->edid;
-      memcpy(info_recs[ndx].marker, DISPLAY_INFO_MARKER, 4);
-   }
-   memcpy(info_list.info_recs, info_recs, (usb_monitors->len)*sizeof(Display_Info));
-   info_list.ct = usb_monitors->len;
-
-   if (debug) {
-      DBGMSG("Done. Returning:");
-      report_display_info_list(&info_list, 1);
-   }
-
-   return info_list;
-}
-#endif
-
 
 //  *** Functions to return a Display_Ref for a USB monitor ***
-
-#ifdef UNUSED
-bool
-usb_is_valid_display_ref(Display_Ref * dref, bool emit_error_msg) {
-   bool result = true;
-   if (!usb_find_monitor_by_dref(dref)) {
-      result = false;
-      if (emit_error_msg)
-         fprintf(stderr, "Invalid Display_Ref\n");
-   }
-   return result;
-}
-#endif
-
 
 /** Output of DETECT command for a USB connected monitor.
  *

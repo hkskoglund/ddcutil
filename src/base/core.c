@@ -213,46 +213,6 @@ static void show_output_level(void) {
  *
  */
 
-
-
-#ifdef UNUSED
-static char * trace_destination = NULL;
-
-void show_trace_destination(void) {
-   print_simple_title_value(SHOW_REPORTING_TITLE_START, "Trace destination:",
-         SHOW_REPORTING_MIN_TITLE_SIZE,
-         (trace_destination) ? trace_destination : "sysout");
-}
-#endif
-
-#ifdef UNUSED
-void set_libddcutil_output_destination(const char * filename, const char * trace_unit) {
-   bool debug = false;
-   if (debug)
-      printf("(%s) filename = %s, trace_unit = %s\n", __func__, filename, trace_unit);
-   if (filename) {
-      trace_destination = strdup(filename);
-
-      FILE * f = fopen(filename, "a");
-      if (f) {
-         time_t trace_start_time = time(NULL);
-         char * trace_start_time_s = asctime(localtime(&trace_start_time));
-         if (trace_start_time_s[strlen(trace_start_time_s)-1] == 0x0a)
-              trace_start_time_s[strlen(trace_start_time_s)-1] = 0;
-         fprintf(f, "%s tracing started %s\n", trace_unit, trace_start_time_s);
-
-         fclose(f);
-         if (debug)
-            fprintf(stdout, "Writing %s trace output to %s\n", trace_unit, filename);
-      }
-      else {
-         fprintf(stderr, "Unable to write %s trace output to %s: %s\n", trace_unit,
-                         filename, strerror(errno));
-      }
-   }
-}
-#endif
-
 #ifdef FUTURE
 void init_syslog(const char * ddcutil_component) {
    openlog(ddcutil_component,
@@ -512,68 +472,6 @@ bool is_backtracing(const char * funcname) {
    DBGF(debug, "Done.     funcname=%s, returning %s\n", funcname, SBOOL(result));
    return result;
 }
-
-
-
-#ifdef UNUSED
-
- #define INIT_CALLSTACK() \
- if (!trace_callstack) { \
-    trace_callstack = g_ptr_array_sized_new(100); \
-    g_ptr_array_set_free_func(trace_callstack, g_free); \
- }
-
-
-static void report_callstack(void) {
-   // INIT_CALLSTACK();
-   printf("Current callstack, trace_callstack_call_depth=%d\n",
-          trace_callstack_call_depth);
-   for (int ndx = 0; ndx < trace_callstack_call_depth; ndx++) {
-      printf("   trace_callstack[%d] = %s\n", ndx, trace_callstack[ndx]);
-   }
-}
-
-
-static void push_callstack(const char * funcname) {
-   // INIT_CALLSTACK();
-   bool debug = false;
-   if (debug)
-      printf("(%s) Starting. funcname=%s, trace_callstack_call_depth=%d\n",
-            __func__, funcname, trace_callstack_call_depth);
-   assert(trace_callstack_call_depth < (MAX_TRACE_CALLSTACK_CALL_DEPTH-1));
-   trace_callstack[trace_callstack_call_depth++] = strdup(funcname);
-   if (debug)
-      printf("(%s) Done.  New trace_callstack_call_depth = %d\n", __func__, trace_callstack_call_depth);
-}
-
-
-static void pop_callstack(const char * funcname) {
-   // INIT_CALLSTACK();
-   bool debug = false;
-   if (debug)
-      printf("(%s) Starting. funcname=%s, trace_callstack_call_depth=%d\n",
-            __func__, funcname, trace_callstack_call_depth);
-
-   if (trace_callstack_call_depth == 0) {
-      printf("(%s) ======> Error. Popping %s off of empty call stack\n", __func__, funcname);
-      assert(false);
-   }
-   else {
-      int last = trace_callstack->len - 1;
-      char * popped = g_ptr_array_remove_index(trace_callstack, last);
-      if (!(streq(funcname, popped))) {
-         printf("(%s) ======> Error. Popped %s, expected %s\n", __func__, popped, funcname);
-         report_callstack();
-         show_backtrace(2);
-         assert(streq(funcname, popped));
-      }
-      if (debug)
-         printf("(%s) Done.    Popped: %s, new callstack->len=%d\n", __func__, popped, trace_callstack->len);
-      free(popped);
-   }
-}
-#endif
-
 
 /** Core function for emitting debug and trace messages.
  *  Used by the dbgtrc*() function variants.
@@ -1076,34 +974,6 @@ void program_logic_error(
 }
 
 
-#ifdef UNUSED
-void core_errmsg_emitter(
-      GPtrArray*   errmsgs,
-      GPtrArray *  errinfo_accum,
-      bool         verbose,
-      int          rc,
-      const char * func,
-      const char * msg, ...)
-{
-   char buffer[200];
-   va_list args;
-   va_start(args, msg);
-   vsnprintf(buffer, 100, msg, args);
-   va_end(args);
-
-   if (verbose || (!errmsgs && !errinfo_accum))
-      fprintf(ferr(), "%s\n", buffer);
-   if (errinfo_accum) {
-      Error_Info * erec =  errinfo_new(rc, func, buffer);
-      g_ptr_array_add(errinfo_accum, erec);
-   }
-   if (errmsgs) {
-      g_ptr_array_add(errmsgs, g_strdup(buffer));
-   }
-}
-#endif
-
-
 //
 // Use system log
 //
@@ -1289,32 +1159,6 @@ end_capture_as_ntsa(void) {
    g_free(result);
    return lines;
 }
-
-
-#ifdef UNUSED
-/** Returns the current size of the in-memory capture buffer.
- *
- *  @return number of characters in current buffer, plus 1 for
- *          terminating null
- *  @retval -1 no capture buffer on current thread
- *
- *  @remark defined and tested but does not appear useful
- */
-int captured_size(void) {
-   // printf("(%s) Starting.\n", __func__);
-   In_Memory_File_Desc * fdesc = get_thread_capture_buf_desc();
-
-   int result = -1;
-   // n. open_memstream() maintains a null byte at end of buffer, not included in in_memory_bufsize
-   if (fdesc->in_memory_file) {
-      fflush(fdesc->in_memory_file);
-      result = fdesc->in_memory_bufsize + 1;   // +1 for trailing \0
-   }
-   // printf("(%s) Done. result=%d\n", __func__, result);
-   return result;
-}
-#endif
-
 
 /** Releases a #Error_Info instance, including all instances it points to.
  *  Optionally reports the instance before freeing it, taking into account

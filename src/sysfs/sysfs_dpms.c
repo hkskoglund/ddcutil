@@ -105,52 +105,6 @@ bool dpms_is_x11_asleep(void) {
 }
 
 
-#ifdef UNUSED
-void dpms_check_x11_asleep(void) {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "");
-
-   char * xdg_session_type = getenv("XDG_SESSION_TYPE");
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "XDG_SESSION_TYPE = |%s|", xdg_session_type);
-
-#ifdef USE_X11
-// This is truly pathological. Symbol DPMSModeOn is defined in dpmsconst.h, which
-// is included if USE_X11 is set.  However we get an undefined symbol error.
-// So we defined DPMSModeOn locally. Yet eclipse greys out the conditional local
-// definition, indicating that DPMSModeOn is defined.  Moreover, if the
-// include of dpmsconst.h is not wrapped in a #ifdef USE_X11 blocked, the the
-// symbol is defined.
-#ifndef DPMSModeOn
-#define DPMSModeOn 0
-#endif
-   if (streq(xdg_session_type, "x11")) {
-      // state indicates whether or not DPMS is enabled (TRUE) or disabled (FALSE).
-      // power_level indicates the current power level (one of DPMSModeOn,
-      // DPMSModeStandby, DPMSModeSuspend, or DPMSModeOff.)
-      unsigned short power_level;
-      unsigned char state;
-      bool ok =get_x11_dpms_info(&power_level, &state);
-      if (ok) {
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "power_level=%d = %s, state=%s",
-            power_level, dpms_power_level_name(power_level), sbool(state));
-         if (state && (power_level != DPMSModeOn) )
-            dpms_state |= DPMS_STATE_X11_ASLEEP;
-         dpms_state |= DPMS_STATE_X11_CHECKED;
-      }
-      else {
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "get_x11_dpms_info() failed.");
-         SYSLOG2(DDCA_SYSLOG_ERROR, "get_x11_dpms_info() failed");
-      }
-   }
-   // dpms_state |= DPMS_STATE_X11_ASLEEP; // testing
-   // dpms_state = 0;    // testing
-
-#endif
-   DBGTRC_DONE(debug, TRACE_GROUP, "dpms_state = 0x%02x = %s", dpms_state, interpret_dpms_state_t(dpms_state));
-}
-#endif
-
-
 /** Checks if a display, specified by its DRM connector name, is in a DPMS
  *  sleep mode. The check is performed using the connector's dpms attribute.
  *

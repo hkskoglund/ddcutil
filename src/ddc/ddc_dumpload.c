@@ -636,40 +636,6 @@ format_timestamp(time_t time_millis, char * buf, int bufsz) {
    return buf;
 }
 
-
-#ifdef UNUSED
-/* Returns monitor identification information in an array of strings.
- * The strings are written in the format of the DUMPVCP command.
- *
- * Arguments:
- *    dh       display handle for monitor
- *    vals     GPtrArray to which the identification strings are appended.
- *
- * Returns:  nothing
- */
-void collect_machine_readable_monitor_id(Display_Handle * dh, GPtrArray * vals) {
-   char buf[400];
-   int bufsz = sizeof(buf)/sizeof(char);
-
-   Parsed_Edid * edid = ddc_get_parsed_edid_by_dh(dh);
-   snprintf(buf, bufsz, "MFG_ID  %s",  edid->mfg_id);
-   g_ptr_array_add(vals, g_strdup(buf));
-   snprintf(buf, bufsz, "MODEL   %s",  edid->model_name);
-   g_ptr_array_add(vals, g_strdup(buf));
-   snprintf(buf, bufsz, "SN      %s",  edid->serial_ascii);
-   g_ptr_array_add(vals, g_strdup(buf));
-
-   char hexbuf[257];
-   hexstring2(edid->bytes, 128,
-              NULL /* no separator */,
-              true /* uppercase */,
-              hexbuf, 257);
-   snprintf(buf, bufsz, "EDID    %s", hexbuf);
-   g_ptr_array_add(vals, g_strdup(buf));
-}
-#endif
-
-
 /** Appends TIMESTAMP_TEXT and TIMESTAMP_MILLIS lines to an array of strings.
  *  The strings are written in the format of the DUMPVCP command.
  *
@@ -698,54 +664,6 @@ collect_machine_readable_timestamp(time_t time_millis, GPtrArray* vals) {
 
    DBGTRC_DONE(debug, DDCA_TRC_NONE, "Appended %s", buf);
 }
-
-#ifdef UNUSED
-// for completeness, currently unused
-/* Save profile related information (timestamp, monitor identification,
- * VCP values) in external form in a GPtrArray of string.
- *
- * Arguments:
- *    dh           display handle
- *    time_millis  timestamp in milliseconds
- *    pvals        Location of newly allocated GptrArray
- *
- * Returns:
- *    status code
- *
- * It is the responsibility of the caller to free the newly allocated
- * GPtrArray.
- */
-Public_Status_Code
-collect_profile_related_values(
-      Display_Handle*  dh,
-      time_t           timestamp_millis,
-      GPtrArray**      pvals)
-{
-   bool debug = false;
-   DBGMSF(debug, "Starting");
-   assert( get_output_level() == OL_PROGRAM);
-   Public_Status_Code psc = 0;
-   GPtrArray * vals = g_ptr_array_sized_new(50);
-
-   collect_machine_readable_timestamp(timestamp_millis, vals);
-   collect_machine_readable_monitor_id(dh, vals);
-   psc = show_vcp_values(
-            dh,
-            VCP_SUBSET_PROFILE,
-            vals,
-            false /* force_show_unsupported */);
-   *pvals = vals;
-   if (debug) {
-      DBGMSG("Done.  *pvals->len=%d *pvals: ", vals->len);
-      int ndx = 0;
-      for (;ndx < vals->len; ndx++) {
-         DBGMSG("  |%s|", g_ptr_array_index(vals,ndx) );
-      }
-   }
-   return psc;
-}
-#endif
-
 
 /** Primary function for the DUMPVCP command.
  *

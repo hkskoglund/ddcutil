@@ -82,71 +82,6 @@ void drd_report_all_display_retry_data(int depth) {
 // Try Stats
 //
 
-#ifdef UNUSED
-// n. caller always locks
-static void drd_reset_tries_by_data(Per_Display_Data * data) {
-   // pdd_cross_display_operation_block();
-   // bool this_function_locked = pdd_lock_if_unlocked();
-   for (int ndx = 0; ndx < RETRY_OP_COUNT; ndx++) {
-      for (int ctrndx = 0; ctrndx < MAX_MAX_TRIES+2; ctrndx++) {
-         // counters[ctrndx] = 0;
-         data->try_stats[ndx].counters[ctrndx] = 0;
-      }
-   }
-   // pdd_unlock_if_needed(this_function_locked);
-}
-
-// reset counts for current display
-void drd_reset_display_tries(Per_Display_Data * pdd) {
-   // bool this_function_locked = pdd_lock_if_unlocked();
-   // pdd_cross_display_operation_block();
-   // Per_Display_Data * data = drd_get_display_retry_data();
-   drd_reset_tries_by_data(pdd);
-   // pdd_unlock_if_needed(this_function_locked);
-}
-
-// GFunc signature
-static void drd_wrap_reset_tries_by_data(Per_Display_Data * data, void * arg) {
-   drd_reset_tries_by_data(data);
-}
-
-void drd_reset_all_displays_tries(void) {
-   // call tries_cur_display_reset_stats()
-   // needs mutex
-   bool debug = false;
-   DBGMSF(debug, "Starting. ");
-
-   if (per_display_data_hash) {
-      pdd_apply_all_sorted(&drd_wrap_reset_tries_by_data, NULL );   // handles locking
-   }
-   DBGMSF(debug, "Done");
-}
-#endif
-
-#ifdef UNUSED
-// static
-void drd_record_display_successful_tries(Per_Display_Data * data, Retry_Operation type_id, int tryct) {
-   bool debug = false;
-   DBGMSF(debug, "type_id=%d - %s, tryct=%d, Per_Display_Data: %p",
-                 type_id, retry_type_name(type_id), tryct, data);
-   data->try_stats[type_id].counters[tryct+1]++;
-   DBGMSF(debug, "new counters value: %d", data->try_stats[type_id].counters[tryct+1]);
-}
-
-
-// static
-void drd_record_display_failed_max_tries(Per_Display_Data * data, Retry_Operation type_id) {
-   data->try_stats[type_id].counters[1]++;
-}
-
-
-// static
-void drd_record_display_failed_fatally(Per_Display_Data * data, Retry_Operation type_id) {
-   data->try_stats[type_id].counters[0]++;
-}
-#endif
-
-
 void drd_record_display_tries(Per_Display_Data * pdd, Retry_Operation type_id, int rc, int tryct) {
    bool debug = false;
    DBGMSF(debug, "Executing. %s type_id=%d=%s, rc=%d, tryct=%d",
@@ -177,32 +112,6 @@ static int get_display_total_tries_for_one_type_by_data(Retry_Operation retry_ty
    }
    return total_attempts;
 }
-
-
-#ifdef UNUSED
-/** Calculates the total number of tries for all exchange type on a single thread.
- *
- * \param  data  per-thread data record
- * \param  return total attempts for all exchange types
- */
-int get_display_total_tries_for_all_types_by_data(Per_Display_Data  * data) {
-   pdd_cross_display_operation_block();
-   // bool this_function_locked = pdd_lock_if_unlocked();
-
-   int total_attempts = 0;
-   for (int typendx = 0; typendx < RETRY_OP_COUNT; typendx++) {
-      // Per_Display_Try_Stats * typedata = &data->try_stats[typendx];
-      for (int counter_ndx = 0; counter_ndx < MAX_MAX_TRIES + 2; counter_ndx++) {
-         // total_attempts += typedata->counters[counter_ndx];
-         total_attempts += data->try_stats[typendx].counters[counter_ndx];
-      }
-   }
-   // pdd_unlock_if_needed(this_function_locked);
-
-   return total_attempts;
-}
-#endif
-
 
 /** Determines the index of the highest try counter for a given operation,
  *  i.e. other than 0 or 1, with a non-zero value, i.e. the highest try

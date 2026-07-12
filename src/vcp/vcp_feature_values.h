@@ -88,12 +88,6 @@ create_single_vcp_value_by_parsed_vcp_response(
       Byte feature_id,
       Parsed_Vcp_Response * presp);
 
-#ifdef UNUSED
-Parsed_Vcp_Response *
-single_vcp_value_to_parsed_vcp_response(
-            DDCA_Any_Vcp_Value * valrec);
-#endif
-
 #ifdef MOVED_TO_FEATURE_METADATA
 // Simple stripped-down version of Parsed_Nontable_Vcp_Response
 // for use within vcp_feature_codes.c

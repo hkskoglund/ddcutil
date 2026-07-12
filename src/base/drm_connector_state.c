@@ -122,20 +122,6 @@ static Enum_Metadata *      subconn_metadata;
 static Enum_Metadata *      dpms_metadata = NULL;
 static Enum_Metadata *      link_status_metadata = NULL;
 
-
-#ifdef UNUSED
-static void free_enum_metadata(Enum_Metadata * meta) {
-   if (meta) {
-      free(meta->name);
-      if (meta->values) {
-         free(meta->values);
-      }
-      free(meta);
-   }
-}
-#endif
-
-
 static void dbgrpt_enum_metadata(Enum_Metadata * meta, int depth) {
    rpt_structure_loc("Enum_Metadata", meta, depth);
    if (meta) {
@@ -521,40 +507,6 @@ static int extract_cardno(const char * devname) {
    // }
    return cardno;
 }
-
-#ifdef UNUSED
-Drm_Connector_State * get_drm_connector_state_by_devname(const char * devname, int connector_id) {
-   // validate that devmame looks like /dev/dri/cardN
-   int cardno = extract_cardno(devname);
-   if (cardno < 0) {
-      rpt_vstring(1, "Invalid device name: %s", devname);
-      return NULL;
-   }
-
-   int fd  = open(devname,O_RDWR | O_CLOEXEC);
-   if (fd < 0) {
-      rpt_vstring(1, "Error opening device %s using open(), errno=%s",
-                                 devname, linux_errno_name(errno));
-      return NULL;
-   }
-
-   return get_drm_connector_state_by_fd(fd, connector_id);
- }
-#endif
-
-
-#ifdef UNUSED    // replaced by CLOSE_W_ERRMSG()
-void syslogged_close(int fd) {
-   bool debug = false;
-   DBGF(debug, "fd=%d, filename =%s", fd, filename_for_fd_t(fd));
-   int rc = close(fd);
-   if (rc < 0) {
-      int errsv = errno;
-      syslog(LOG_ERR, "close() failed for fd=%d=%s. errno=%d", fd, filename_for_fd_t(fd), errsv);
-   }
-}
-#endif
-
 
 static DDCA_Status
 get_drm_connector_states_by_devname(

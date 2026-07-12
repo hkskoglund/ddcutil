@@ -23,16 +23,6 @@
 #include <syslog.h>
 #include <unistd.h>
 
-#ifdef UNUSED
-#ifdef TARGET_BSD
-#include <pthread_np.h>
-#else
-#include <sys/types.h>
-#include <sys/syscall.h>
-#include <syslog.h>
-#endif
-#endif
-
 /** \endcond */
 
 #include "backtrace.h"
@@ -85,13 +75,6 @@ bool simple_dbgmsg(
    if (debug_func)
       printf(PRItid"(simple_dbgmsg) Starting. debug_flag=%s, funcname=%s filename=%s, lineno=%d\n",
                        TID(), sbool(debug_flag), funcname, filename, lineno);
-
-#ifdef UNUSED
-   char thread_prefix[15] = "";
-    int tid = pthread_getthreadid_np();
-       pid_t pid = syscall(SYS_getpid);
-       snprintf(thread_prefix, 15, "[%7jd]", (intmax_t) pid);  // is this proper format for pid_t
-#endif
 
    bool msg_emitted = false;
    if ( debug_flag ) {

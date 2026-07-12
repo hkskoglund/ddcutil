@@ -370,62 +370,6 @@ int ini_file_load(
    return result;
 }
 
-
-#ifdef UNUSED
-bool ini_file_validate(Parsed_Ini_File *          parsed_ini_file,
-                       Ini_Valid_Section_Key_Pair valid_segment_key_pairs[],
-                       int                        kvp_ct,
-                       GPtrArray *                errmsgs)
-{
-   bool debug = false;
-   assert(parsed_ini_file);
-   DBGF(debug, "Parsed_Ini_File at %p:", (void*)parsed_ini_file);
-   assert(memcmp(parsed_ini_file->marker, PARSED_INI_FILE_MARKER, 4) == 0);
-   DBGF(debug, "parsed_ini_file->hash_table=%p, parsed_ini_file->config_fn=%s",
-               parsed_ini_file->hash_table,  parsed_ini_file->config_fn);
-   assert (parsed_ini_file->hash_table);
-
-   guint errmsgs_initial_len = errmsgs->len;
-   bool validated = true;
-
-   GHashTableIter iter;
-   char * hash_key = NULL;
-   char * hash_value = NULL;
-   g_hash_table_iter_init(&iter, parsed_ini_file->hash_table);
-   while (g_hash_table_iter_next(&iter,(void*) &hash_key, (void*) &hash_value)) {
-      DBGF(debug, "Read key/value pair %s", hash_key);
-      bool found_kv = false;
-      for (int ndx = 0; ndx < kvp_ct; ndx++) {
-         Ini_Valid_Section_Key_Pair valid_kvp = valid_segment_key_pairs[ndx];
-         char * valid_seg_val_name = g_strdup_printf("%s/%s", valid_kvp.segment_name, valid_kvp.key_name);
-
-         bool matched = (streq(hash_key,  valid_seg_val_name));
-         DBGF(debug, "valid_seg_val_name=|%s| matched=%s", valid_seg_val_name, sbool(matched));
-         if (matched) {
-            found_kv = true;
-            break;
-         }
-         ndx++;
-      }   // hash table iterator
-      if (!found_kv) {
-         DBGF(debug, "no match found");
-         g_ptr_array_add(errmsgs, g_strdup_printf("Invalid segment/key pair: %s", hash_key));
-         validated = false;
-      }
-   } // segment iterator
-
-   ASSERT_IFF(validated, errmsgs->len == errmsgs_initial_len);
-   if (debug) {
-      if (errmsgs && errmsgs->len > errmsgs_initial_len) {
-         for (guint ndx = errmsgs_initial_len; ndx < errmsgs->len; ndx++)
-            printf("   %s\n", (char *) g_ptr_array_index(errmsgs, ndx));
-      }
-   }
-   return validated;
-}
-#endif
-
-
 /** Debugging function that reports the contents of a #Parsed_Ini_File.
  *
  *  @param parsed_ini_file

@@ -62,11 +62,6 @@ mmk_new_from_value(Monitor_Model_Key mmk);
 Monitor_Model_Key *
 mmk_new_from_string(const char * s);
 
-#ifdef UNUSED
-Monitor_Model_Key *
-monitor_model_key_undefined_new();
-#endif
-
 void
 mmk_free(
       Monitor_Model_Key * model_id);
@@ -81,10 +76,6 @@ bool
 monitor_model_key_eq(
       Monitor_Model_Key mmk1,
       Monitor_Model_Key mmk2);
-
-#ifdef UNUSED
-bool monitor_model_key_is_defined(Monitor_Model_Key mmk);
-#endif
 
 char *
 mmk_string(

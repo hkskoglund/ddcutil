@@ -474,16 +474,3 @@ void dbgrpt_parsed_cmd(Parsed_Cmd * parsed_cmd, int depth) {
       rpt_str( "s4",                NULL, parsed_cmd->s4,                            d1);
    }
 }
-
-
-#ifdef UNUSED
-void dbgrpt_preparsed_cmd(Preparsed_Cmd * ppc, int depth) {
-   int d1 = depth+1;
-   rpt_structure_loc("Preparsed_Cmd", ppc, depth);
-   if (ppc) {
-      rpt_bool("verbose",         NULL, ppc->verbose,                        d1);
-      rpt_bool("noconfig",        NULL, ppc->noconfig,                       d1);
-      rpt_str("syslog severity",  NULL, syslog_level_name(ppc->severity), d1);
-   }
-}
-#endif

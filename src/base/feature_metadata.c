@@ -54,52 +54,6 @@ char * nontable_vcp_value_repr_t(Nontable_Vcp_Value * vcp_value) {
 
 // Feature flags
 
-#ifdef UNUSED
-/** Creates a string representation of DDCA_Feature_Flags bitfield.
- *
- *  @param  flags      feature characteristics
- *  @return string representation, valid until the next call
- *          of this function in the current thread, do not free
- *
- *  @remark
- *  Currently used only in debug code.  (11/2018)
- */
-char *
-interpret_feature_flags_t(DDCA_Version_Feature_Flags flags) {
-   static GPrivate  buf_key = G_PRIVATE_INIT(g_free);
-   char * buffer = get_thread_fixed_buffer(&buf_key, 100);
-
-   g_snprintf(buffer, 100, "%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s",
-       flags & DDCA_RO               ? "Read-Only, "                   : "",
-       flags & DDCA_WO               ? "Write-Only, "                  : "",
-       flags & DDCA_RW               ? "Read-Write, "                  : "",
-       flags & DDCA_STD_CONT         ? "Continuous (standard), "       : "",
-       flags & DDCA_COMPLEX_CONT     ? "Continuous (complex), "        : "",
-       flags & DDCA_SIMPLE_NC        ? "Non-Continuous (simple), "     : "",
-       flags & DDCA_EXTENDED_NC      ? "Non-Continuous (extended), "   : "",
-       flags & DDCA_COMPLEX_NC       ? "Non-Continuous (complex), "    : "",
-       flags & DDCA_NC_CONT          ? "Non-Continuous with continuous subrange, " :"",
-       flags & DDCA_WO_NC            ? "Non-Continuous (write-only), " : "",
-       flags & DDCA_NORMAL_TABLE     ? "Table (readable), "            : "",
-       flags & DDCA_WO_TABLE         ? "Table (write-only), "          : "",
-       flags & DDCA_DEPRECATED       ? "Deprecated, "                  : "",
-       flags & DDCA_USER_DEFINED     ? "User-defined, "                : "",
-       flags & DDCA_SYNTHETIC        ? "Synthesized metadata, "        : "",
-
-
-       // Should never occur in DDCA_Version_Feature_Flags:
-       flags & DDCA_PERSISTENT_METADATA ? "Persistent metadata, "         : "",
-       flags & DDCA_SYNTHETIC_VCP_FEATURE_TABLE_ENTRY ? "Synthesized VFTE, "          : ""
-       );
-   // remove final comma and blank
-   if (strlen(buffer) > 0)
-      buffer[strlen(buffer)-2] = '\0';
-
-   return buffer;
-}
-#endif
-
-
 /** Creates a string representation of DDCA_Feature_Flags bitfield.
  *
  *  @param  flags      feature characteristics
@@ -497,25 +451,6 @@ dfm_new(
    result->feature_code = feature_code;
    return result;
 }
-
-#ifdef UNUSED
-void dfm_set_feature_name(Display_Feature_Metadata * meta, const char * feature_name)
-{
-   assert(meta);
-   if (meta->feature_name)
-      free(meta->feature_name);
-   meta->feature_name = g_strdup(feature_name);
-}
-
-void dfm_set_feature_desc(Display_Feature_Metadata * meta, const char * feature_desc)
-{
-   assert(meta);
-   if (meta->feature_desc)
-      free(meta->feature_desc);
-   meta->feature_desc = g_strdup(feature_desc);
-}
-#endif
-
 
 /** Converts a #Dyn_Feature_Metadata record, representing user supplied
  *  metadata, to a #Display_Feature_Metadata.
