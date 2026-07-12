@@ -153,6 +153,7 @@ bool is_reporting_ddc(
       const char *     funcname);
 #define IS_REPORTING_DDC() is_reporting_ddc(TRACE_GROUP, __FILE__, __func__)
 
+__attribute__((format(printf, 5, 6)))
 bool ddcmsg(
       DDCA_Trace_Group trace_group,
       const char*      funcname,
@@ -183,18 +184,21 @@ bool ddcmsg(
    ddcmsg(( (debug_flag) ) ? 0xff : (TRACE_GROUP), \
             __func__, __LINE__, __FILE__, format, ##__VA_ARGS__)
 
+
+
+__attribute__ ((format (printf, 1, 2)))
+void emit_terminal_error(const char * format, ...);
+
+#define LOGABLE_MSG(importance, format, ...) \
+   logable_msg(importance, __func__, __LINE__, __FILE__, format, ##__VA_ARGS__)
+
+__attribute__((format(printf, 5, 6)))
 bool logable_msg(DDCA_Syslog_Level log_level,
             const char * funcname,
             const int    lineno,
             const char * filename,
             const char * format,
             ...);
-
-void emit_terminal_error(const char * format, ...);
-
-#define LOGABLE_MSG(importance, format, ...) \
-   logable_msg(importance, __func__, __LINE__, __FILE__, format, ##__VA_ARGS__)
-
 
 // Show report levels for all types
 void show_reporting(void);
@@ -207,6 +211,7 @@ void show_ddcutil_version(void);
 // Issue messages of various types
 //
 
+__attribute__((format(printf, 6, 7)))
 bool dbgtrc(
         DDCA_Trace_Group trace_group,
         Dbgtrc_Options   options,
@@ -216,6 +221,7 @@ bool dbgtrc(
    const char *     format,
         ...);
 
+__attribute__((format(printf, 7, 8)))
 bool dbgtrc_ret_ddcrc(
         DDCA_Trace_Group trace_group,
         Dbgtrc_Options   options,
@@ -239,6 +245,7 @@ bool dbgtrc_ret_bool(
         ...);
 #endif
 
+__attribute__((format(printf, 7, 8)))
 bool dbgtrc_returning_errinfo(
         DDCA_Trace_Group trace_group,
         Dbgtrc_Options   options,
@@ -249,6 +256,7 @@ bool dbgtrc_returning_errinfo(
    const char *     format,
         ...);
 
+__attribute__((format(printf, 7, 8)))
 bool dbgtrc_returning_string(
         DDCA_Trace_Group trace_group,
         Dbgtrc_Options   options,
@@ -570,7 +578,6 @@ do { \
 
 
 //
-// Error handling
 //
 
 #define REPORT_IOCTL_ERROR(_ioctl_name, _errnum) \
@@ -578,6 +585,7 @@ do { \
              "Error in ioctl(%s), %s", _ioctl_name, linux_errno_desc(_errnum));
 
 // reports a program logic error
+__attribute__((format(printf, 4, 5)))
 void program_logic_error(
       const char * funcname,
       const int    lineno,

@@ -497,6 +497,7 @@ bool is_backtracing(const char * funcname) {
  *
  *  @return **true** if message was output, **false** if not
  */
+__attribute__ ((format(printf, 7, 0)))
 static bool vdbgtrc(
         DDCA_Trace_Group  trace_group,
         Dbgtrc_Options    options,
