@@ -361,44 +361,43 @@ create_dumpload_data_from_g_ptr_array(
  * Consider not stopping on error, instead accumulate errors in Error_Info.
  */
 static Error_Info *
-ddc_set_multiple(
-      Display_Handle* dh,
-      Vcp_Value_Set   vset)
+ddc_set_multiple(Display_Handle * dh, Vcp_Value_Set vset)
 {
-   bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "");
-   Public_Status_Code psc = 0;
-   Error_Info *        ddc_excp = NULL;
-   int value_ct = vcp_value_set_size(vset);
+    bool debug = false;
+    DBGTRC_STARTING(debug, TRACE_GROUP, "");
 
-   int ndx;
-   for (ndx=0; ndx < value_ct; ndx++) {
-      DDCA_Any_Vcp_Value * vrec
-      = vcp_value_set_get(vset, ndx);
-      Byte   feature_code = vrec->opcode;
+    Error_Info * ddc_excp = NULL;
+    int value_ct = vcp_value_set_size(vset);
 
-      // HACK: will this affect intermittent error of silently failing sets?
-      // pointless, ddc_it2_write_only) calls call_tuned_sleep() after write
-      // if (ndx > 0) {
-      //    sleep_millis_with_trace(DDC_TIMEOUT_MILLIS_DEFAULT, __func__, "before set_vcp_value()");
-      // }
+    for (int ndx = 0; ndx < value_ct; ndx++) {
+        DDCA_Any_Vcp_Value * vrec = vcp_value_set_get(vset, ndx);
 
-      ddc_excp = ddc_set_verified_vcp_value_with_retry(dh, vrec, NULL);
-      psc = (ddc_excp) ? ddc_excp->status_code : 0;
-      if (ddc_excp) {
-         SYSLOG2(DDCA_SYSLOG_ERROR, "Error setting value for VCP feature code 0x%02x: %s",
-                         feature_code, psc_desc(psc) );
-         if (psc == DDCRC_RETRIES_EXCEEDED)
-            SYSLOG2(DDCA_SYSLOG_ERROR, "    Try errors: %s", errinfo_causes_string(ddc_excp));
-         if (ndx < value_ct-1)
-            SYSLOG2(DDCA_SYSLOG_ERROR, "Not attempt to set additional values.");
-         break;
-      }
+        ddc_excp = ddc_set_verified_vcp_value_with_retry(dh, vrec, NULL);
 
-   } // for loop
+        if (ddc_excp) {
+            Byte feature_code = vrec->opcode;
+            Public_Status_Code psc = ddc_excp->status_code;
 
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
-   return ddc_excp;
+            SYSLOG2(DDCA_SYSLOG_ERROR,
+                    "Error setting value for VCP feature code 0x%02x: %s",
+                    feature_code,
+                    psc_desc(psc));
+
+            if (psc == DDCRC_RETRIES_EXCEEDED)
+                SYSLOG2(DDCA_SYSLOG_ERROR,
+                        "    Try errors: %s",
+                        errinfo_causes_string(ddc_excp));
+
+            if (ndx + 1 < value_ct)
+                SYSLOG2(DDCA_SYSLOG_ERROR,
+                        "Remaining VCP values will not be attempted.");
+
+            break;
+        }
+    }
+
+    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
+    return ddc_excp;
 }
 
 
