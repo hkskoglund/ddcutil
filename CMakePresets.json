@@ -1,0 +1,43 @@
+{
+    "version": 10,
+    "configurePresets": [
+        {
+            "name": "gcc-debug",
+            "displayName": "GCC",
+            "description": "Using compilers: C = /usr/bin/gcc, CXX = /usr/bin/g++",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/${presetName}",
+                "CMAKE_C_COMPILER": "/usr/bin/gcc",
+                "CMAKE_CXX_COMPILER": "/usr/bin/g++",
+                "CMAKE_BUILD_TYPE": "Debug"
+            }
+        },
+        {
+            "name": "clang-debug",
+            "displayName": "Clang 22",
+            "description": "Using compilers: C = /usr/bin/clang-22, CXX = /usr/bin/clang++-22",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/${presetName}",
+                "CMAKE_C_COMPILER": "/usr/bin/clang-22",
+                "CMAKE_CXX_COMPILER": "/usr/bin/clang++-22",
+                "CMAKE_BUILD_TYPE": "Debug"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "gcc-debug-build",
+            "description": "",
+            "displayName": "",
+            "configurePreset": "gcc-debug"
+        },
+        {
+            "name": "clang-debug-build",
+            "description": "",
+            "displayName": "",
+            "configurePreset": "clang-debug"
+        }
+    ]
+}

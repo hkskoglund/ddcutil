@@ -252,6 +252,14 @@ if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
   target_compile_options(core_internal PRIVATE ${COMMON_COMPILE_OPTIONS}
     -Wno-compound-token-split-by-macro
     -Wimplicit-fallthrough
+    -Wimplicit-function-declaration
+    -Werror=implicit
+    -Werror=incompatible-pointer-types
+    -Werror=int-conversion
+    -Wformat=2
+    -Wstrict-prototypes
+    -Wmissing-prototypes
+    -Wold-style-definition
   )
   if(ENABLE_STRICT_WARNINGS)
     target_compile_options(core_internal PRIVATE -Werror)
