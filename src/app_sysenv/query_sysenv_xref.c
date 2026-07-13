@@ -131,6 +131,10 @@ char * device_xref_edid_tag(const Byte * raw_edid) {
  */
 static Device_Id_Xref * device_xref_new(Byte * raw_edid) {
    Device_Id_Xref * xref = calloc(1, sizeof(Device_Id_Xref));
+   if (!xref) {
+      PROGRAM_LOGIC_ERROR("Unable to allocate Device_Id_Xref");
+      return NULL;
+   }
    memcpy(xref->marker, DEVICE_ID_XREF_MARKER, 4);
    memcpy(xref->raw_edid, raw_edid, 128);
    xref->edid_tag =  device_xref_edid_tag(xref->raw_edid);

@@ -14,6 +14,16 @@
             }
         },
         {
+          "name": "gcc-analyzer",
+          "displayName": "GCC Static Analyzer",
+          "description": "GCC build with -fanalyzer enabled",
+          "inherits": "gcc-debug",
+          "binaryDir": "${sourceDir}/out/build/${presetName}",
+          "cacheVariables": {
+              "CMAKE_C_FLAGS": "-fanalyzer"
+          }
+        },
+        {
             "name": "clang-debug",
             "displayName": "Clang 22",
             "description": "Using compilers: C = /usr/bin/clang-22, CXX = /usr/bin/clang++-22",
@@ -32,6 +42,12 @@
             "description": "",
             "displayName": "",
             "configurePreset": "gcc-debug"
+        },
+        {
+        "name": "gcc-analyzer-build",
+        "displayName": "Build GCC Static Analyzer",
+        "description": "Build using GCC -fanalyzer",
+        "configurePreset": "gcc-analyzer"
         },
         {
             "name": "clang-debug-build",

@@ -198,6 +198,10 @@ void free_ddc_packet(DDC_Packet * packet) {
 static DDC_Packet *
 create_empty_ddc_packet(int max_size, const char * tag) {
    DDC_Packet * packet = malloc(sizeof(DDC_Packet));
+   if (!packet) {
+      PROGRAM_LOGIC_ERROR("Unable to allocate DDC_Packet");
+      return NULL;
+   }
    packet->raw_bytes = buffer_new(max_size, "empty DDC packet");
    if (tag) {
       strncpy(packet->tag, tag, sizeof(packet->tag));  // no need to check if packet->tag truncated
@@ -947,8 +951,14 @@ get_interpreted_vcp_code(
    else {
       if (make_copy) {
          Parsed_Nontable_Vcp_Response * copy = malloc(sizeof(Parsed_Nontable_Vcp_Response));
-         memcpy(copy, packet->parsed.nontable_response, sizeof(Parsed_Nontable_Vcp_Response));
-         *interpreted_loc = copy;
+         if (copy != NULL) {
+            memcpy(copy, packet->parsed.nontable_response, sizeof(Parsed_Nontable_Vcp_Response));
+            *interpreted_loc = copy;
+         }
+         else {
+            rc = DDCRC_OUT_OF_MEMORY;
+            *interpreted_loc = NULL;
+         }
       }
       else {
          *interpreted_loc = packet->parsed.nontable_response;

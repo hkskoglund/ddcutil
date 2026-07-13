@@ -190,6 +190,10 @@ void sysenv_rpt_current_time(const char * title, int depth)
  */
 Env_Accumulator * env_accumulator_new(void) {
    Env_Accumulator * accum = calloc(1, sizeof(Env_Accumulator));
+   if (!accum) {
+      PROGRAM_LOGIC_ERROR("Unable to allocate Env_Accumulator");
+      return NULL;
+   }
    memcpy(accum->marker, ENV_ACCUMULATOR_MARKER, 4);
 
    // Defaults that differ from 0 values set by calloc():
@@ -333,6 +337,10 @@ void driver_name_list_add(Driver_Name_Node ** headptr, const char * driver_name)
    // printf("(%s) Adding driver |%s|\n", __func__, driver_name);
    if (!driver_name_list_find_exact(*headptr, driver_name)) {
       Driver_Name_Node * newnode = calloc(1, sizeof(Driver_Name_Node));
+      if (!newnode) {
+         PROGRAM_LOGIC_ERROR("Unable to allocate Driver_Name_Node");
+         return;
+      }
       newnode->driver_name = g_strdup(driver_name);
       newnode->next = *headptr;
       *headptr = newnode;
@@ -422,6 +430,10 @@ char * driver_name_list_string(Driver_Name_Node * head) {
    }
    // printf("(%s) reqd_sz = %d\n", __func__, reqd_sz);
    char * result = malloc(reqd_sz);
+   if (!result) {
+      PROGRAM_LOGIC_ERROR("Unable to allocate driver name list string");
+      return NULL;
+   }
    result[0] = '\0';
    cur = head;
    while(cur) {

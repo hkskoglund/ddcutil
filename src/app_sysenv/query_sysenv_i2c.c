@@ -243,6 +243,10 @@ static bool simple_ioctl_read_edid(
    char i2cdev[20];
    // Byte edid_buf[256];  // valgrind reports uninitialized value error, so dynamically allocate buffer
    Byte * edid_buf = calloc(1, 256);
+   if (!edid_buf) {
+      PROGRAM_LOGIC_ERROR("Unable to allocate edid_buf");
+      return false;
+   }
    snprintf(i2cdev, 20, "/dev/i2c-%d", busno);
    bool ok = false;
    int fd = open(i2cdev, O_RDWR );
