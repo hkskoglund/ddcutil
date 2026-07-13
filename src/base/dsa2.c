@@ -1171,7 +1171,7 @@ dsa2_erase_persistent_stats(void) {
          result = -errno;
       free(stats_fn);
    }
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "%s","");
    return result;
 }
 
@@ -1380,33 +1380,9 @@ bye0:
   free(stats_fn);
   g_ptr_array_free(line_array, true);
 bye1:
-  DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "");
+  DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "%s","");
   return result;
 }
-
-
-#ifdef DIDNT_WORK
-DDCA_Sleep_Multiplier logistic(double x) {
-  // const double M_E =   2.7182818284590452354;
-   double k = .5;
-  double result =  exp(k*x)/(1+exp(k*x));
-  return result;
-}
-
-
-void test_one_logistic(int steps) {
-   double domain_min = -8.0f;
-   double domain_max =  8.0f;
-// dpiuble interval = 1.0f/steps;
-   double interval = (domain_max-domain_min)/steps;
-   for (int i = 0; i <= steps; i++) {
-      double x = i *interval + domain_min;
-      double y = logistic(x);
-      printf("i = %2d  x = %2.3f   y = %2.3f\n", i, x, y);
-   }
-}
-#endif
-
 
 //
 // Initialization and Termination
@@ -1434,7 +1410,6 @@ init_dsa2(void) {
 
    adjusted_step_ct = absolute_step_ct - dsa2_step_floor;   // 11;         //  initially 11
 
-   // test_one_logistic(10);
    // test_dsa2_next_retry_step();
    // test_float_to_step_conversion();
 }

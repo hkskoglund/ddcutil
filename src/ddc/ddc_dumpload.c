@@ -341,7 +341,7 @@ create_dumpload_data_from_g_ptr_array(
       }
    }
    *dumpload_data_loc = data;
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, errs, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, errs, "%s","");
    return errs;
 }
 
@@ -396,7 +396,7 @@ ddc_set_multiple(Display_Handle * dh, Vcp_Value_Set vset)
         }
     }
 
-    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
+    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "%s","");
     return ddc_excp;
 }
 
@@ -523,7 +523,7 @@ loadvcp_by_dumpload_data(
    }
 
 bye:
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "%s","");
    return ddc_excp;
 }
 
@@ -567,7 +567,7 @@ loadvcp_by_ntsa(
       ddc_excp = loadvcp_by_dumpload_data(pdata, dh);
       free_dumpload_data(pdata);
    }
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "%s","");
    return ddc_excp;
 }
 

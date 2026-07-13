@@ -140,7 +140,7 @@ app_capabilities(Display_Handle * dh)
          free_parsed_capabilities(pcaps);
       }
    }
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc, "%s","");
    return ddcrc;
 }
 
@@ -173,7 +173,7 @@ app_test_capabilities_string(char * caps_string) {
    free_parsed_capabilities(pcaps);
 
 bye:
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc, "%s","");
    return ddcrc;
 }
 

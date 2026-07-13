@@ -283,7 +283,7 @@ static bool test_show_feature(
           showit = false;
     }
 
-    DBGTRC_RET_BOOL(debug, TRACE_GROUP, showit, "");
+    DBGTRC_RET_BOOL(debug, TRACE_GROUP, showit, "%s","");
    return showit;
 }
 

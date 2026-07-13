@@ -125,7 +125,7 @@ static bool drefs_edid_equal(Display_Ref * dref1, Display_Ref * dref2) {
          edids_equal = true;
       }
    }
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, edids_equal, "");
+   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, edids_equal, "%s","");
    return edids_equal;
 }
 
@@ -148,7 +148,7 @@ has_duplicate_edids(GPtrArray * drefs) {
          }
       }
    }
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, found_duplicate, "");
+   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, found_duplicate, "%s","");
    return found_duplicate;
 }
 
@@ -264,7 +264,7 @@ filter_phantom_displays(GPtrArray * all_displays) {
       g_ptr_array_free(invalid_displays, true);
       g_ptr_array_free(valid_displays, true);
    }
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, phantom_displays_found, "");
+   DBGTRC_RET_BOOL(debug, TRACE_GROUP, phantom_displays_found, "%s","");
    return phantom_displays_found;
 }
 

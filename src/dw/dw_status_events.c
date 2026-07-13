@@ -233,7 +233,7 @@ DDCA_Status dw_register_display_status_callback(DDCA_Display_Status_Callback_Fun
    generic_register_callback(&display_detection_callbacks, func);
    g_mutex_unlock(&display_detection_callbacks_mutex);
 
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, DDCRC_OK, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, DDCRC_OK, "%s","");
    return DDCRC_OK;
 }
 
@@ -260,7 +260,7 @@ DDCA_Status dw_unregister_display_status_callback(DDCA_Display_Status_Callback_F
    DDCA_Status result = found ? DDCRC_OK : DDCRC_NOT_FOUND;
    g_mutex_unlock(&display_detection_callbacks_mutex);
 
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "%s","");
    return result;
 }
 
@@ -313,7 +313,7 @@ dw_create_display_status_event(
    if ((event_type == DDCA_EVENT_DISPLAY_CONNECTED && ddc_working) || event_type == DDCA_EVENT_DDC_ENABLED)
          evt.flags |= DDCA_DISPLAY_EVENT_DDC_WORKING;
 
-   DBGTRC_RET_STRING(debug, DDCA_TRC_NONE, display_status_event_repr_t(evt), "");
+   DBGTRC_RET_STRING(debug, DDCA_TRC_NONE, display_status_event_repr_t(evt), "%s","");
    return evt;
 }
 

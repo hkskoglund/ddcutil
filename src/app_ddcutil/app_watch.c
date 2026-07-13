@@ -226,7 +226,7 @@ app_read_changes(Display_Handle * dh, bool force_no_fifo, bool* changes_reported
    }
 
  bye:
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "%s","");
    return result;
 }
 

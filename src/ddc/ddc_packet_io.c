@@ -816,7 +816,7 @@ static DDCA_Status ddc_i2c_write_read_raw(
       COUNT_STATUS_CODE(rc);
    }
 
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "%s","");
    return rc;
 }
 
@@ -1790,7 +1790,7 @@ ddc_i2c_write_only(
                : SE_POST_WRITE;
       TUNED_SLEEP_WITH_TRACE(dh, sleep_type, "Called from ddc_i2c_write_only");
    }
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "%s","");
    return rc;
 }
 
@@ -1931,7 +1931,7 @@ ddc_write_only_with_retry(
          "DDC write-only completed: status=%s, tries=%d",
          psc_name_code(psc),
          retry_state->actual_tries);
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "%s","");
    return ddc_excp;
 }
 

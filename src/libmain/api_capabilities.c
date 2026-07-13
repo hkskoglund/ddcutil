@@ -331,7 +331,7 @@ ddci_report_parsed_capabilities_by_dref(
       DBGMSF(debug, "No error messages");
    }
 
-   DBGTRC_RET_DDCRC(debug, DDCA_TRC_API, ddcrc, "");
+   DBGTRC_RET_DDCRC(debug, DDCA_TRC_API, ddcrc, "%s","");
    return ddcrc;
 }
 

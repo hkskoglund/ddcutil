@@ -450,7 +450,7 @@ bool dsel_is_empty(Display_Selector* dsel) {
                   !dsel->serial_ascii      &&
                   !dsel->edidbytes;
 
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "");
+   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "%s", "");
    return result;
 }
 
@@ -475,7 +475,7 @@ bool dsel_only_busno(Display_Selector* dsel) {
                   !dsel->serial_ascii      &&
                   !dsel->edidbytes;
 
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "");
+   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "%s", "");
    return result;
 }
 
@@ -1122,7 +1122,7 @@ DDCA_Status free_display_ref(Display_Ref * dref) {
        }
    }
 
-   DBGTRC_RET_DDCRC(debug, DDCA_TRC_BASE, ddcrc, "");
+   DBGTRC_RET_DDCRC(debug, DDCA_TRC_BASE, ddcrc, "%s","");
    return ddcrc;
 }
 

@@ -322,7 +322,7 @@ bool all_sys_drm_connectors_have_connector_id(bool rescan) {
       if (conn->connector_id < 0)
          result = false;
    }
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "");
+   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "%s", "");
    return result;
 }
 
@@ -471,7 +471,7 @@ char * find_drm_connector_name_by_busno(int busno) {
    if (drm_connector) {
       result = g_strdup(drm_connector->connector_name);
    }
-   DBGTRC_RET_STRING(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_STRING(debug, TRACE_GROUP, result, "%s","");
    return result;
 }
 
@@ -503,7 +503,7 @@ char * get_drm_connector_name_by_edid(Byte * edid_bytes) {
    if (connector_rec) {
       result = g_strdup(connector_rec->connector_name);
    }
-   DBGTRC_RET_STRING(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_STRING(debug, TRACE_GROUP, result, "%s","");
    return result;
 }
 
@@ -560,7 +560,7 @@ bool all_sysfs_i2c_info_drm(bool rescan) {
       result = all_video_adapters_support_drm_using_drm_api(adapter_paths);
    }
    g_ptr_array_free(adapter_paths, false);
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "");
+   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "%s", "");
    return result;
 }
 #endif

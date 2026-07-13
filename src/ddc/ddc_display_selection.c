@@ -131,7 +131,7 @@ ddc_test_display_ref_by_selector(Display_Ref * dref, Display_Selector * dsel) {
    result = true;
 
 bye:
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "%s", "");
    return result;
 }
 

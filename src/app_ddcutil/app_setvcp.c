@@ -199,7 +199,7 @@ app_set_vcp_value(
 bye:
    dfm_free(dfm);  // handles dfm == NULL
 
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "%s","");
    return ddc_excp;
 }
 
@@ -249,7 +249,7 @@ app_setvcp(Parsed_Cmd * parsed_cmd, Display_Handle * dh)
          break;
       }
    }
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc,"");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc,"%s","");
    return ddcrc;
 }
 

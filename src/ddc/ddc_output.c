@@ -449,7 +449,7 @@ collect_raw_feature_set_values2_dfm(
       }
    }
 
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, master_status_code, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, master_status_code, "%s","");
    return master_status_code;
 }
 
@@ -498,7 +498,7 @@ ddc_collect_raw_subset_values(
 
    dyn_free_feature_set(feature_set);
 
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, psc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, psc, "%s","");
    return psc;
 }
 
@@ -794,7 +794,7 @@ show_feature_set_values2_dfm(
       DBGMSF(debug,"ndx=%d, feature = 0x%02x Done", ndx, dfm->feature_code);
    }   // loop over features
 
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, master_status_code, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, master_status_code, "%s","");
    return master_status_code;
 }
 
@@ -868,7 +868,7 @@ ddc_show_vcp_values(
    psc = show_feature_set_values2_dfm(
             dh, feature_set, collector, flags, features_seen);
    dyn_free_feature_set(feature_set);
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, psc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, psc, "%s","");
    return psc;
 }
 

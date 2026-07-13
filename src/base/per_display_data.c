@@ -285,7 +285,7 @@ Error_Info * pdd_io_lock(DDCA_IO_Path dpath, bool wait) {
       g_mutex_unlock(&pdd->io_mutex);
       err = errinfo_new(DDCRC_ALREADY_OPEN, __func__,
             "Attempting to lock display already locked by current thread");
-      DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "");
+      DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "%s","");
       return err;
    }
 
@@ -321,7 +321,7 @@ Error_Info * pdd_io_lock(DDCA_IO_Path dpath, bool wait) {
    }
 
    g_mutex_unlock(&pdd->io_mutex);
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "%s","");
    return err;
 }
 
@@ -335,7 +335,7 @@ Error_Info * pdd_io_unlock(DDCA_IO_Path dpath) {
    if (!pdd) {
       err = errinfo_new(DDCRC_INTERNAL_ERROR, __func__,
             "No per-display record for %s", dpath_short_name_t(&dpath));
-      DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "");
+      DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "%s","");
       return err;
    }
 
@@ -352,7 +352,7 @@ Error_Info * pdd_io_unlock(DDCA_IO_Path dpath) {
    }
    g_mutex_unlock(&pdd->io_mutex);
 
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "%s","");
    return err;
 }
 

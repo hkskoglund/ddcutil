@@ -111,7 +111,7 @@ STATIC bool is_watch_mode_x11_available(void) {
    }
 #endif
 
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "%s", "");
    return result;
 }
 
@@ -127,7 +127,7 @@ STATIC bool is_watch_mode_udev_available(void) {
       udev_unref(udev);
    }
 
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "%s", "");
    return result;
 }
 

@@ -150,7 +150,7 @@ try_multi_part_read(
 
    free_ddc_packet(request_packet_ptr);
 
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, excp, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, excp, "%s","");
    return excp;
 }
 
@@ -337,7 +337,7 @@ try_multi_part_write(
       }
    }
 
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "%s","");
    return ddc_excp;
 }
 
@@ -404,7 +404,7 @@ multi_part_write_with_retry(
       }
    }
 
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "%s","");
    return ddc_excp;
 }
 

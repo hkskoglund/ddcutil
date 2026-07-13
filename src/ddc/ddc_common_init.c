@@ -600,7 +600,7 @@ submaster_initializer(Parsed_Cmd * parsed_cmd) {
    init_experimental_options(parsed_cmd);
 
 bye:
-   DBGTRC_RET_ERRINFO(debug, DDCA_TRC_DDC, final_result,  "");
+   DBGTRC_RET_ERRINFO(debug, DDCA_TRC_DDC, final_result,  "%s","");
    return final_result;
 }
 

@@ -316,7 +316,7 @@ read_unsupported_feature(Display_Handle *dh,
     Error_Info *result =
         classify_unsupported_probe(dh, feature_code, &r);
 
-    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "");
+    DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "%s","");
     return result;
 }
 

@@ -59,7 +59,7 @@ ddc_save_current_settings(
       free_ddc_packet(request_packet_ptr);
    }
 
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "%s","");
    return ddc_excp;
 }
 

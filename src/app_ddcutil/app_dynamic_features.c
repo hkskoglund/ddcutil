@@ -67,7 +67,7 @@ bool app_check_dynamic_features(Display_Ref * dref) {
    }
 
 bye:
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_UDF, result, "");
+   DBGTRC_RET_BOOL(debug, DDCA_TRC_UDF, result, "%s", "");
    return result;
 }
 

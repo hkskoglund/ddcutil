@@ -187,7 +187,7 @@ get_value_type(
       erec = ERRINFO_NEW(DDCRC_NOT_FOUND, "Unable to determine value type for feature x%02x", feature_code);
    }
 
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, erec, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, erec, "%s","");
    return erec;
 }
 
@@ -503,7 +503,7 @@ ddci_format_non_table_vcp_value(
    ddcrc =  ddci_format_any_vcp_value(
                           feature_code, vspec, mmid, &anyval, formatted_value_loc);
 bye:
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc, "%s","");
    return ddcrc;
 }
 
@@ -563,7 +563,7 @@ ddci_format_table_vcp_value(
 
    DDCA_Status ddcrc = ddci_format_any_vcp_value(
              feature_code, vspec, mmid, &anyval, formatted_value_loc);
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc, "%s","");
    return ddcrc;
 }
 
@@ -623,7 +623,7 @@ ddci_set_single_vcp_value(
    if (psc == 0) {
       ddc_excp = ddc_set_verified_vcp_value_with_retry(dh, (DDCA_Any_Vcp_Value *)valrec, verified_value_loc);
    }
-   DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, ddc_excp, "");
+   DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, ddc_excp, "%s","");
    return ddc_excp;
 }
 
@@ -714,7 +714,7 @@ ddci_set_non_table_vcp_value_verify(
              : NULL;
    char * rc_expl = (rc == DDCRC_RETRIES_EXCEEDED) ? errinfo_summary(erec) : NULL;
 
-   DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, erec, "%s %s", rc_expl ? rc_expl : "", verified_values ? verified_values : "");
+   DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, erec, "%s %s", rc_expl ? rc_expl : "%s","", verified_values ? verified_values : "");
    g_free(verified_values);
    g_free(rc_expl);
    return erec;
@@ -790,7 +790,7 @@ ddci_set_table_vcp_value_verify(
        ddc_excp = ddci_set_single_vcp_value(ddca_dh, &valrec, NULL);
     }
 
-    DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, ddc_excp, "");
+    DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, ddc_excp, "%s","");
     return ddc_excp;
 }
 

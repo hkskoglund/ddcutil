@@ -104,7 +104,7 @@ static Status_Errno i2c_set_addr0(int fd, uint16_t op, int addr) {
    } while (ioctl_rc < 0 && errsv == EINTR);
 
    if (ioctl_rc >= 0) {
-      DBGTRC_RET_DDCRC(debug, TRACE_GROUP, 0, "");
+      DBGTRC_RET_DDCRC(debug, TRACE_GROUP, 0, "%s","");
       return 0;
    }
 
@@ -116,7 +116,7 @@ static Status_Errno i2c_set_addr0(int fd, uint16_t op, int addr) {
    }
 
    Status_Errno result = -(errsv ? errsv : EIO);
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "%s","");
    return result;
 }
 
@@ -179,7 +179,7 @@ i2c_set_addr(int fd, int addr) {
    }
 
    assert(result <= 0);
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "%s","");
    return result;
 }
 
@@ -271,7 +271,7 @@ i2c_fileio_writer(
    }
 
 bye:
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "%s","");
    return rc;
 }
 

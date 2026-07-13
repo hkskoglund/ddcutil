@@ -92,7 +92,7 @@ app_show_single_vcp_value_by_dfm(
       }
    }
 
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, ddcrc, "%s","");
    return ddcrc;
 }
 
@@ -138,7 +138,7 @@ app_show_single_vcp_value_by_feature_id(
       dfm_free(dfm);
    }
 
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, psc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, psc, "%s","");
    return psc;
 }
 
@@ -171,7 +171,7 @@ app_show_vcp_subset_values_by_dh(
       DBGTRC_RET_DDCRC(debug, TRACE_GROUP, psc, "features_seen=%s",
                                            bs256_to_string_t(*features_seen, "x", ", ") );
    else
-      DBGTRC_RET_DDCRC(debug, TRACE_GROUP, psc, "");
+      DBGTRC_RET_DDCRC(debug, TRACE_GROUP, psc, "%s","");
    return psc;
 }
 
@@ -253,7 +253,7 @@ app_show_feature_set_values_by_dh(
             NULL);
    }
 
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, psc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, psc, "%s","");
    return psc;
 }
 

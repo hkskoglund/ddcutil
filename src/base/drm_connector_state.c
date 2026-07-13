@@ -317,7 +317,7 @@ static DDCA_Status get_connector_state_array(int fd, int cardno, GPtrArray* coll
       drmModeFreeResources(res);
       result = 0;
    }
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "%s","");
    return result;
 }
 
@@ -454,7 +454,7 @@ static DDCA_Status get_drm_connector_states_by_fd(int fd, int cardno, GPtrArray*
 #endif
       get_connector_state_array(fd, cardno, collector);
    }
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "%s","");
    return result;
 }
 
@@ -542,7 +542,7 @@ get_drm_connector_states_by_devname(
    CLOSE_W_ERRMSG(fd);
 
 bye:
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, result, "%s","");
    return result;
  }
 

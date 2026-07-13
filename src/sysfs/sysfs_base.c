@@ -543,7 +543,7 @@ bool all_sys_drm_connectors_have_connector_id_direct(void) {
          &accum,
          depth);
 
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_I2C, accum.all_connectors_have_connector_id, "");
+   DBGTRC_RET_BOOL(debug, DDCA_TRC_I2C, accum.all_connectors_have_connector_id, "%s","");
    return accum.all_connectors_have_connector_id;
 }
 
@@ -784,7 +784,7 @@ bool sysfs_connector_directories_exist(void) {
       executed = true;
    }
 
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, found, "");
+   DBGTRC_RET_BOOL(debug, TRACE_GROUP, found, "%s","");
    return found;
 }
 
@@ -844,7 +844,7 @@ bool sysfs_connector_names_equal(Sysfs_Connector_Names cn1, Sysfs_Connector_Name
    result &= gaux_unique_string_ptr_arrays_equal(cn1.connectors_having_edid,
                                                  cn2.connectors_having_edid);
 
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "");
+   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "%s", "");
    return result;
 }
 
@@ -918,7 +918,7 @@ char * find_sysfs_drm_connector_name_by_edid(GPtrArray* connector_names, Byte * 
       }
    }
 
-   DBGTRC_RET_STRING(debug, DDCA_TRC_I2C, result, "");
+   DBGTRC_RET_STRING(debug, DDCA_TRC_I2C, result, "%s","");
    return result;
 }
 

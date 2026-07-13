@@ -374,7 +374,7 @@ avoid_device_by_usb_interfaces_property_string(const char * interfaces) {
     }
     ntsa_free(pieces, true);
 
-    DBGTRC_RET_BOOL(debug, TRACE_GROUP, avoid, "");
+    DBGTRC_RET_BOOL(debug, TRACE_GROUP, avoid, "%s","");
     return avoid;
 }
 
@@ -413,7 +413,7 @@ is_possible_monitor_by_hiddev_name(const char * hiddev_name) {
    // can only pass a variable, not an expression, to DBGTRC_RET_BOOL()
    // because failure simulation may assign a new value to the variable
    bool result = !avoid;
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "%s", "");
    return result;
 }
 

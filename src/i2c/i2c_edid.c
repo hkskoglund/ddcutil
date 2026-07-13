@@ -195,7 +195,7 @@ i2c_get_edid_bytes_directly_using_ioctl(
       DBGMSG("Returning buffer:");
       rpt_hex_dump(rawedid->bytes, rawedid->len, 2);
    }
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "%s","");
    return rc;
 }
 
@@ -297,7 +297,7 @@ bye:
       DBGMSG("Returning buffer:");
       rpt_hex_dump(rawedid->bytes, rawedid->len, 2);
    }
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "%s","");
    return rc;
 }
 
@@ -345,7 +345,7 @@ i2c_get_edid_bytes_using_i2c_layer(
       DBGMSG("Returning buffer:");
       rpt_hex_dump(rawedid->bytes, rawedid->len, 2);
    }
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "%s","");
    return rc;
 }
 
@@ -509,7 +509,7 @@ i2c_get_parsed_edid_by_fd(int fd, Parsed_Edid ** edid_ptr_loc)
       DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "*edid_ptr_loc = %p -> ...%s",
                                  edid, hexstring3_t(edid->bytes+124, 4, "", 1, false));
    else
-      DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "");
+      DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "%s","");
 
    return rc;
 }

@@ -452,7 +452,7 @@ static char * ddc_serialize_displays_and_buses(void) {
 #endif
    char * result = json_dumps(root, JSON_INDENT(3));
 
-   DBGTRC_RET_STRING(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_STRING(debug, TRACE_GROUP, result, "%s","");
    json_decref(root);
    return result;
 }
@@ -611,7 +611,7 @@ bool ddc_store_displays_cache(void) {
          free(fn);
       }
    }
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_DDCIO, ok, "");
+   DBGTRC_RET_BOOL(debug, DDCA_TRC_DDCIO, ok, "%s","");
    return ok;
 }
 

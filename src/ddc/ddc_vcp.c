@@ -312,7 +312,7 @@ ddc_get_nontable_vcp_value_full(
    }
    *parsed_response_loc = parsed_response;
 
-   DBGTRC_RET_ERRINFO2(debug, TRACE_GROUP, excp, *parsed_response_loc, "");
+   DBGTRC_RET_ERRINFO2(debug, TRACE_GROUP, excp, *parsed_response_loc, "%s", "");
    ASSERT_IFF(!excp, *parsed_response_loc);
    return excp;
 }
@@ -585,7 +585,7 @@ is_rereadable_feature(
       }
    }
 
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "%s", "");
    return result;
 }
 
@@ -696,7 +696,7 @@ ddc_set_nontable_vcp_value(
 
    if (ERRINFO_STATUS(ddc_excp))
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Try errors: %s", errinfo_causes_string(ddc_excp));  // needed?
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "%s","");
    return ddc_excp;
 }
 
@@ -746,7 +746,7 @@ set_table_vcp_value(
 
    if ( psc == DDCRC_RETRIES_EXCEEDED )
       DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Try errors: %s", errinfo_causes_string(ddc_excp));
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "%s","");
    return ddc_excp;
 }
 
@@ -859,7 +859,7 @@ ddc_set_vcp_value(
       }
    }
 
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, ddc_excp, "%s","");
    return ddc_excp;
 }
 
@@ -908,7 +908,7 @@ ddc_set_verified_vcp_value_with_retry(
    }
 
 
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, erec, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, erec, "%s","");
    return erec;
 }
 

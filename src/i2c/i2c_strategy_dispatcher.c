@@ -253,7 +253,7 @@ retry:
       goto retry;
    }
    
-   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "");
+   DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "%s","");
    return rc;
 }
 
@@ -311,7 +311,7 @@ retry:
      if (rc == 0) {
         DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Bytes read: %s", hexstring_t(readbuf, bytect) );
      }
-     DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "");
+     DBGTRC_RET_DDCRC(debug, TRACE_GROUP, rc, "%s","");
      return rc;
 }
 

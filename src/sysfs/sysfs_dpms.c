@@ -100,7 +100,7 @@ bool dpms_is_x11_asleep(void) {
    }
 #endif
 
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "%s", "");
    return result;
 }
 
@@ -132,7 +132,7 @@ bool dpms_check_drm_asleep_by_connector(const char * drm_connector_name) {
    free(enabled);
    free(status);
 
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, asleep, "");
+   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, asleep, "%s","");
    return asleep;
 }
 
@@ -196,7 +196,7 @@ bool dpms_check_drm_asleep_by_businfo(I2C_Bus_Info * businfo) {
       }
    }
 
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, asleep, "");
+   DBGTRC_RET_BOOL(debug, TRACE_GROUP, asleep, "%s","");
    return asleep;
 }
 
@@ -217,7 +217,7 @@ bool dpms_check_drm_asleep_by_dref(Display_Ref * dref) {
    if (dref->detail)
       result = dpms_check_drm_asleep_by_businfo((I2C_Bus_Info*) dref->detail);
 
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "%s", "");
    return result;
 }
 

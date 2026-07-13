@@ -216,7 +216,7 @@ i2c_all_relevant_i2c_buses_rw(void) {
    }
 
 bye:
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, final_result, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, final_result, "%s","");
    return final_result;
 }
 
@@ -773,7 +773,7 @@ i2c_check_edid_exists_by_dh(Display_Handle * dh) {
    bool result = (rc == 0);
    buffer_free(edidbuf, "");
 
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "");
+   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "%s", "");
    return result;
 }
 
@@ -927,7 +927,7 @@ Error_Info * i2c_check_open_bus_alive(Display_Handle * dh) {
    }
 
 exit_trace:
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, err, "%s","");
    return err;
 }
 
@@ -1252,7 +1252,7 @@ static Byte * get_connector_edid(const char * connector_name) {
     free(drm_connector_name);
     ERRINFO_FREE_WITH_REPORT(master_err,
                              IS_DBGTRC(debug, TRACE_GROUP) || is_report_ddc_errors_enabled() );
-    DBGTRC_RET_BOOL(debug, TRACE_GROUP, edid_exists, "");
+    DBGTRC_RET_BOOL(debug, TRACE_GROUP, edid_exists, "%s","");
     return edid_exists;
  }
 
@@ -1322,7 +1322,7 @@ static Byte * get_connector_edid(const char * connector_name) {
         result = false;
     }
 
-    DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "");
+    DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "%s", "");
     return result;
  }
 
@@ -1436,7 +1436,7 @@ static bool is_laptop_for_businfo(I2C_Bus_Info * businfo) {
    }
 
    ASSERT_IFF(is_laptop, businfo->flags & (I2C_BUS_LVDS_OR_EDP | I2C_BUS_APPARENT_LAPTOP | I2C_BUS_LAPTOP));
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, is_laptop, "");
+   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, is_laptop, "%s","");
    return is_laptop;
 }
 
@@ -1720,7 +1720,7 @@ bye:
       i2c_dbgrpt_bus_info(businfo, true, 2);
    }
 
-   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, master_err, "");
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, master_err, "%s","");
    return master_err;
 }
 

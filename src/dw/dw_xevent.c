@@ -280,7 +280,7 @@ static Bool dw_is_ddc_event(Display * dsp, XEvent * evt, XPointer arg) {
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Ignoring evt->type == %d", evt->type);
    }
 
-   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "");
+   DBGTRC_RET_BOOL(debug, DDCA_TRC_NONE, result, "%s", "");
    return result;
 }
 
@@ -357,7 +357,7 @@ bool dw_next_X11_event_of_interest(DW_Context * ctx, XEvent_Data * evdata) {
       } while (XCheckTypedEvent(evdata->dpy, evdata->rr_notify_eventno, &event));
    }
 
-   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "");
+   DBGTRC_RET_BOOL(debug, TRACE_GROUP, result, "%s", "");
    return result;
 }
 
