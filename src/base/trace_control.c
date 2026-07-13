@@ -279,10 +279,12 @@ void add_traced_file(const char * filename) {
       if (!str_ends_with(bname, ".c")) {
          int newsz = strlen(bname) + 2 + 1;
          gchar * temp = calloc(1, newsz);
-         strcpy(temp, bname);
-         strcat(temp, ".c");
-         free(bname);
-         bname = temp;
+         if (temp) {
+            strcpy(temp, bname);
+            strcat(temp, ".c");
+            free(bname);
+            bname = temp;
+         }
       }
 
       missing = (gaux_string_ptr_array_find(traced_file_table, bname) < 0);

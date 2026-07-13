@@ -270,13 +270,16 @@ collect_vcp_reports(int fd) {
                 vcprec->field_index = fndx;
                 vcprec->usage_index = undx;
                 struct hiddev_report_info * infoptr = malloc(sizeof(struct hiddev_report_info));
-                memcpy(infoptr, &rinfo, sizeof(struct hiddev_report_info));
+                if (infoptr)
+                   memcpy(infoptr, &rinfo, sizeof(struct hiddev_report_info));
                 vcprec->rinfo = infoptr;
                 struct hiddev_field_info * fptr = malloc(sizeof(struct hiddev_field_info));
-                memcpy(fptr, &finfo, sizeof(struct hiddev_field_info));
+                if (fptr)
+                   memcpy(fptr, &finfo, sizeof(struct hiddev_field_info));
                 vcprec->finfo = fptr;
                 struct hiddev_usage_ref * uptr = malloc(sizeof(struct hiddev_usage_ref));
-                memcpy(uptr, &uref, sizeof(struct hiddev_usage_ref));
+                if (uptr)
+                   memcpy(uptr, &uref, sizeof(struct hiddev_usage_ref));
                 vcprec->uref = uptr;
 
                 g_ptr_array_add(vcp_reports, vcprec);

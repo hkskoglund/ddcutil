@@ -329,25 +329,29 @@ bool is_command_in_path(const char * cmd) {
  *  \retval   2    command requires sudo
  *  \retval   1    command executed, but with some error
  */
-int test_command_executability(const char * cmd) {
-   assert(cmd);
-   char * full_cmd = calloc(1, strlen(cmd) + 20);
-   strcpy(full_cmd, cmd);
-   strcat(full_cmd, ">/dev/null 2>&1");
-   // printf("(%s) cmd: |%s|, full_cmd: |%s|\n", __func__, cmd, full_cmd);
-   int rc = system(full_cmd);
-   // printf("(%s) system(%s) returned: %d, %d, %d\n", __func__, full_cmd, rc, WIFEXITED(rc), WEXITSTATUS(rc));
-   free(full_cmd);
+int test_command_executability(const char *cmd)
+{
+    assert(cmd);
 
-   // 0 ok
-   // 127 command not found
-   // 2 on dmidecode - not running sudo
-   // 2 on i2cdetect - not sudo
-   // 1 on i2cdetect - sudo, but some error
+    size_t len = strlen(cmd) + sizeof(" >/dev/null 2>&1");
+    char *full_cmd = malloc(len);
+    if (!full_cmd)
+        return -1;
+
+    snprintf(full_cmd, len, "%s >/dev/null 2>&1", cmd);
+
+    int rc = system(full_cmd);
+    free(full_cmd);
+
+    if (rc == -1)
+        return -1;
 
 #ifdef TARGET_BSD
-   return (rc & 0xff00) >> 8;
+    return (rc >> 8) & 0xff;
 #else
-   return WEXITSTATUS(rc);
+    if (!WIFEXITED(rc))
+        return -1;
+
+    return WEXITSTATUS(rc);
 #endif
 }

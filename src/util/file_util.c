@@ -327,10 +327,12 @@ any_file_exists(const char * fqfn) {
 bool
 regular_file_exists(const char * fqfn) {
    bool result = false;
-   struct stat stat_buf;
-   int rc = stat(fqfn, &stat_buf);
-   if (rc == 0) {
-      result = S_ISREG(stat_buf.st_mode);
+   if (fqfn) {
+      struct stat stat_buf;
+      int rc = stat(fqfn, &stat_buf);
+      if (rc == 0) {
+         result = S_ISREG(stat_buf.st_mode);
+      }
    }
    return result;
 }
@@ -344,10 +346,12 @@ regular_file_exists(const char * fqfn) {
 bool
 directory_exists(const char * fqfn) {
    bool result = false;
-   struct stat stat_buf;
-   int rc = stat(fqfn, &stat_buf);
-   if (rc == 0) {
-      result = S_ISDIR(stat_buf.st_mode);
+   if (fqfn) {
+      struct stat stat_buf;
+      int rc = stat(fqfn, &stat_buf);
+      if (rc == 0) {
+         result = S_ISDIR(stat_buf.st_mode);
+      }
    }
    return result;
 }
@@ -411,37 +415,60 @@ get_filenames_by_filter(
  * @retval 0      success
  * @retval -errno if error (see readlink() doc for possible error numbers)
  */
-int
-filename_for_fd(int fd, char** filename_loc) {
-   bool debug = false;
-   DBGF(debug, "Starting. fd=%d, filname_loc=%p", fd, filename_loc);
-   char * result = calloc(1, PATH_MAX+1);
-   char workbuf[40];
-   int rc = 0;
-   snprintf(workbuf, 40, "/proc/self/fd/%d", fd);
-   DBGF(debug, "workbuf = |%s|", workbuf);
+int filename_for_fd(int fd, char **filename_loc)
+{
+    bool debug = false;
 
-   ssize_t ct = readlink(workbuf, result, PATH_MAX);
-   if (debug) {
-      char b0[100];
-      snprintf(b0, 100, "ls -l %s", workbuf);
-      execute_shell_cmd(b0);
-   }
-   if (ct < 0) {
-      rc = -errno;
-      free(result);
-      *filename_loc = NULL;
-   }
-   else {
-      assert(ct <= PATH_MAX);
-      result[ct] = '\0';
-      *filename_loc = result;
-   }
-   DBGF(debug, "fd=%d, ct=%zd, returning: %d, *filename_loc=%p -> |%s|",
-          fd, ct, rc, *filename_loc, *filename_loc);
-   return rc;
+    assert(filename_loc);
+
+    DBGF(debug, "Starting. fd=%d, filename_loc=%p", fd, filename_loc);
+
+    *filename_loc = NULL;
+
+    char *result = calloc(1, PATH_MAX + 1);
+    if (!result) {
+        DBGF(debug, "calloc() failed");
+        return -ENOMEM;
+    }
+
+    char workbuf[32];
+    snprintf(workbuf, sizeof(workbuf), "/proc/self/fd/%d", fd);
+    DBGF(debug, "workbuf=|%s|", workbuf);
+
+    ssize_t ct = readlink(workbuf, result, PATH_MAX);
+
+    if (debug) {
+        char b0[100];
+        snprintf(b0, sizeof(b0), "ls -l %s", workbuf);
+        execute_shell_cmd(b0);
+    }
+
+    int rc = 0;
+
+    if (ct < 0) {
+        rc = -errno;
+        DBGF(debug, "readlink() failed, errno=%d (%s)", errno, strerror(errno));
+        free(result);
+    }
+    else if (ct == PATH_MAX) {
+        rc = -ENAMETOOLONG;
+        DBGF(debug, "Filename exceeds PATH_MAX");
+        free(result);
+    }
+    else {
+        result[ct] = '\0';
+        *filename_loc = result;
+        DBGF(debug, "Filename=|%s|", result);
+    }
+
+    DBGF(debug,
+         "Returning rc=%d, *filename_loc=%p -> |%s|",
+         rc,
+         *filename_loc,
+         *filename_loc ? *filename_loc : "(null)");
+
+    return rc;
 }
-
 
 /** Gets the file name for a file descriptor.
  *

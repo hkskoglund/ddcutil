@@ -932,13 +932,21 @@ char * str_replace_char(char * s, char old_char, char new_char)
  * @param s2 second string
  * @return newly allocated string
  */
-char * strcat_new(char * s1, char * s2)
+char *strcat_new(const char *s1, const char *s2)
 {
     assert(s1);
     assert(s2);
-    char * result = malloc(strlen(s1) + strlen(s2) + 1);
-    strcpy(result, s1);
-    strcpy(result+strlen(s1), s2);
+
+    size_t len1 = strlen(s1);
+    size_t len2 = strlen(s2);
+
+    char *result = malloc(len1 + len2 + 1);
+    if (!result)
+        return NULL;
+
+    memcpy(result, s1, len1);
+    memcpy(result + len1, s2, len2 + 1);   // includes terminating '\0'
+
     return result;
 }
 
@@ -1168,33 +1176,23 @@ bool str_to_float(const char * sval, float * p_fval)
  * @retval **false** string does not consist of hex characters,
  *                    or is not 2 characters in length.
  */
-bool hhs_to_byte_in_buf(const char * s, Byte * result)
+bool hhs_to_byte_in_buf(const char *s, Byte *result)
 {
-   // printf("(%s) Starting s=%s, strlen(s)=%zd\n", __func__, s, strlen(s) );
-   // consider changing to fail if len != 2, or perhaps len != 1,2
-   //assert(strlen(s) == 2);
+    assert(s);
+    assert(result);
 
-   bool ok = true;
-   if (strlen(s) != 2)
-      ok = false;
-   else {
-      char * endptr = NULL;
-      errno = 0;
-      long longtemp = strtol(s, &endptr, 16 );
-      int errsv = errno;
-      // printf("(%s) After strtol, longtemp=%ld  \n", __func__, longtemp );
-      // printf("errno=%d, s=|%s|, &s=%p, longtemp = %ld, endptr=%p, *endptr=0x%02x\n",
-      //        errsv, s, &s, longtemp, endptr,*endptr);
-      // if (*endptr != '\0' || errsv != 0) {
-      if (endptr != s+2 || errsv != 0) {
-         ok = false;
-   }
-   else
-      *result = (Byte) longtemp;
-   }
+    if (!s || strlen(s) != 2)
+        return false;
 
-   // printf("(%s) Returning ok=%s, *result=0x%02x\n", __func__, sbool(ok), *result);
-   return ok;
+    errno = 0;
+    char *endptr;
+    long value = strtol(s, &endptr, 16);
+
+    if (errno != 0 || endptr != s + 2 || value > UCHAR_MAX)
+        return false;
+
+    *result = (Byte)value;
+    return true;
 }
 
 
@@ -1902,27 +1900,31 @@ bool apply_filter_terms(const char * text, char ** terms, bool ignore_case)
  *  thread.  Would relieve the caller of responsibility for freeing the value.
  */
 
-char * canonicalize_possible_hex_value(char * string_value) {
-   assert(string_value);
+char *canonicalize_possible_hex_value(const char *string_value)
+{
+    assert(string_value);
 
-   int bufsz = strlen(string_value) + 1 + 1;  // 1 for possible increased length, 1 for terminating null
-   char * buf = calloc(1, bufsz);
-   if (*string_value == 'X' || *string_value == 'x' ) {
-      // increases string size by 1
-      snprintf(buf, bufsz, "0x%s", string_value+1);
-   }
-   else if (*(string_value + strlen(string_value)-1) == 'H' ||
-            *(string_value + strlen(string_value)-1) == 'h' )
-   {
-      // increases string size by 1
-      int newlen = strlen(string_value)-1;
-      snprintf(buf, bufsz, "0x%.*s", newlen, string_value);
-   }
-   else if (str_starts_with(string_value, "0X")) {
-      snprintf(buf, bufsz, "0x%s", string_value+2);
-   }
-   else
-      strcpy(buf, string_value);
-   // DBGMSG("string_value=|%s|, returning |%s|", string_value, buf);
-   return buf;
+    size_t len = strlen(string_value);
+    size_t bufsz = len + 2;
+
+    char *buf = calloc(bufsz, 1);
+    if (!buf)
+        return NULL;
+
+    if (string_value[0] == 'x' || string_value[0] == 'X') {
+        snprintf(buf, bufsz, "0x%s", string_value + 1);
+    }
+    else if (len > 0 &&
+             (string_value[len - 1] == 'h' ||
+              string_value[len - 1] == 'H')) {
+        snprintf(buf, bufsz, "0x%.*s", (int)(len - 1), string_value);
+    }
+    else if (str_starts_with(string_value, "0X")) {
+        snprintf(buf, bufsz, "0x%s", string_value + 2);
+    }
+    else {
+        strcpy(buf, string_value);
+    }
+
+    return buf;
 }

@@ -1026,7 +1026,9 @@ Display_Ref * copy_display_ref(Display_Ref * dref) {
       }
       if (dref->mmid) {
          copy->mmid = calloc(1, sizeof(Monitor_Model_Key));
-         memcpy(copy->mmid, dref->mmid, sizeof(Monitor_Model_Key));
+         if (copy->mmid) {
+            memcpy(copy->mmid, dref->mmid, sizeof(Monitor_Model_Key));
+         }
       }
       copy->dispno = dref->dispno;
       // do not set detail

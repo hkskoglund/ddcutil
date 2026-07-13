@@ -151,7 +151,8 @@ mmk_new_from_value(Monitor_Model_Key mmk) {
    Monitor_Model_Key * result = NULL;
    if (mmk.defined) {
       result = calloc(1, sizeof(Monitor_Model_Key));
-      memcpy(result, &mmk, sizeof(Monitor_Model_Key));
+      if (result)
+         memcpy(result, &mmk, sizeof(Monitor_Model_Key));
 #ifdef ALTERNATIVE
       Monitor_Model_Key * result2 = mmk_new(
             mmk.mfg_id,

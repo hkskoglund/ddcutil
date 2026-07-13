@@ -556,7 +556,8 @@ test_field_ucode(
    }
    if (is_matched) {
       result = malloc(sizeof(struct hiddev_field_info));
-      memcpy(result, &finfo, sizeof(struct hiddev_field_info));
+      if (result)
+         memcpy(result, &finfo, sizeof(struct hiddev_field_info));
    }
 
 bye:

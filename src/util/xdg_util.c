@@ -317,61 +317,89 @@ static void xdg_dirs_iter_init(char * dir_list, Iter_State * state) {
 }
 
 
-static char * xdg_dirs_iter_next(Iter_State * state) {
-   bool debug = false;
-   if (state->iter_start >= state->iter_end)
-      return NULL;
-   char * p = state->iter_start;
-   while (p < state->iter_end && *p != ':')
-      p++;
-   int len = p - state->iter_start;
-   char * buf = calloc(len + 1, 1);
-   memcpy(buf, state->iter_start, len);
-   state->iter_start = p + 1;
-   if (debug)
-      printf("(%s) Returning: %s\n", __func__, buf);
-   return buf;
+static char *xdg_dirs_iter_next(Iter_State *state)
+{
+    bool debug = false;
+
+    if (state->iter_start >= state->iter_end)
+        return NULL;
+
+    char *p = state->iter_start;
+    while (p < state->iter_end && *p != ':')
+        p++;
+
+    size_t len = (size_t)(p - state->iter_start);
+
+    char *buf = calloc(len + 1, 1);
+    if (!buf)
+        return NULL;
+
+    memcpy(buf, state->iter_start, len);
+
+    state->iter_start = (p < state->iter_end) ? p + 1 : p;
+
+    if (debug)
+        printf("(%s) Returning: %s\n", __func__, buf);
+
+    return buf;
 }
 
 
 /* Caller is responsible for freeing the returned memory. */
-static char * find_xdg_path_file(
-      const char * path,
-      const char * application,
-      const char * simple_fn)
+static char *find_xdg_path_file(
+    const char *path,
+    const char *application,
+    const char *simple_fn)
 {
-   bool debug = false;
-   if (debug) {
-      printf("(%s) Starting. application = %s, simple_fn=%s\n", __func__, application, simple_fn);
-      printf("(%s) Starting. path=%s\n", __func__, path);
-   }
-   if (!path)
-      return NULL;
+    bool debug = false;
 
-   Iter_State iter_state;
-   char * next_dir = NULL;
-   char * fqfn = NULL;
-   char *path2 = g_strdup(path);
-   xdg_dirs_iter_init(path2, &iter_state);
-   while ( !fqfn && (next_dir = xdg_dirs_iter_next(&iter_state)) ) {
-      int lastndx = strlen(next_dir) - 1;
-      if (next_dir[lastndx] == '/')
-         next_dir[lastndx] = '\0';
-      fqfn = g_strdup_printf("%s/%s/%s", next_dir, application, simple_fn);
-      free(next_dir);
-      if (debug)
-         printf("(%s) Checking: %s\n", __func__, fqfn);
-     // if (access(fqfn, R_OK)) {
-      if (regular_file_exists(fqfn)) {
-         continue;
-      }
-      free(fqfn);
-      fqfn = NULL;
-   }
-   free(path2);
-   if (debug)
-      printf("(%s) Done. Returning: %s\n", __func__, fqfn);
-   return fqfn;
+    if (debug) {
+        printf("(%s) Starting. application=%s, simple_fn=%s\n",
+               __func__, application, simple_fn);
+        printf("(%s) Starting. path=%s\n",
+               __func__, path);
+    }
+
+    if (!path)
+        return NULL;
+
+    Iter_State iter_state;
+    char *next_dir = NULL;
+    char *fqfn = NULL;
+    char *path2 = g_strdup(path);
+
+    xdg_dirs_iter_init(path2, &iter_state);
+
+    while ((next_dir = xdg_dirs_iter_next(&iter_state)) != NULL) {
+
+        size_t len = strlen(next_dir);
+        if (len > 0 && next_dir[len - 1] == '/')
+            next_dir[len - 1] = '\0';
+
+        fqfn = g_strdup_printf("%s/%s/%s",
+                               next_dir,
+                               application,
+                               simple_fn);
+
+        g_free(next_dir);
+
+        if (debug)
+            printf("(%s) Checking: %s\n", __func__, fqfn);
+
+        if (!regular_file_exists(fqfn)) {
+            g_free(fqfn);
+            fqfn = NULL;
+        }
+    }
+
+    g_free(path2);
+
+    if (debug)
+        printf("(%s) Done. Returning: %s\n",
+               __func__,
+               fqfn ? fqfn : "(null)");
+
+    return fqfn;
 }
 
 

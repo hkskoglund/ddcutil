@@ -355,34 +355,44 @@ void free_parsed_edid(Parsed_Edid * parsed_edid) {
  *
  *  The caller is responsible for freeing the returned string
  */
-static char * base_asciify(char * s) {
-   int badct = 0;
-   int ndx = 0;
-   while (s[ndx]) {
-      if (s[ndx] & 0x80 || s[ndx] < 32)
-         badct++;
-      ndx++;
-   }
-   int reqd = ndx + 1 + 4*badct;
-   char* result = malloc(reqd);
-   int respos = 0;
-   ndx = 0;
-   while(s[ndx]) {
-      // printf("s[ndx] = %u\n", (unsigned char)s[ndx]);
-      bool is_printable = (unsigned char)s[ndx] >= 32 && (unsigned char)s[ndx] < 128 ;
-      if ( is_printable) {
-         result[respos++] = s[ndx];
-      }
-      else {
-         sprintf(result+respos, "<x%02x>", (unsigned char) s[ndx]);
-         respos += 5;
-      }
-      ndx++;
-   }
-   result[respos] = '\0';
-   // printf("respos=%d, reqd=%d\n", respos, reqd);
-   assert(respos == (reqd-1));
-   return result;
+static char *base_asciify(const char *s)
+{
+    assert(s);
+
+    size_t badct = 0;
+    size_t len = 0;
+
+    while (s[len]) {
+        unsigned char ch = (unsigned char)s[len];
+        if (ch < 32 || ch >= 128)
+            badct++;
+        len++;
+    }
+
+    size_t reqd = len + 1 + 4 * badct;
+
+    char *result = malloc(reqd);
+    if (!result)
+        return NULL;
+
+    size_t respos = 0;
+
+    for (size_t i = 0; i < len; i++) {
+        unsigned char ch = (unsigned char)s[i];
+
+        if (ch >= 32 && ch < 128) {
+            result[respos++] = (char)ch;
+        } else {
+            snprintf(result + respos, 6, "<x%02x>", ch);
+            respos += 5;
+        }
+    }
+
+    result[respos] = '\0';
+
+    assert(respos == reqd - 1);
+
+    return result;
 }
 
 
@@ -400,6 +410,8 @@ static char * base_asciify_t(char * s) {
    static GPrivate  x_len_key = G_PRIVATE_INIT(g_free);
 
    char * buftemp = base_asciify(s);
+   if (!buftemp)
+      return NULL;
    char * buf = get_thread_dynamic_buffer(&x_key, &x_len_key, strlen(buftemp)+1);
    strcpy(buf, buftemp);
    free(buftemp);

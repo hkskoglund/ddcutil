@@ -56,7 +56,7 @@ char * trim_in_place(char * s);
 char * substr(const char * s, size_t startpos, size_t ct);
 char * lsub(const char * s, size_t ct);
 char * str_replace_char(char * s, char old_char, char new_char);
-char * strcat_new(char * s1, char * s2);
+char * strcat_new(const char * s1, const char * s2);
 bool   sbuf_append(char * buf, int bufsz, char * sepstr, char * nextval);
 char * ascii_strcasestr(const char * haystack, const char * needle);
 int    indirect_strcmp(const void * a, const void * b);
@@ -103,7 +103,7 @@ bool str_to_float(const char * sval, float * p_fval);
 // Hex value conversion.
 //
 
-char * canonicalize_possible_hex_value(char * string_value);
+char * canonicalize_possible_hex_value(const char * string_value);
 bool hhs_to_byte_in_buf(const char * s,  Byte * result);    // converts null terminated string into buffer
 bool any_one_byte_hex_string_to_byte_in_buf(const char * s, Byte * result);
 bool hhc_to_byte_in_buf(const char * hh, Byte * result);    // converts 2 characters at hh into buffer
