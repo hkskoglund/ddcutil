@@ -59,12 +59,10 @@ void reset_current_traced_function_stack(void) {
    DBGF(debug, PRItid "Starting", TID());
 
    if (traced_function_stack) {
-      int ct = g_queue_get_length(traced_function_stack);
-      for (int ctr = 0; ctr<ct; ctr++) {
-         char * funcname = g_queue_pop_tail(traced_function_stack);
-         DBGF(debug, PRItid, "Removed %s", TID(), funcname);
-         free(funcname);
-      }
+      /* Use GLib helper to free each stored string and clear the queue.
+       * Items are allocated with g_strdup(), so use g_free().
+       */
+      g_queue_clear_full(traced_function_stack, g_free);
       assert(g_queue_get_length(traced_function_stack) == 0);
    }
 
@@ -394,7 +392,7 @@ char * peek_traced_function(void) {
    return result;
 }
 
-
+__attribute((format(printf, 1, 2)))
 static
 void tfs_error_msg(char * format, ...) {
    char msgbuf[300];

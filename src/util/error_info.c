@@ -240,6 +240,7 @@ errinfo_set_status(Error_Info * erec, int code) {
  *  \param  detail detail format string
  *  \param  args   arguments for detail string
  */
+__attribute__((format(printf, 2, 0)))
 static void
 errinfo_set_detailv(
       Error_Info * erec,
@@ -373,6 +374,7 @@ errinfo_add_cause(
  *  \param  args         substitution values
  *  \return pointer to new instance
  */
+__attribute__((format(printf, 3, 0)))
 static Error_Info *
 errinfo_newv(
       int            status_code,
@@ -407,6 +409,7 @@ errinfo_newv(
  *  \param  ...          substitution values
  *  \return pointer to new instance
  */
+__attribute__((format(printf, 3, 4)))
 Error_Info *
 errinfo_new(
       int            status_code,
@@ -435,6 +438,7 @@ errinfo_new(
  *  \param  args         substitution value for detail_fmt
  *  \return pointer to new instance
  */
+__attribute__((format(printf, 4, 0)))
 static Error_Info *
 errinfo_new_with_causev(
       int            status_code,

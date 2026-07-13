@@ -113,6 +113,7 @@ bool is_kv(char * s, char ** key_loc, char ** value_loc) {
  *  @param format   message format string
  *  @param ...      substitution values for format string
  */
+__attribute__((format(printf, 2, 3)))
 static void emit_error_msg(GPtrArray * errmsgs, char * format, ...)
 {
    char buffer[200];

@@ -1865,7 +1865,7 @@ void dbgrpt_ignored_mmk_table(int depth) {
       else {
          rpt_vstring(depth, "%s:", table_name);
          for (guint ndx = 0; ndx < table->len; ndx++) {
-             rpt_vstring(depth+1, mmk_repr(* (Monitor_Model_Key*) g_ptr_array_index(table, ndx)));
+             rpt_vstring(depth+1, "%s",mmk_repr(* (Monitor_Model_Key*) g_ptr_array_index(table, ndx)));
          }
       }
    }

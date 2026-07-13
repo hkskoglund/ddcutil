@@ -155,7 +155,7 @@ Status_Errno flock_lock_by_fd(int fd, const char * filename, bool wait) {
    uint64_t max_wait_millisec = wait ? flock_max_wait_millisec : 0;
    
    DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-         "flock_poll_millisec=%jd, flock_max_wait_millisec=%jd ",
+         "flock_poll_millisec=%d, flock_max_wait_millisec=%d ",
          flock_poll_millisec, flock_max_wait_millisec);
          
    Status_Errno flockrc = 0;

@@ -80,6 +80,7 @@ Error_Info * errinfo_copy(Error_Info* old);
 #define ERRINFO_NEW(_status_code, _detail, ...) \
    errinfo_new(_status_code, __func__, _detail, ##__VA_ARGS__)
 
+__attribute__((format(printf, 4, 0)))
 Error_Info * errinfo_new_with_cause(
       int            status_code,
       Error_Info *   cause,
@@ -87,6 +88,7 @@ Error_Info * errinfo_new_with_cause(
       const char *   detail_fmt,
       ...);
 
+__attribute((format(printf, 5, 6)))
 Error_Info * errinfo_new_with_causes(
       int            status_code,
       Error_Info **  causes,
@@ -94,7 +96,7 @@ Error_Info * errinfo_new_with_causes(
       const char *   func,
       char *         detail,
       ...);
-
+__attribute__((format(printf, 4, 5)))
 Error_Info * errinfo_new_with_causes_gptr(
       int            status_code,
       GPtrArray*     causes,
@@ -110,6 +112,7 @@ void errinfo_set_status(
       Error_Info *   erec,
       int    rc);
 
+__attribute__((format(printf, 2, 3)))
 void errinfo_set_detail(
       Error_Info *   erec,
       const char *  detail_fmt,

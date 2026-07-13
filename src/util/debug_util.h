@@ -30,6 +30,7 @@ void show_backtrace(int stack_adjust);
 
 void set_simple_dbgmsg_min_funcname_size(int new_size);
 
+__attribute__((format(printf, 5, 6)))
 bool simple_dbgmsg(
         bool              debug_flag,
         const char *      funcname,

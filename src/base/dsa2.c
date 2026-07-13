@@ -1175,8 +1175,8 @@ dsa2_erase_persistent_stats(void) {
    return result;
 }
 
-
-static void
+__attribute__((format(printf, 2, 3)))
+static void 
 stats_file_error(GPtrArray* errmsgs, char * format, ...) {
    va_list args;
    va_start(args, format);

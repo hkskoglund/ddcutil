@@ -302,6 +302,7 @@ dfr_free(
  *  @param ..       substitution values
  *  @return newly allocated #Error_Info struct, with status code DDCRC_CONFIG_ERROR
  */
+__attribute__((format(printf, 5, 6)))
 static void
 add_error(
       GPtrArray *  errors,      // array of Error_Info
@@ -649,7 +650,7 @@ create_dynamic_features_rec(
                             (Error_Info**) errors->pdata,
                             errors->len,
                             __func__,
-                            detail);
+                            "%s", detail);
       free(detail);
       g_ptr_array_free(errors, false);
       dfr_free(frec);

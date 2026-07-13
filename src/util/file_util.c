@@ -638,7 +638,7 @@ dir_ordered_foreach_with_arg(
 
       for (guint ndx = 0; ndx < simple_filenames->len; ndx++) {
          char * fn = g_ptr_array_index(simple_filenames, ndx);
-         DBGF(debug, "Calling Dir_Foreach_Func, dirname=%s, fn=%s", __func__, dirname, fn);
+         DBGF(debug, "Calling Dir_Foreach_Func, dirname=%s, fn=%s", dirname, fn);
          func(dirname, fn, accumulator, depth);
       }
       g_ptr_array_free(simple_filenames, true);

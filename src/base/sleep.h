@@ -43,6 +43,7 @@ typedef enum {
  *
  * Sleep function variants are implemented as macros.
  */
+__attribute__((format(printf, 7, 8)))
 void loggable_sleep(
       int                    millisec,
       Loggable_Sleep_Options opts,

@@ -455,6 +455,7 @@ void drpt_label(int depth, const char * text) {
  * @param format    format string
  * @param ap        substitution arguments
  */
+__attribute__((format(printf, 3, 0)))
 static void xvrpt_vstring(Byte opts, int depth, char* format, va_list ap) {
    char * buf = g_strdup_vprintf(format, ap);
    xrpt_label_collect(opts, depth, buf, NULL);
@@ -474,6 +475,7 @@ static void xvrpt_vstring(Byte opts, int depth, char* format, va_list ap) {
  * @param format    format string
  * @param ...       substitution arguments
  */
+__attribute__((format(printf, 3, 4)))
 static void xrpt_vstring(Byte opts, int depth, char * format, ...) {
    va_list(args);
    va_start(args, format);
@@ -532,6 +534,7 @@ void drpt_vstring(int depth, char * format, ...) {
  *
  * @remark Note that the depth parm is first on this function because of variable args
  */
+__attribute__((format(printf, 3, 0)))
 static void vrpt_vstring_collect(int depth, GPtrArray * collector, char * format, va_list ap) {
    char * s = g_strdup_vprintf(format, ap);
    // rpt_title_collect(s, collector, depth);
@@ -553,6 +556,7 @@ static void vrpt_vstring_collect(int depth, GPtrArray * collector, char * format
  *
  * @remark Note that the depth parm is first on this function because of variable args
  */
+__attribute__((format(printf, 3, 0)))
 static void vdrpt_vstring_collect(int depth, GPtrArray * collector, char * format, va_list ap) {
    char * s = g_strdup_vprintf(format, ap);
    // drpt_title_collect(s, collector, depth);

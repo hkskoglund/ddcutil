@@ -89,7 +89,7 @@ bool pdd_cross_display_operation_start(const char * caller) {
 
       g_mutex_unlock(&pdd_state_mutex);
 
-      DBGMSF(debug, "          Locked performed by thread %d", cur_thread_id);
+      DBGMSF(debug, "          Locked performed by thread %ld", cur_thread_id);
    }
    display_lock_depth+=1;
    g_private_set(&pdd_lock_depth, GINT_TO_POINTER(display_lock_depth));
@@ -595,7 +595,7 @@ void pdd_apply_all(Pdd_Func func, void * arg) {
       g_hash_table_iter_init (&iter,per_display_data_hash);
       while (g_hash_table_iter_next (&iter, &key, &value)) {
          Per_Display_Data * data = value;
-         DBGMSF(debug, "Thread id: %d", data->dpath);
+         DBGMSF(debug, "IO path: %s", dpath_repr_t(&data->dpath));
          func(data, arg);
       }
 

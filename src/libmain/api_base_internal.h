@@ -83,7 +83,8 @@ ddci_init(const char *      libopts,
 
 #define API_PRECOND_W_EPILOG(expr) \
    do { \
-      if (!(expr)) { \
+      bool _ddc_precond_cond = (expr); \
+      if (!(_ddc_precond_cond)) { \
          SYSLOG2(DDCA_SYSLOG_ERROR, "Precondition failed: \"%s\" in file %s at line %d",  \
                          #expr, __FILE__,  __LINE__);   \
          if (api_failure_mode & DDCI_PRECOND_STDERR) {  \
@@ -94,9 +95,10 @@ ddci_init(const char *      libopts,
          } \
          if (!(api_failure_mode & DDCI_PRECOND_RETURN))  \
             abort();  \
-         trace_api_call_depth--; \
-         int result = DDCRC_ARG; \
-         DBGTRC_RET_DDCRC(true, DDCA_TRC_ALL, result, "Precondition failure: %s=NULL", (expr)); \
+         if (trace_api_call_depth > 0) \
+            trace_api_call_depth--; \
+         DDCA_Status result = DDCRC_ARG; \
+         DBGTRC_RET_DDCRC(true, DDCA_TRC_ALL, result, "Precondition failure: %s", #expr); \
          return result;  \
       } \
    } while (0)

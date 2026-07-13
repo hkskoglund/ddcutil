@@ -149,7 +149,7 @@ ddca_parse_capabilities_string(
             memcpy(result->vcp_codes[i].marker, DDCA_CAP_VCP_MARKER, 4);
          }
 
-         DBGMSF(debug, "allocate %d bytes at %p", result->vcp_code_ct * sizeof(DDCA_Cap_Vcp), result->vcp_codes);
+         DBGMSF(debug, "allocate %" PRIu64 " bytes at %p", (uint64_t)(result->vcp_code_ct * sizeof(DDCA_Cap_Vcp)), result->vcp_codes);
          for (int ndx = 0; ndx < result->vcp_code_ct; ndx++) {
             DDCA_Cap_Vcp * cur_cap_vcp = &result->vcp_codes[ndx];
             DBGMSF(debug, "cur_cap_vcp = %p", &result->vcp_codes[ndx]);

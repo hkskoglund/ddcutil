@@ -227,6 +227,7 @@ is_verbose_output_enabled(void)
    return get_output_level() >= DDCA_OL_VERBOSE;
 }
 
+__attribute__((format(printf, 2, 3)))
 static void
 log_verbose_event(bool enabled, const char *format, ...)
 {

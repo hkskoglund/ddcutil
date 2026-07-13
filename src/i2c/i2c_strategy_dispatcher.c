@@ -185,7 +185,7 @@ is_nvidia_einval_bug(
          if (busno >= 0 && busno < I2C_BUS_MAX)
             per_bus_strategy_id[busno] = I2C_IO_STRATEGY_FILEIO;
          char * msg = "nvidia/i2c-dev bug encountered. Forcing future io to I2C_IO_STRATEGY_FILEIO. Retrying";
-         DBGTRC(debug, TRACE_GROUP, msg);
+         DBGTRC(debug, TRACE_GROUP,"%s", msg);
          SYSLOG2(DDCA_SYSLOG_WARNING, "%s", msg);
          result = true;
       }

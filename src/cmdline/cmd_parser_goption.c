@@ -239,7 +239,7 @@ ignored_hiddev_arg_func(const    gchar* option_name,
    }
 #endif
 
-
+__attribute__((format(printf, 3, 4)))
 static void emit_parser_error(GPtrArray* errmsgs, const char * func, const char * msg, ...) {
    bool debug = false;
    DBGF(debug, "errmsgs=%p, func=%s, msg=%s", errmsgs, func, msg);

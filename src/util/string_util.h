@@ -140,8 +140,11 @@ void hex_dump(                     const Byte* bytes, int size);
 
 int f0putc(int c, FILE * stream);
 int f0puts(const char * s, FILE * stream);
+__attribute((format(printf, 2, 3)))
 int f0printf( FILE * stream, const char * format, ...);
+__attribute((format(printf, 2, 0)))
 int vf0printf(FILE * stream, const char * format, va_list ap);
+__attribute((format(printf, 1, 2)))
 int stderr_printf_color(const char * format, ...);
 
 

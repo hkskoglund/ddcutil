@@ -104,7 +104,7 @@ get_i2c_devices_using_udev(void) {
  */
 void
 report_i2c_udev_device_summaries(GPtrArray * summaries, char * title, int depth) {
-   rpt_vstring(0,title);
+   rpt_vstring(0,"%s",title);
    if (!summaries || summaries->len == 0)
       rpt_vstring(depth,"No devices detected");
    else {
@@ -118,30 +118,6 @@ report_i2c_udev_device_summaries(GPtrArray * summaries, char * title, int depth)
       }
    }
 }
-
-
-#ifdef NOT_WORTH_IT
-GPtrArray * get_i2c_smbus_devices_using_udev(void) {
-   bool debug = false;
-   GPtrArray * summaries = get_i2c_devices_using_udev();
-   if (summaries) {
-      for (guint ndx = summaries->len-1; ndx >= 0; ndx--) {
-         Udev_Device_Summary * summary = g_ptr_array_index(summaries, ndx);
-         assert(memcmp(summary->marker, UDEV_DEVICE_SUMMARY_MARKER, 4) == 0);
-         if ( !str_starts_with(summary->sysattr_name, "SMBus") ) {
-            // TODO: g_ptr_array_set_free_function() must already have been called
-            g_ptr_array_remove_index(summaries, ndx);
-         }
-      }
-   }
-
-   if (debug)
-      report_i2c_udev_device_summaries(summaries, "I2C SMBus Devices:", 0);
-
-
-   return summaries;
-}
-#endif
 
 /** Gets the bus numbers of I2C devices reported by UDEV,
  *  optionally filtered by the sys attribute name (e.g. to eliminate SMBus devices).

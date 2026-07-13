@@ -154,46 +154,70 @@ bye:
    return errs;
 }
 
-
-static void save_persistent_capabilities_file(void) {
+static void save_persistent_capabilities_file(void)
+{
    bool debug = false;
-   char * data_file_name = xdg_cache_home_file("ddcutil", "capabilities");
-   DBGTRC_STARTING(debug, TRACE_GROUP, "capabilities_cache_enabled: %s, data_file_name=%s",
-                              sbool(capabilities_cache_enabled), data_file_name);
+   char * data_file_name = NULL;
+   FILE * fp = NULL;
+
+   g_mutex_lock(&persistent_capabilities_mutex);
+
+   data_file_name = xdg_cache_home_file("ddcutil", "capabilities");
+
+   DBGTRC_STARTING(debug, TRACE_GROUP,
+                   "capabilities_cache_enabled: %s, data_file_name=%s",
+                   sbool(capabilities_cache_enabled),
+                   data_file_name ? data_file_name : "(null)");
 
    if (capabilities_cache_enabled) {
       if (!data_file_name) {
          SEVEREMSG("Cannot determine capabilities cache file name");
-         SYSLOG2(DDCA_SYSLOG_ERROR, "Cannot determine capabilities cache file name");
-         goto bye1;
+         SYSLOG2(DDCA_SYSLOG_ERROR,
+                 "Cannot determine capabilities cache file name");
+         goto cleanup;
       }
-      FILE * fp = NULL;
+
       fopen_mkdir(data_file_name, "w", ferr(), &fp);
-      if (!fp) {
-         // SEVEREMSG("Error opening %s: %s", data_file_name, strerror(errno));   // handled by fopen_mdkr()
-         goto bye;
-      }
+
+      if (!fp)
+         goto cleanup;
+
       if (capabilities_hash) {
          GHashTableIter iter;
          gpointer key, value;
+
          g_hash_table_iter_init(&iter, capabilities_hash);
 
-         for (int line_ctr=1; g_hash_table_iter_next(&iter, &key, &value); line_ctr++) {
-            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Writing line %d: %s:%s", line_ctr, key, value);
-            int ct = fprintf(fp, "%s:%s\n", (char *) key, (char*) value);
-            if (ct < 0) {
-               SEVEREMSG("Error writing to file %s:%s", data_file_name, strerror(errno) );
-               SYSLOG2(DDCA_SYSLOG_ERROR, "Error writing to file %s:%s", data_file_name, strerror(errno) );
+         for (guint line_ctr = 1;
+              g_hash_table_iter_next(&iter, &key, &value);
+              line_ctr++) {
+
+            DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
+                            "Writing line %u: %s:%s",
+                            line_ctr,
+                            (char *) key,
+                            (char *) value);
+
+            if (fprintf(fp, "%s:%s\n",
+                        (char *) key,
+                        (char *) value) < 0) {
+               SEVEREMSG("Error writing to file %s:%s",
+                         data_file_name,
+                         strerror(errno));
                break;
             }
          }
       }
-      fclose(fp);
    }
 
-bye:
+cleanup:
+   if (fp)
+      fclose(fp);
+
    free(data_file_name);
-bye1:
+
+   g_mutex_unlock(&persistent_capabilities_mutex);
+
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
 

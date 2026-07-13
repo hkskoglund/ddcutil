@@ -370,7 +370,7 @@ void tuned_sleep_with_trace(
 
       // sleep_millis_with_trace(adjusted_sleep_time_millis, func, lineno, filename, msg_buf);
       //  general_sleep(adjusted_sleep_time_millis, true, true, DDCA_SYSLOG_NEVER, __func__, __LINE__, __FILE__, msg_buf);
-      SLEEP_MILLIS_TRACEABLE(adjusted_sleep_time_millis, msg_buf);
+      SLEEP_MILLIS_TRACEABLE(adjusted_sleep_time_millis, "%s",msg_buf);
        pdd->total_sleep_time_millis += adjusted_sleep_time_millis;
    }
 

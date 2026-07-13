@@ -182,7 +182,7 @@ static bool test_show_feature(
                   feature_subset_name(subset_id),
                   feature_set_flags,
                   feature_set_flag_names_t(feature_set_flags));
-   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "vcp_spec_groups=0x%04x, feature_flags=%s, vcp_subsets=%s",
+   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "vcp_spec_groups=0x%04x, feature_flags=0x%04x, vcp_subsets=0x%02x",
                    vcp_spec_groups, feature_flags, vcp_subsets);
 
    bool showit = true;

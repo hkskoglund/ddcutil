@@ -208,7 +208,7 @@ int merge_command_tokens(
                      new_ndx, combined[new_ndx], combined[new_ndx]);
       }
       combined[new_ndx] = NULL;
-      DBGF(debug, "Final new_ndx = %d", __func__, new_ndx);
+      DBGF(debug, "Final new_ndx = %d", new_ndx);
       *merged_argv_loc = combined;
       merged_argc      = new_ct - 1;
       assert(merged_argc == ntsa_length(combined));
@@ -300,7 +300,7 @@ int apply_config_file(
       int prefix_token_ct =
             tokenize_options_line(*untokenized_config_options_loc, &cmd_prefix_tokens);
 
-      DBGF(debug, "prefix_token_ct = %d, cmd_prefix_tokens %p: ", prefix_token_ct);
+      DBGF(debug, "prefix_token_ct = %d, cmd_prefix_tokens %p: ", prefix_token_ct, cmd_prefix_tokens);
       if (debug)
          ntsa_show(cmd_prefix_tokens);
 

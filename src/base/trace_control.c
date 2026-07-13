@@ -102,7 +102,7 @@ void dbgrpt_traced_object_table(GPtrArray * table, const char * table_name, int 
          rpt_vstring(depth, "%s: empty", table_name);
       else {
          for (guint ndx = 0; ndx < table->len; ndx++)
-            rpt_vstring(depth+1, g_ptr_array_index(table, ndx));
+            rpt_vstring(depth+1, "%s", (char *)g_ptr_array_index(table, ndx));
       }
    }
    else {
@@ -266,7 +266,7 @@ bool add_traced_callstack_call(const char * funcname) {
  */
 void add_traced_file(const char * filename) {
    bool debug = false;
-   DBGF(debug, "Starting. filename = |%s|", __func__, filename);
+   DBGF(debug, "Starting. funcname=|%s|, filename = |%s|", __func__, filename);
 
    if (!traced_file_table)
       traced_file_table = g_ptr_array_new();
@@ -378,7 +378,7 @@ bool is_traced_callstack_call(const char * funcname) {
    bool result = (traced_callstack_call_table &&
                   gaux_string_ptr_array_find(traced_callstack_call_table, funcname) >= 0);
 
-   DBGF(debug, "funcname=|%s|, returning: %s", __func__, funcname, SBOOL(result));
+   DBGF(debug, "funcname=|%s|, returning: %s\n", funcname, SBOOL(result));
    return result;
 }
 

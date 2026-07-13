@@ -75,55 +75,128 @@ static inline bool valid_display_handle(Display_Handle * dh) {
 DDCA_Status ddci_validate_ddca_display_ref2(
       DDCA_Display_Ref        ddca_dref,
       Dref_Validation_Options validation_options,
-      Display_Ref**           dref_loc)
+      Display_Ref           **dref_loc)
 {
    bool debug = false;
-   DBGTRC_STARTING(debug, DDCA_TRC_NONE, "ddca_dref=%p=%d, validation_options=0x%02x, dref_loc=%p",
-                                         ddca_dref, ddca_dref, validation_options, dref_loc);
-   DDCA_Status result = DDCRC_OK;
+
+   DBGTRC_STARTING(
+      debug, DDCA_TRC_NONE,
+      "ddca_dref=%p, validation_options=0x%02x, dref_loc=%p",
+      (void *)ddca_dref,
+      validation_options,
+      (void *)dref_loc);
+
    if (dref_loc)
       *dref_loc = NULL;
+
    if (debug)
       dbgrpt_published_dref_hash("published_dref_hash", 1);
-   Display_Ref * dref = dref_from_published_ddca_dref(ddca_dref);
-   DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "dref_from_ddca_dref() returned %s", dref_reprx_t(dref));
+
+   Display_Ref *dref = dref_from_published_ddca_dref(ddca_dref);
+
+   DBGTRC_NOPREFIX(
+      debug, DDCA_TRC_NONE,
+      "dref_from_ddca_dref() returned %s",
+      dref_reprx_t(dref));
+
    if (!dref) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Unrecognized external display ref %p", dref);
-      SYSLOG2(DDCA_SYSLOG_WARNING, "Unrecognized external display ref %p", dref);
-      result = DDCRC_ARG;
-   }
-   else if (memcmp(dref->marker, DISPLAY_REF_MARKER, 4) != 0) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Invalid marker");
-      SYSLOG2(DDCA_SYSLOG_WARNING, "Invalid marker for %s", dref_reprx_t(dref));
-      result = DDCRC_ARG;
-   }
-   else {
-      if (dref->disconnected) {
-         char * msg = g_strdup_printf("disconnected set for %s!",dref_reprx_t(dref));
-         DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "%s", msg);
-         SYSLOG2(DDCA_SYSLOG_WARNING, "%s",msg);
-         free(msg);
-         result = DDCRC_DISCONNECTED;
-      }
-      else if ( !(dref->flags & DREF_DDC_COMMUNICATION_WORKING) &&
-                !(validation_options & DREF_VALIDATE_DDC_COMMUNICATION_FAILURE_OK)
-              )
-      {
-         DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "DREF_DDC_COMMUNICATION_WORKING not set!");
-         result = DDCRC_INVALID_DISPLAY;
-      }
-      else {
-         result =  ddc_validate_display_ref2(dref, validation_options);
-      }
+      DBGTRC_NOPREFIX(
+         debug, DDCA_TRC_NONE,
+         "Unrecognized external display ref %p",
+         (void *)ddca_dref);
+
+      SYSLOG2(
+         DDCA_SYSLOG_WARNING,
+         "Unrecognized external display ref %p",
+         (void *)ddca_dref);
+
+      DBGTRC_RET_DDCRC(
+         debug, DDCA_TRC_NONE,
+         DDCRC_ARG,
+         "ddca_dref=%p",
+         (void *)ddca_dref);
+
+      return DDCRC_ARG;
    }
 
-   if (result == DDCRC_OK && dref_loc) {
-      *dref_loc = dref;
-      DBGTRC_RET_DDCRC(debug, DDCA_TRC_NONE, result, "ddca_dref=%p=%d. *dref_loc=%p -> %s",
-            ddca_dref, ddca_dref, *dref_loc, dref_reprx_t(*dref_loc));
+   if (memcmp(dref->marker, DISPLAY_REF_MARKER, sizeof(dref->marker)) != 0) {
+      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Invalid marker");
+
+      SYSLOG2(
+         DDCA_SYSLOG_WARNING,
+         "Invalid marker for %s",
+         dref_reprx_t(dref));
+
+      DBGTRC_RET_DDCRC(
+         debug, DDCA_TRC_NONE,
+         DDCRC_ARG,
+         "ddca_dref=%p",
+         (void *)ddca_dref);
+
+      return DDCRC_ARG;
    }
-   else
-      DBGTRC_RET_DDCRC(debug, DDCA_TRC_NONE, result, "ddca_dref=%p=%d", ddca_dref, ddca_dref);
+
+   if (dref->disconnected) {
+      char *msg = g_strdup_printf(
+         "disconnected set for %s!",
+         dref_reprx_t(dref));
+
+      DBGTRC_NOPREFIX(true, DDCA_TRC_NONE, "%s", msg);
+      SYSLOG2(DDCA_SYSLOG_WARNING, "%s", msg);
+      g_free(msg);
+
+      DBGTRC_RET_DDCRC(
+         debug, DDCA_TRC_NONE,
+         DDCRC_DISCONNECTED,
+         "ddca_dref=%p",
+         (void *)ddca_dref);
+
+      return DDCRC_DISCONNECTED;
+   }
+
+   if (!(dref->flags & DREF_DDC_COMMUNICATION_WORKING) &&
+       !(validation_options & DREF_VALIDATE_DDC_COMMUNICATION_FAILURE_OK))
+   {
+      DBGTRC_NOPREFIX(
+         true,
+         DDCA_TRC_NONE,
+         "DREF_DDC_COMMUNICATION_WORKING not set!");
+
+      DBGTRC_RET_DDCRC(
+         debug,
+         DDCA_TRC_NONE,
+         DDCRC_INVALID_DISPLAY,
+         "ddca_dref=%p",
+         (void *)ddca_dref);
+
+      return DDCRC_INVALID_DISPLAY;
+   }
+
+   DDCA_Status result =
+      ddc_validate_display_ref2(dref, validation_options);
+
+   if (result == DDCRC_OK && dref_loc)
+      *dref_loc = dref;
+
+   if (result == DDCRC_OK && dref_loc) {
+      DBGTRC_RET_DDCRC(
+         debug,
+         DDCA_TRC_NONE,
+         result,
+         "ddca_dref=%p, *dref_loc=%p -> %s",
+         (void *)ddca_dref,
+         (void *)*dref_loc,
+         dref_reprx_t(*dref_loc));
+   }
+   else {
+      DBGTRC_RET_DDCRC(
+         debug,
+         DDCA_TRC_NONE,
+         result,
+         "ddca_dref=%p",
+         (void *)ddca_dref);
+   }
+
    return result;
 }
 
@@ -560,7 +633,7 @@ ddci_open_display3(
 {
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_API,
-          "ddca_dref=%p, options=0x%02x, dh_loc=%p, on thread %d",
+          "ddca_dref=%p, options=0x%02x, dh_loc=%p, on thread %" PRIu64,
           ddca_dref, options, dh_loc, get_thread_id());
 
    DBGTRC_NOPREFIX(debug, DDCA_TRC_API,
@@ -620,7 +693,7 @@ ddca_open_display2(
    free_thread_error_detail();
 #ifdef NUMERIC_DDCA_DISPLAY_REF
    API_PROLOGX(debug, RESPECT_QUIESCE,
-           "ddca_dref=%d, wait=%s, dh_loc=%p, on thread %d",
+           "ddca_dref=%p, wait=%s, dh_loc=%p, on thread %" PRIu64,
            ddca_dref, SBOOL(wait), dh_loc, get_thread_id());
 #else
    API_PROLOGX(debug, RESPECT_QUIESCE,
@@ -1261,7 +1334,7 @@ dbgrpt_display_info(
       int                 depth)
 {
    bool debug = false;
-   DBGMSF(debug, "Starting. dinfo=%p");
+   DBGMSF(debug, "Starting. dinfo=%p", dinfo);
    ddci_report_display_info(dinfo, depth);
    int d1 = depth+1;
 

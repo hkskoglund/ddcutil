@@ -422,9 +422,9 @@ ddc_report_display_by_dref(Display_Ref * dref, int depth) {
             }
          }
          if (msg) {
-            rpt_vstring(d1, msg);
+            rpt_vstring(d1, "%s",msg);
             if (vmsg && output_level >= DDCA_OL_VERBOSE)
-               rpt_vstring(d1, vmsg);
+               rpt_vstring(d1, "%s", vmsg);
             if (dref->dispno > 0 && (dref->flags & DREF_DPMS_SUSPEND_STANDBY_OFF) && businfo) {
                report_drm_dpms_status(d1, businfo->drm_connector_name);
             }
@@ -521,7 +521,7 @@ ddc_report_display_by_dref(Display_Ref * dref, int depth) {
                break;
             }
             if (msg)
-               rpt_vstring(d1, msg);
+               rpt_vstring(d1, "%s", msg);
          }
       }
       if (output_level >= DDCA_OL_VERBOSE && !is_laptop) {

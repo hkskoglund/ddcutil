@@ -97,7 +97,7 @@ bool ptd_cross_thread_operation_start(void) {
       // intmax_t cur_thread_id = get_thread_id();
       intmax_t cur_thread_id = thread_settings->tid;
       cross_thread_operation_owner = cur_thread_id;
-      DBGMSF(debug, "Locked by thread %d", cur_thread_id);
+      DBGMSF(debug, "Locked by thread %ld", cur_thread_id);
       SLEEP_MILLIS_WITH_STATS(10);   // give all per-thread functions time to finish
    }
    g_private_set(&lock_depth, GINT_TO_POINTER(thread_lock_depth+1));
@@ -144,17 +144,19 @@ void ptd_cross_thread_operation_block(void) {
 
 
 static void per_thread_data_destroy(void * data) {
+#if 1
    if (data) {
       Per_Thread_Data * ptd = data;
 #ifdef REMOVED_20
-      free(ptd->description);
+         g_free(ptd->description);
 #endif
-      free(ptd->cur_func);
+      g_free(ptd->cur_func);
       if (ptd->function_stats)
          g_hash_table_destroy(ptd->function_stats);
-      free(ptd);
+      g_free(ptd);
    }
 }
+#endif
 
 
 void terminate_per_thread_data(bool wait) {
@@ -200,7 +202,7 @@ Per_Thread_Data * ptd_get_per_thread_data(void) {
    Per_Thread_Data * data = g_hash_table_lookup(per_thread_data_hash,
                                             GINT_TO_POINTER(cur_thread_id));
    if (!data) {
-      DBGMSF(debug, "==> Per_Thread_Data not found for thread %d", cur_thread_id);
+      DBGMSF(debug, "==> Per_Thread_Data not found for thread %ld", cur_thread_id);
       data = g_new0(Per_Thread_Data, 1);
       data->thread_id = cur_thread_id;
       // data->sleep_multiplier = -1.0f;
@@ -234,7 +236,7 @@ void ptd_set_thread_description(const char * description) {
    Per_Thread_Data *  ptd = ptd_get_per_thread_data();
    // DBGMSG("thread: %d, description: %s", ptd->thread_id, description);
    if (ptd->description)
-      free(ptd->description);
+      g_free(ptd->description);
    ptd->description = g_strdup(description);
 }
 
@@ -248,7 +250,7 @@ void ptd_append_thread_description(const char * addl_description) {
    else if (str_contains(ptd->description, addl_description) < 0) {
       char * s = ptd->description;
       ptd->description = g_strdup_printf("%s; %s", ptd->description, addl_description);
-      free(s);
+         g_free(s);
    }
 }
 
@@ -476,16 +478,16 @@ static void ptd_profile_function_stats_key_destroy(void * data) {   // GDestroyN
 
 
 static void free_per_thread_function_stats(Per_Thread_Function_Stats * stats) {
-   free(stats->function);
-   free(stats);
+   g_free(stats->function);
+   g_free(stats);
 }
 
 
 static void ptd_profile_function_stats_value_destroy(void * data) {  // GDestroyNofify
    // value is Per_Thread_Function_Stats*
    Per_Thread_Function_Stats * stats = (Per_Thread_Function_Stats *) data;
-   free(stats->function);
-   free(stats);
+   g_free(stats->function);
+   g_free(stats);
 }
 
 
@@ -524,7 +526,7 @@ void ptd_profile_function_start(const char * func) {
    Per_Thread_Data *  ptd = ptd_get_per_thread_data();
    // If profiling currently active, do not profile called functions
    if (!ptd->cur_func) {
-      ptd->cur_func = strdup(func);
+      ptd->cur_func = g_strdup(func);
       ptd->cur_start = cur_realtime_nanosec();
    }
    else {
@@ -543,16 +545,16 @@ void ptd_profile_function_end(const char * func) {
       Per_Thread_Function_Stats * function_stats = g_hash_table_lookup(stats_table, func);
       // DBGMSF(debug, "       stats_table=%p, function_stats=%p", stats_table, function_stats);
       if (!function_stats) {
-         function_stats = calloc(1, sizeof(Per_Thread_Function_Stats));
-         function_stats->function = strdup(func);
-         g_hash_table_insert(stats_table, strdup(func), function_stats);
+         function_stats = g_new0(Per_Thread_Function_Stats, 1);
+         function_stats->function = g_strdup(func);
+         g_hash_table_insert(stats_table, g_strdup(func), function_stats);
       }
       uint64_t elapsed_nanosec = cur_realtime_nanosec() - ptd->cur_start;
       function_stats->total_calls++;
       function_stats->total_nanosec += elapsed_nanosec;
       DBGMSF(debug, "Done.  func=%s, elapsed_nanosec=%jd, total_nanosec=%jd",
             func, elapsed_nanosec, function_stats->total_nanosec);
-      free(ptd->cur_func);
+      g_free(ptd->cur_func);
       ptd->cur_func = NULL;
    }
    else {
@@ -599,21 +601,22 @@ const char * func_addr_to_name(gpointer addr) {
  */
 static void add_one_func_to_summary(gpointer key, gpointer cur_func_stats, gpointer data) {
    bool debug = false;
-   DBGMSF(debug, "Starting. key=%p -> %s, cur_func_stats=%p, data=%p", key, key, cur_func_stats, data);
+   const char *function = key;
+   DBGMSF(debug, "Starting. key=%p -> %s, cur_func_stats=%p, data=%p", key, function, cur_func_stats, data);
    Per_Thread_Function_Stats * cfs = (Per_Thread_Function_Stats*) cur_func_stats;
-   assert(streq(key,cfs->function));
+   assert(streq(function, cfs->function));
    Function_Stats_Hash * summary_table = (GHashTable *) data;
    Per_Thread_Function_Stats * cur_summary_entry =
          g_hash_table_lookup(summary_table, cfs->function);
    if (!cur_summary_entry) {
       DBGMSF(debug, "      Per_Thread_Function_Stats not found for %s", cfs->function);
-      cur_summary_entry = calloc(1, sizeof(Per_Thread_Function_Stats));
-      cur_summary_entry->function = strdup(cfs->function);
-      g_hash_table_insert(summary_table, strdup(cfs->function), cur_summary_entry);
+      cur_summary_entry = g_new0(Per_Thread_Function_Stats, 1);
+      cur_summary_entry->function = g_strdup(cfs->function);
+      g_hash_table_insert(summary_table, g_strdup(cfs->function), cur_summary_entry);
    }
    cur_summary_entry->total_calls += cfs->total_calls;
    cur_summary_entry->total_nanosec += cfs->total_nanosec;
-   DBGMSF(debug, "Done.   cur_summary_entry=%p, total_calls=%d, total_nanosec=%d, function=%p->%s",
+   DBGMSF(debug, "Done.   cur_summary_entry=%p, total_calls=%d, total_nanosec=%" PRIu64 ", function=%p->%s",
          cur_summary_entry, cur_summary_entry->total_calls, cur_summary_entry->total_nanosec,
          cur_summary_entry->function, cur_summary_entry->function);
 }
@@ -667,7 +670,8 @@ static void ptd_report_one_func0(Per_Thread_Function_Stats * pts, void * arg) {
 
 static void ptd_report_one_func(gpointer key, gpointer value, gpointer user_data) {
    bool debug = false;
-   DBGMSF(debug, "gpointer=%p->%s, value=%p, user_data=%p", key, key, value, user_data);
+   const char *function = key;
+   DBGMSF(debug, "gpointer=%p->%s, value=%p, user_data=%p", key, function, value, user_data);
    Per_Thread_Function_Stats * pts = (Per_Thread_Function_Stats *) value;
    //const char * func_name = func_addr_to_name(pts->function);
    // DBGMSF(debug, "pts=%p, pts->total_calls=%d", pts, pts->total_calls);

@@ -833,9 +833,9 @@ bool sysfs_connector_names_equal(Sysfs_Connector_Names cn1, Sysfs_Connector_Name
    bool debug = false;
    DBGTRC_STARTING(debug, DDCA_TRC_NONE, "");
    if (IS_DBGTRC(debug, DDCA_TRC_NONE)) {
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "cn1 = %p:", cn1);
+      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "cn1 = %p:", (void *)&cn1);
       dbgrpt_sysfs_connector_names(cn1, 1);
-      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "cn2 = %p:", cn2);
+      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "cn2 = %p:", (void *)&cn2);
       dbgrpt_sysfs_connector_names(cn2, 1);
    }
 

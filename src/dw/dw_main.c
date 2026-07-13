@@ -214,7 +214,7 @@ dw_start_watch_displays(DW_Context *ctx, DDCA_Display_Event_Class event_classes)
    DBGTRC_STARTING(debug, TRACE_GROUP,
         "dw_watch_mode = %s, watch_thread=%p, event_classes=0x%02x, all_video_adapters_implement_drm=%s",
         watch_mode_name(watch_displays_mode), watch_thread, event_classes, SBOOL(all_video_adapters_implement_drm));
-   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "thread_id = %d, traced_function_stack=%p", TID(), traced_function_stack);
+   DBGTRC_NOPREFIX(debug, TRACE_GROUP, "thread_id = %" PRIdMAX ", traced_function_stack=%p", TID(), traced_function_stack);
    Error_Info * err = NULL;
 
    if (!all_video_adapters_implement_drm) {

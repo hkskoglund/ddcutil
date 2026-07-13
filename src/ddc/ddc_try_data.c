@@ -59,7 +59,7 @@ static bool lock_if_unlocked(void) {
       g_private_set(&this_thread_has_lock, GINT_TO_POINTER(true));
       if (debug) {
          intmax_t cur_thread_id = get_thread_id();
-         DBGMSG("Locked by thread %d", cur_thread_id);
+         DBGMSG("Locked by thread %" PRIdMAX, cur_thread_id);
       }
    }
 
@@ -85,7 +85,7 @@ static void unlock_if_needed(bool unlock_requested) {
          g_private_set(&this_thread_has_lock, GINT_TO_POINTER(false));
          if (debug) {
             intmax_t cur_thread_id = get_thread_id();
-            DBGMSG("Unlocked by thread %d", cur_thread_id);
+            DBGMSG("Unlocked by thread %" PRIdMAX, cur_thread_id);
          }
          g_mutex_unlock(&try_data_mutex);
       }

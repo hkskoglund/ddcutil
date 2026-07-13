@@ -89,6 +89,7 @@ uint64_t post_resume_delay_millisec = DEFAULT_POST_RESUME_DELAY_MILLISEC;
  *  @param format               msg template
  *  @param ...                  substitution arguments
  */
+__attribute__((format(printf, 4, 5)))
 STATIC void
 emit_init_tracing_error(
       GPtrArray*   errinfo_accumulator,
@@ -351,9 +352,9 @@ init_performance_options(Parsed_Cmd * parsed_cmd)
          Error_Info * stats_errs = dsa2_restore_persistent_stats();
          if (stats_errs) {
             // for now, just dump to terminal
-            rpt_vstring(0, stats_errs->detail);
+            rpt_vstring(0, "%s", stats_errs->detail);
             for (int ndx = 0; ndx < stats_errs->cause_ct; ndx++) {
-               rpt_vstring(1, stats_errs->causes[ndx]->detail);
+               rpt_vstring(1, "%s", stats_errs->causes[ndx]->detail);
             }
             errinfo_free(stats_errs);
          }

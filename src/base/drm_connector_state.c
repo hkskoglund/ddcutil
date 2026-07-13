@@ -175,7 +175,7 @@ static void store_property_value(
       uint64_t               prop_value)
 {
    bool debug = false;
-   DBGTRC_STARTING(debug, TRACE_GROUP, "Starting.  fd=%d. connector_state=%p, connector_state->connector_id=%d, prop_ptr=%p, prop_ptr->prop_id=%d, prop_value=%d",
+   DBGTRC_STARTING(debug, TRACE_GROUP, "Starting.  fd=%d. connector_state=%p, connector_state->connector_id=%d, prop_ptr=%p, prop_ptr->prop_id=%d, prop_value=%lu",
           fd, connector_state, connector_state->connector_id, prop_ptr, prop_ptr->prop_id, prop_value);
 
    int d1 = 1;
