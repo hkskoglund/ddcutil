@@ -403,6 +403,9 @@ Display_Selector * dsel_new(void) {
    DBGMSF(debug, "Starting");
 
    Display_Selector * dsel = calloc(1, sizeof(Display_Selector));
+   if (!dsel) {
+      return NULL;
+   }
    memcpy(dsel->marker, DISPLAY_SELECTOR_MARKER, 4);
    dsel->dispno        = -1;
    dsel->busno         = -1;
@@ -488,6 +491,8 @@ bool dsel_only_busno(Display_Selector* dsel) {
  *  \return string representation
  */
 char * dsel_repr_t(Display_Selector* dsel) {
+   if (!dsel)
+      return "(null)";
 
 #define APPEND_IVAL(_repr_buf, _dsel, _field) \
       if (_dsel->_field >= 0) { \
@@ -558,6 +563,9 @@ Display_Selector * display_id_to_dsel(Display_Identifier * pdid) {
    DBGTRC_STARTING(debug, DDCA_TRC_BASE, "pdid = %p -> %s", pdid, did_repr(pdid));
 
    Display_Selector * dsel = dsel_new();
+   if (!dsel) {
+      return NULL;
+   }
    switch(pdid->id_type) {
    case DISP_ID_DISPNO:    dsel->dispno = pdid->dispno;   break;
    case DISP_ID_BUSNO:     dsel->busno = pdid->busno;  break;
@@ -938,6 +946,9 @@ Display_Ref * create_base_display_ref(DDCA_IO_Path io_path) {
    DBGTRC_STARTING(debug, DDCA_TRC_BASE, "io_path=%s", dpath_repr_t(&io_path));
 
    Display_Ref * dref = calloc(1, sizeof(Display_Ref));
+   if (!dref) {
+      return NULL;
+   }
    memcpy(dref->marker, DISPLAY_REF_MARKER, 4);
    dref->io_path = io_path;
    dref->dref_id = next_dref_id();
@@ -993,6 +1004,9 @@ Display_Ref * create_usb_display_ref(int usb_bus, int usb_device, char * hiddev_
    io_path.io_mode      = DDCA_IO_USB;
    io_path.path.hiddev_devno = hiddev_name_to_number(hiddev_devname);
    Display_Ref * dref = create_base_display_ref(io_path);
+   if (!dref) {
+      return NULL;
+   }
    dref->usb_bus     = usb_bus;
    dref->usb_device  = usb_device;
    dref->usb_hiddev_name = g_strdup(hiddev_devname);
@@ -1013,6 +1027,9 @@ Display_Ref * copy_display_ref(Display_Ref * dref) {
    if (dref) {
       DDCA_IO_Path iopath = dref->io_path;
       copy = create_base_display_ref(iopath);
+      if (!copy) {
+         return NULL;
+      }
       copy->usb_bus = dref->usb_bus;
       copy->dref_id = next_dref_id();
       copy->usb_device = dref->usb_device;
@@ -1565,7 +1582,8 @@ create_base_display_handle(int fd, Display_Ref *dref)
       dbgrpt_display_ref(dref, false, 1);
 
    Display_Handle *dh = calloc(1, sizeof(Display_Handle));
-
+   if (!dh) 
+      return NULL;
    memcpy(dh->marker, DISPLAY_HANDLE_MARKER, 4);
 
    dh->fd = fd;

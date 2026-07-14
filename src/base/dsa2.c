@@ -156,7 +156,14 @@ static Circular_Invocation_Result_Buffer *
 cirb_new(int size) {
    assert(size > 0);
    Circular_Invocation_Result_Buffer * cirb = calloc(1, sizeof(Circular_Invocation_Result_Buffer));
+   if (!cirb) {
+      return NULL;
+   }
    cirb->values = calloc(size, sizeof(Successful_Invocation));
+   if (!cirb->values) {
+      free(cirb);
+      return NULL;
+   }
    cirb->size = size;
    cirb->ct = 0;
    cirb->nextpos = 0;
@@ -403,6 +410,9 @@ dbgrpt_results_table(Results_Table * rtable, int depth) {
 static
 Results_Table * new_results_table(int busno) {
    Results_Table * rtable = calloc(1, sizeof(Results_Table));
+   if (!rtable) {
+      return NULL;
+   }
    rtable->busno = busno;
    rtable->initial_step = initial_step;
    rtable->cur_step = initial_step;
@@ -455,6 +465,9 @@ dsa2_reset_results_table(int busno, DDCA_Sleep_Multiplier sleep_multiplier)
       free_results_table(rtable);
    }
    rtable = new_results_table(busno);
+   if (!rtable) {
+      return;
+   }
    results_tables[busno] = rtable;
 
    int step = (sleep_multiplier >= 0)
@@ -507,6 +520,9 @@ dsa2_get_results_table_by_busno(int busno, bool create_if_not_found) {
    }
    if (!rtable && create_if_not_found) {
       rtable = new_results_table(busno);
+      if (!rtable) {
+         return NULL;
+      }
       results_tables[busno] = rtable;
       rtable->cur_step = initial_step;
       rtable->cur_retry_loop_step = initial_step;
@@ -1269,94 +1285,118 @@ dsa2_restore_persistent_stats(void) {
    int format_id;
    char * sformat = format_id_line + strlen("FORMAT ");
    // DBGMSG("sformat %d %p |%s|", strlen("FORMAT "), sformat, sformat);
-   bool ok = str_to_int( sformat, &format_id, 10);
-   if (!ok || (format_id != 1 && format_id != 2)) {
+   bool format_ok = str_to_int( sformat, &format_id, 10);
+   if (!format_ok || (format_id != 1 && format_id != 2)) {
       stats_file_error(errmsgs, "Invalid format: %s", sformat);
       all_ok = false;
       goto bye;
    }
 
    for (guint linendx = 1; linendx < line_array->len; linendx++) {
-      char * cur_line = g_ptr_array_index(line_array, linendx);
-      // DBGMSG("cur_line = |%s|", cur_line);
-      if (strlen(cur_line) >= 1 && cur_line[0] != '#' && cur_line[0] != '*') {
-         Null_Terminated_String_Array pieces = strsplit(cur_line, " ");
-         int piecect = ntsa_length(pieces);
-         int busno = -1;
-         Results_Table * rtable = NULL;
+   char * cur_line = g_ptr_array_index(line_array, linendx);
+   // DBGMSG("cur_line = |%s|", cur_line);
+   if (strlen(cur_line) >= 1 && cur_line[0] != '#' && cur_line[0] != '*') {
+      Null_Terminated_String_Array pieces = strsplit(cur_line, " ");
+      int piecect = ntsa_length(pieces);
 
-         int fieldndx = 0;
-         int min_pieces = 7;   // format 1
-         if (format_id == 2)
-            min_pieces = 5;
+      bool ok = true;      // Reset for each line
 
-         bool piece_ok = (piecect >= min_pieces);
+      int busno = -1;
+      Results_Table * rtable = NULL;
+
+      int fieldndx = 0;
+      int min_pieces = 7;   // format 1
+      if (format_id == 2)
+         min_pieces = 5;
+
+      bool piece_ok = (piecect >= min_pieces);
+      if (piece_ok) {
+         busno = i2c_name_to_busno(pieces[fieldndx++]);    // field 0
+         piece_ok = (busno >= 0 && busno <= I2C_BUS_MAX);
          if (piece_ok) {
-            busno = i2c_name_to_busno(pieces[fieldndx++]);    // field 0
-            piece_ok = (busno >= 0 && busno <= I2C_BUS_MAX);
-            if (piece_ok) 
-               rtable = new_results_table(busno);
-            // rtable->initial_step_from_cache = true;
-         }
-         assert(!piece_ok || rtable);
-
-         piece_ok = piece_ok && any_one_byte_hex_string_to_byte_in_buf(pieces[fieldndx++], &rtable->edid_checksum_byte);  // field 1
-
-         piece_ok = piece_ok && str_to_int(pieces[fieldndx++], &rtable->cur_step, 10);  // field 2
-         if (piece_ok) {
-            if (rtable->cur_step > step_last) {
-               DBGTRC_NOPREFIX(debug, TRACE_GROUP, "busno=%d, resetting invalid cur_step from %d to %d !!!",
-                     busno, rtable->cur_step, step_last);
-               SYSLOG2(DDCA_SYSLOG_ERROR, "(%s) busno=%d, resetting invalid cur_step from %d to %d",
-                     __func__, busno, rtable->cur_step, step_last);
-               rtable->cur_step = step_last;
+            rtable = new_results_table(busno);
+            if (!rtable) {
+               SYSLOG2(DDCA_SYSLOG_ERROR,
+                     "(%s) Unable to allocate results table for bus %d",
+                     __func__, busno);
+               result = ERRINFO_NEW(
+                     -ENOMEM,
+                     "Unable to allocate results table for bus %d",
+                     busno);
+               all_ok = false;
+               ntsa_free(pieces, true);
+               goto bye;
             }
          }
-
-         if (format_id == 1) {
-            int isink;
-            ok = ok && str_to_int(pieces[fieldndx++], &isink, 10);  // field 3
-         }
-
-         // format 1: field 4, format 2: field 3
-         ok = ok && str_to_int(pieces[fieldndx++], &rtable->remaining_interval, 10);
-
-         if (format_id == 1) {
-               int isink;
-               ok = ok && str_to_int(pieces[fieldndx++], &isink, 10);  // field 5
-               ok = ok && str_to_int(pieces[fieldndx++], &isink, 10);  // field 6
-         }
-
-         // n. Format 2: field 4 (current lookback) ignored
-
-         if (ok) {
-            // rtable->found_failure_step = (iwork);
-            rtable->cur_retry_loop_step = rtable->cur_step;
-            rtable->initial_step = rtable->cur_step;
-            rtable->initial_lookback = global_lookback;
-         }
-
-         // field 1: start from field 7, format 2: start from field 5
-         for (int ndx = min_pieces; ok && ndx < piecect; ndx++) {
-            // handle no Successful_Invocation data by loop condition
-            ok = cirb_parse_and_add(rtable->recent_values, pieces[ndx]);
-         }
-         if (!ok) {
-            all_ok = false;
-            stats_file_error(errmsgs, "Invalid: %s", cur_line);
-            free_results_table(rtable);
-         }
-         else {
-            rtable->state = RTABLE_FROM_CACHE;
-            results_tables[rtable->busno] = rtable;
-            if (debug)
-               dbgrpt_results_table(rtable, 1);
-         }
-         ntsa_free(pieces, true);
-         DBGTRC(debug, TRACE_GROUP, "Restored stats for /dev/i2c-%d", busno);
+         // rtable->initial_step_from_cache = true;
       }
-   }
+      assert(!piece_ok || rtable);
 
+      piece_ok = piece_ok &&
+            any_one_byte_hex_string_to_byte_in_buf(
+                  pieces[fieldndx++],
+                  &rtable->edid_checksum_byte);  // field 1
+
+      piece_ok = piece_ok &&
+            str_to_int(pieces[fieldndx++], &rtable->cur_step, 10);  // field 2
+
+      if (piece_ok) {
+         if (rtable->cur_step > step_last) {
+            DBGTRC_NOPREFIX(debug, TRACE_GROUP,
+                  "busno=%d, resetting invalid cur_step from %d to %d !!!",
+                  busno, rtable->cur_step, step_last);
+            SYSLOG2(DDCA_SYSLOG_ERROR,
+                  "(%s) busno=%d, resetting invalid cur_step from %d to %d",
+                  __func__, busno, rtable->cur_step, step_last);
+            rtable->cur_step = step_last;
+         }
+      }
+
+      if (format_id == 1) {
+         int isink;
+         ok = ok && str_to_int(pieces[fieldndx++], &isink, 10);  // field 3
+      }
+
+      // format 1: field 4, format 2: field 3
+      ok = ok && str_to_int(pieces[fieldndx++], &rtable->remaining_interval, 10);
+
+      if (format_id == 1) {
+         int isink;
+         ok = ok && str_to_int(pieces[fieldndx++], &isink, 10);  // field 5
+         ok = ok && str_to_int(pieces[fieldndx++], &isink, 10);  // field 6
+      }
+
+      // n. Format 2: field 4 (current lookback) ignored
+
+      if (ok && piece_ok && rtable) {
+         // rtable->found_failure_step = (iwork);
+         rtable->cur_retry_loop_step = rtable->cur_step;
+         rtable->initial_step = rtable->cur_step;
+         rtable->initial_lookback = global_lookback;
+      }
+
+      // field 1: start from field 7, format 2: start from field 5
+      for (int ndx = min_pieces; ok && ndx < piecect; ndx++) {
+         // handle no Successful_Invocation data by loop condition
+         ok = cirb_parse_and_add(rtable->recent_values, pieces[ndx]);
+      }
+
+      if (!ok) {
+         all_ok = false;
+         stats_file_error(errmsgs, "Invalid: %s", cur_line);
+         free_results_table(rtable);
+      }
+      else {
+         rtable->state = RTABLE_FROM_CACHE;
+         results_tables[rtable->busno] = rtable;
+         if (debug)
+            dbgrpt_results_table(rtable, 1);
+      }
+
+      ntsa_free(pieces, true);
+      DBGTRC(debug, TRACE_GROUP, "Restored stats for /dev/i2c-%d", busno);
+   }
+   }
    if (!all_ok) {
       for (int ndx = 0; ndx <= I2C_BUS_MAX; ndx++) {
          if (results_tables[ndx]) {

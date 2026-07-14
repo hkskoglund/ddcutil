@@ -38,7 +38,6 @@ mmk_value(
    assert(model_name && strlen(model_name) < EDID_MODEL_NAME_FIELD_SIZE);
 
    Monitor_Model_Key  result;
-   // memcpy(result.marker, MONITOR_MODEL_KEY_MARKER, 4);
    (void) g_strlcpy(result.mfg_id,     mfg_id,     EDID_MFG_ID_FIELD_SIZE);
    G_STRLCPY(result.model_name, model_name, EDID_MODEL_NAME_FIELD_SIZE);
    FIXUP_MODEL_NAME(result.model_name);
@@ -53,7 +52,6 @@ Monitor_Model_Key
 mmk_undefined_value(void) {
    Monitor_Model_Key result;
    memset(&result, 0, sizeof(result));
-   // memcpy(result.marker, MONITOR_MODEL_KEY_MARKER, 4);
    return result;
 }
 
@@ -63,7 +61,6 @@ mmk_undefined_value(void) {
 Monitor_Model_Key
 mmk_value_from_edid(Parsed_Edid * edid) {
    Monitor_Model_Key result;
-   // memcpy(result.marker, MONITOR_MODEL_KEY_MARKER, 4);
    memcpy(result.mfg_id, edid->mfg_id, EDID_MFG_ID_FIELD_SIZE);
    /* coverity[OVERRUN] */ (void) g_strlcpy(result.model_name, edid->model_name, EDID_MODEL_NAME_FIELD_SIZE);
    FIXUP_MODEL_NAME(result.model_name);
@@ -85,7 +82,9 @@ mmk_new(
    assert(model_name && strlen(model_name) < EDID_MODEL_NAME_FIELD_SIZE);
 
    Monitor_Model_Key * result = calloc(1, sizeof(Monitor_Model_Key));
-   // memcpy(result->marker, MONITOR_MODEL_KEY_MARKER, 4);
+   if (!result) {
+      return NULL;
+   }
    G_STRLCPY(result->mfg_id,     mfg_id,     EDID_MFG_ID_FIELD_SIZE);
    G_STRLCPY(result->model_name, model_name, EDID_MODEL_NAME_FIELD_SIZE);
    FIXUP_MODEL_NAME(result->model_name);
@@ -195,6 +194,9 @@ mmk_new_from_edid(
    Monitor_Model_Key * result = NULL;
    if (edid) {
       result = calloc(1, sizeof(Monitor_Model_Key));
+      if (!result) {
+         return NULL;
+      }
       memcpy(result->mfg_id, edid->mfg_id, EDID_MFG_ID_FIELD_SIZE);
       memcpy(result->model_name, edid->model_name, EDID_MODEL_NAME_FIELD_SIZE);
       FIXUP_MODEL_NAME(result->model_name);

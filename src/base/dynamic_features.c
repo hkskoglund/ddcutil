@@ -242,6 +242,9 @@ dfr_new(
    assert(model_name);
 
    Dynamic_Features_Rec * frec = calloc(1, sizeof(Dynamic_Features_Rec));
+   if (!frec) {
+      return NULL;
+   }
    memcpy(frec->marker, DYNAMIC_FEATURES_REC_MARKER, 4);
 
    frec->mfg_id       = g_strdup(mfg_id);
@@ -464,6 +467,8 @@ create_dynamic_features_rec(
    Error_Info * master_err = NULL;
    GPtrArray * errors = g_ptr_array_new();
    Dynamic_Features_Rec * frec = dfr_new(mfg_id, model_name, product_code, filename);
+   if (!frec) 
+      return NULL;
    bool mfg_id_seen       = false;
    bool model_name_seen   = false;
    bool product_code_seen = false;

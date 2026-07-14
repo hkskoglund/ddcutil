@@ -314,6 +314,9 @@ Feature_Set_Ref * parse_feature_ids_or_subset(int cmd_id, char **vals, int vals_
    DBGMSF(debug, "cmd_id=%d, vals[0]=%s, vals_ct=%d", cmd_id, vals[0], vals_ct);
 
    Feature_Set_Ref * fsref = calloc(1, sizeof(Feature_Set_Ref));
+   if (!fsref) {
+      return NULL;
+   }
    bool ok = false;
    if (vals_ct <= 1) {
       char * val = (vals_ct > 0) ? vals[0] : "ALL";

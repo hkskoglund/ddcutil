@@ -199,7 +199,6 @@ static DDC_Packet *
 create_empty_ddc_packet(int max_size, const char * tag) {
    DDC_Packet * packet = malloc(sizeof(DDC_Packet));
    if (!packet) {
-      PROGRAM_LOGIC_ERROR("Unable to allocate DDC_Packet");
       return NULL;
    }
    packet->raw_bytes = buffer_new(max_size, "empty DDC packet");
@@ -237,6 +236,9 @@ create_ddc_base_request_packet(
    assert( data_bytect <= 32 );
 
    DDC_Packet * packet = create_empty_ddc_packet(3+data_bytect+1, tag);
+   if (!packet)
+      return NULL;
+      
    buffer_set_byte( packet->raw_bytes, 0, 0x6e);   // x37<<1 + 0   destination address, write
    buffer_set_byte( packet->raw_bytes, 1, source_addr);   // x28<<1 + 1   source address
    buffer_set_byte( packet->raw_bytes, 2, data_bytect | 0x80);
@@ -478,6 +480,8 @@ create_ddc_base_response_packet(
       }
       else {
          packet = create_empty_ddc_packet(3 + data_ct + 1, tag);
+         if (!packet)
+           return DDCRC_OUT_OF_MEMORY;
          if (data_ct > 0)
             packet->type = i2c_response_bytes[2];
          Byte * packet_bytes = packet->raw_bytes->bytes;

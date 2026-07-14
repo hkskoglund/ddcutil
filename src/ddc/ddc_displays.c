@@ -462,6 +462,11 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
       }
       else if ( !(businfo->flags & I2C_BUS_ACCESSIBLE) ) {
          Bus_Open_Error * boe = calloc(1, sizeof(Bus_Open_Error));
+         if (!boe) {
+            g_ptr_array_free(bus_open_errors, true);
+            g_ptr_array_free(display_list, true);
+            return NULL;
+         }
          boe->io_mode = DDCA_IO_I2C;
          boe->devno = businfo->busno;
          boe->error = businfo->open_errno;
@@ -492,6 +497,11 @@ ddc_detect_all_displays(GPtrArray ** i2c_open_errors_loc) {
          for (guint ndx = 0; ndx < usb_open_errors->len; ndx++) {
             Bus_Open_Error * usb_boe = (Bus_Open_Error *) g_ptr_array_index(usb_open_errors, ndx);
             Bus_Open_Error * boe_copy = calloc(1, sizeof(Bus_Open_Error));
+            if (!boe_copy) {
+               g_ptr_array_free(bus_open_errors, true);
+               g_ptr_array_free(display_list, true);
+               return NULL;
+            }
             boe_copy->io_mode = DDCA_IO_USB;
             boe_copy->devno   = usb_boe->devno;
             boe_copy->error   = usb_boe->error;

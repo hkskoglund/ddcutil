@@ -238,6 +238,9 @@ I2C_Bus_Info * i2c_new_bus_info(int busno) {
    DBGTRC_STARTING(debug, TRACE_GROUP, "busno=%d", busno);
    assert(busno != 255 && busno != -1);
    I2C_Bus_Info * businfo = calloc(1, sizeof(I2C_Bus_Info));
+   if (!businfo) {
+      return NULL;
+   }
    memcpy(businfo->marker, I2C_BUS_INFO_MARKER, 4);
    businfo->busno = busno;
    businfo->drm_connector_found_by = DRM_CONNECTOR_NOT_CHECKED;
@@ -260,6 +263,10 @@ I2C_Bus_Info * i2c_get_bus_info(int busno, bool* new_info) {
       }
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Adding /dev/"I2C"-%d to set of buses", busno);
       businfo = i2c_new_bus_info(busno);
+      if (!businfo) {
+         g_mutex_unlock(&all_i2c_buses_mutex);
+         return NULL;
+      }
       businfo->flags = I2C_BUS_EXISTS;
       g_ptr_array_add(all_i2c_buses, businfo);
       *new_info = true;

@@ -257,6 +257,9 @@ copy_sl_value_table(DDCA_Feature_Value_Entry * oldtable)
    if (oldtable) {
       int oldsize = sl_value_table_size(oldtable);
       newtable = calloc(oldsize, sizeof(DDCA_Feature_Value_Entry));
+      if (!newtable) {
+         return NULL;
+      }
       DDCA_Feature_Value_Entry * oldentry = oldtable;
       DDCA_Feature_Value_Entry * newentry = newtable;
       int ct = 0;
@@ -447,6 +450,9 @@ dfm_new(
       DDCA_Vcp_Feature_Code feature_code)
 {
    Display_Feature_Metadata * result = calloc(1, sizeof(Display_Feature_Metadata));
+   if (!result) {
+      return NULL;
+   }
    memcpy(result->marker, DISPLAY_FEATURE_METADATA_MARKER, 4);
    result->feature_code = feature_code;
    return result;
@@ -473,6 +479,9 @@ dfm_from_dyn_feature_metadata(
       dbgrpt_dyn_feature_metadata(dyn_meta, 2);
 
    Display_Feature_Metadata * dfm = dfm_new(dyn_meta->feature_code);
+   if (!dfm) {
+      return NULL;
+   }
    dfm->display_ref = NULL;
    dfm->feature_desc = (dyn_meta->feature_desc) ? g_strdup(dyn_meta->feature_desc) : NULL;
    dfm->feature_name = (dyn_meta->feature_name) ? g_strdup(dyn_meta->feature_name) : NULL;

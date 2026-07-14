@@ -105,6 +105,9 @@ static void destroy_parsed_setvcp_value(gpointer data) {
 Parsed_Cmd *  new_parsed_cmd(void) {
    // DBGMSG("Starting. file=%s", __FILE__);
    Parsed_Cmd * parsed_cmd = calloc(1, sizeof(Parsed_Cmd));
+   if (!parsed_cmd) {
+      return NULL;
+   }
    memcpy(parsed_cmd->marker, PARSED_CMD_MARKER, 4);
    // n. all flags are false, byte values 0, integers 0, pointers NULL because of calloc
    // parsed_cmd->output_level = OL_DEFAULT;

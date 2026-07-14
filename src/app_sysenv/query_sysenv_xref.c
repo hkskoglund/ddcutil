@@ -191,6 +191,9 @@ Device_Id_Xref * device_xref_new_with_busno(int busno, Byte * raw_edid) {
    assert(!xref);
 
    xref = device_xref_new(raw_edid);
+   if (!xref) {
+      return NULL;
+   }
    xref->i2c_busno = busno;
    xref->udev_busno = -1;
    g_ptr_array_add(device_xref, xref);

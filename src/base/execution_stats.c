@@ -239,6 +239,10 @@ Status_Code_Counts * new_status_code_counts(char * name) {
 
    g_mutex_lock(&status_code_counts_mutex);
    Status_Code_Counts * pcounts = calloc(1,sizeof(Status_Code_Counts));
+   if (!pcounts) {
+      g_mutex_unlock(&status_code_counts_mutex);
+      return NULL;
+   }
    memcpy(pcounts->marker, STATUS_CODE_COUNTS_MARKER, 4);
    pcounts->error_counts_hash =  g_hash_table_new(NULL,NULL);
    pcounts->total_status_counts = 0;

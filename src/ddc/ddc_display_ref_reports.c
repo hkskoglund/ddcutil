@@ -634,6 +634,8 @@ get_edid_use_record(GPtrArray * records, Byte * edid) {
    }
    if (!result) {
       result = calloc(1, sizeof(EDID_Use_Record));
+      if (!result) 
+         return NULL;
       result->edid = edid;
       DBGTRC_DONE(debug, DDCA_TRC_NONE, "Returning new EDID_Use_Record %p for edid %s",
                     result, hexstring_t(edid+122,6) );
@@ -661,6 +663,8 @@ record_i2c_edid_use(GPtrArray * edid_use_records, Display_Ref * dref) {
       I2C_Bus_Info * binfo = (I2C_Bus_Info *) dref->detail;
       if (binfo -> drm_connector_found_by == DRM_CONNECTOR_FOUND_BY_EDID) {
          EDID_Use_Record * cur = get_edid_use_record(edid_use_records, binfo->edid->bytes);
+         if (!cur)
+            return;
          cur->bus_numbers = bs256_insert(cur->bus_numbers, binfo->busno);
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "Updated bus list %s for edid %s",
                          bs256_to_string_decimal_t(cur->bus_numbers, NULL, ", "),
