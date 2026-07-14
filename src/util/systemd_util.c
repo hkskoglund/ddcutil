@@ -51,34 +51,6 @@ char * get_current_boot_id(void) {
    return boot_id_nohyphens;
 }
 
-
-#ifdef BAD_IMPL
-/** Finds the first occurrence of the substring #needle in #haystack.
- *  The terminating null bytes )'\0') are not compared. the comparison
- *  ignores case.
- *
- *  \param haystack
- *  \param needle
- *  \return pointer to beginning of located string, or NULL if not found
- *
- *  \remark
- *  Implements strcasestr() function, which is only available
- *  if #GNU_SOURCE is defined.   Avoids having to regression test
- *  the effect of setting #GNU_SOURCE
- *  \remark
- *  Assumes that the
- */
-char * d_strcasestr(const char * haystack, const char * needle) {
-   char * uhaystack = strdup_uc(haystack);
-   char * uneedle   = strdup_uc(needle);
-   char * result = strstr(uhaystack, uneedle);
-   free(uhaystack);
-   free(uneedle);
-   return result;
-}
-#endif
-
-
 /** Reads lines for the current boot from the systemd journal.
  *
  *  Optionally, lines are filtered to include only those containing one of a

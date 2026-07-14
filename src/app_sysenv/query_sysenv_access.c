@@ -326,59 +326,6 @@ static void check_group_i2c(Env_Accumulator * accum, bool verbose) {
          rpt_label(1,"Group i2c does not exist");
    }
 
-#ifdef BAD
-   // getgroups, getgrouplist returning nonsense
-   else {
-      uid_t uid = geteuid();
-      gid_t gid = getegid();
-      struct passwd * pw = getpwuid(uid);
-      printf("Effective uid %d: %s\n", uid, pw->pw_name);
-      char * uname = g_strdup(pw->pw_name);
-      struct group * pguser = getgrgid(gid);
-      printf("Effective gid %d: %s\n", gid, pguser->gr_name);
-      if (group_member(gid_i2c)) {
-         printf("User %s (%d) is a member of group i2c (%d)\n", uname, uid, gid_i2c);
-      }
-      else {
-         printf("WARNING: User %s (%d) is a not member of group i2c (%d)\n", uname, uid, gid_i2c);
-      }
-
-      size_t supp_group_ct = getgroups(0,NULL);
-      gid_t * glist = calloc(supp_group_ct, sizeof(gid_t));
-      int rc = getgroups(supp_group_ct, glist);
-      int errsv = errno;
-      DBGMSF(debug, "getgroups() returned %d", rc);
-      if (rc < 0) {
-         DBGMSF(debug, "getgroups() returned %d", rc);
-
-      }
-      else {
-         DBGMSG("Found %d supplementary group ids", rc);
-         int ndx;
-         for (ndx=0; ndx<rc; ndx++) {
-            DBGMSG("Supplementary group id: %d", *glist+ndx);
-         }
-      }
-
-      int supp_group_ct2 = 100;
-      glist = calloc(supp_group_ct2, sizeof(gid_t));
-      DBGMSG("Calling getgrouplist for user %s", uname);
-      rc = getgrouplist(uname, gid, glist, &supp_group_ct2);
-      errsv = errno;
-      DBGMSG("getgrouplist returned %d, supp_group_ct=%d", rc, supp_group_ct2);
-      if (rc < 0) {
-         DBGMSF(debug, "getgrouplist() returned %d", rc);
-      }
-      else {
-         DBGMSG("getgrouplist found %d supplementary group ids", rc);
-         int ndx;
-         for (ndx=0; ndx<rc; ndx++) {
-            DBGMSG("Supplementary group id: %d", *glist+ndx);
-         }
-      }
-   }
-#endif
-
    DBGMSF(debug, "Done.");
 }
 
