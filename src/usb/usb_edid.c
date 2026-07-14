@@ -147,8 +147,23 @@ get_eizo_model_sn_by_report(int fd) {
    if (modelsn) {
       assert(modelsn->len >= 16);
       result = calloc(1, sizeof(struct model_sn_pair));
+      if (!result) {
+         buffer_free(modelsn, __func__);
+         return NULL;
+      }
       result->model = calloc(1,9);
+      if (!result->model) {
+         buffer_free(modelsn, __func__);
+         free(result);
+         return NULL;
+      }
       result->sn    = calloc(1,9);
+      if (!result->sn) {
+         buffer_free(modelsn, __func__);
+         free(result->model);
+         free(result);
+         return NULL;
+      }
       memcpy(result->sn, modelsn->bytes,8);
       result->sn[8] = '\0';
       memcpy(result->model, modelsn->bytes+8, 8);

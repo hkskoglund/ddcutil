@@ -226,6 +226,9 @@ Parsed_Edid * create_parsed_edid(const Byte* edidbytes) {
       goto bye;
 
    parsed_edid = calloc(1,sizeof(Parsed_Edid));
+   if (!parsed_edid) {
+      return NULL;
+   }
    assert(sizeof(parsed_edid->bytes) == 128);
    memcpy(parsed_edid->marker, EDID_MARKER_NAME, 4);
    memcpy(parsed_edid->bytes,  edidbytes, 128);

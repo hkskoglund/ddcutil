@@ -65,6 +65,9 @@ XEvent_Data * dw_init_xevent_screen_change_notification(void) {
    bool ok = false;
    // check for extension
    XEvent_Data * evdata = calloc(1, sizeof(XEvent_Data));
+   if (!evdata) {
+      return NULL;
+   }
    memcpy(evdata->marker, XEVENT_DATA_MARKER, 4);
    evdata->dpy = XOpenDisplay(NULL);
    if (!evdata->dpy)

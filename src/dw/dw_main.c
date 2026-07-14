@@ -292,6 +292,10 @@ dw_start_watch_displays(DW_Context *ctx, DDCA_Display_Event_Class event_classes)
 
       // Start watch thread
       Watch_Displays_Data * wdd = calloc(1, sizeof(Watch_Displays_Data));
+      if (!wdd) {
+         err = ERRINFO_NEW(DDCRC_OUT_OF_MEMORY, "Unable to allocate Watch_Displays_Data");
+         goto bye;
+      }
       memcpy(wdd->marker, WATCH_DISPLAYS_DATA_MARKER, 4);
       wdd->ctx = ctx;
       wdd->main_process_id = pid();

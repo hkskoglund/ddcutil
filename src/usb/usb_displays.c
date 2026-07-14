@@ -191,6 +191,9 @@ static Usb_Monitor_Vcp_Rec * create_usb_monitor_vcp_rec(Byte feature_code) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "feature_code=0x%02x", feature_code);
    Usb_Monitor_Vcp_Rec * vcprec = calloc(1, sizeof(Usb_Monitor_Vcp_Rec));
+   if (!vcprec) {
+      return NULL;
+   }
    memcpy(vcprec->marker, USB_MONITOR_VCP_REC_MARKER, 4);
    vcprec->vcp_code = feature_code;
    DBGTRC_DONE(debug, TRACE_GROUP, "Returning: %p", vcprec);
@@ -265,6 +268,10 @@ collect_vcp_reports(int fd) {
                 Byte vcp_feature = uref.usage_code & 0xff;
 
                 Usb_Monitor_Vcp_Rec * vcprec = create_usb_monitor_vcp_rec(vcp_feature);
+                if (!vcprec) {
+                   g_ptr_array_free(vcp_reports, true);
+                   return NULL;
+                }
                 vcprec->report_type = report_type;
                 vcprec->report_id   = rinfo.report_id;
                 vcprec->field_index = fndx;
@@ -425,6 +432,9 @@ static Usb_Monitor_Info * create_usb_monitor_info(const char * hiddev_name) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "hiddev_name |%s|", hiddev_name);
    Usb_Monitor_Info * moninfo = calloc(1,sizeof(Usb_Monitor_Info));
+   if (!moninfo) {
+      return NULL;
+   }
    memcpy(moninfo->marker, USB_MONITOR_INFO_MARKER, 4);
    moninfo->hiddev_device_name = g_strdup(hiddev_name);
    DBGTRC_DONE(debug, TRACE_GROUP, "Returning %p", moninfo);

@@ -365,6 +365,9 @@ alt_possible_monitor_dev(
                   }
                   else {
                      new_node = new_possible_monitor_device();
+                     if (!new_node) {
+                        goto bye;
+                     }
                      new_node->libusb_device = dev;
                      new_node->bus = bus;
                      new_node->device_address = device_address;
@@ -425,6 +428,9 @@ get_possible_monitors(
       printf("(%s) Starting\n", __func__);
 
    Possible_Monitor_Device * last_device = new_possible_monitor_device();
+   if (!last_device) {
+      return NULL;
+   }
    Possible_Monitor_Device * head_device = last_device;
    libusb_device *dev;
    int i = 0;

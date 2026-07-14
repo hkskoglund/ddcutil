@@ -356,6 +356,10 @@ int ini_file_load(
 
    if (result == 0) {
       Parsed_Ini_File * ini_file = calloc(1, sizeof(Parsed_Ini_File));
+      if (!ini_file) {
+         g_hash_table_destroy(ini_file_hash);
+         return -ENOMEM;
+      }
       memcpy(ini_file->marker, PARSED_INI_FILE_MARKER, 4);
       ini_file->config_fn  = g_strdup(ini_file_name);
       ini_file->hash_table = ini_file_hash;

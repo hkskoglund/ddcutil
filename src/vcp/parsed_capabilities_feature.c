@@ -74,6 +74,9 @@ Capabilities_Feature_Record * parse_capabilities_feature(
 
    Capabilities_Feature_Record * vfr =
          (Capabilities_Feature_Record *) calloc(1,sizeof(Capabilities_Feature_Record));
+   if (!vfr) {
+      return NULL;
+   }
    memcpy(vfr->marker, CAPABILITIES_FEATURE_MARKER, 4);
    vfr->feature_id = feature_id;
    // relying on calloc to 0 all other fields

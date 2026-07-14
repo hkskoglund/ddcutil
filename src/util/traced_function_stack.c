@@ -316,6 +316,10 @@ static GQueue * new_traced_function_stack(const char * funcname) {
       all_traced_function_stacks = g_ptr_array_new_with_free_func(
             (GDestroyNotify) free_traced_function_stacks_entry);
    All_Traced_Function_Stacks_Entry * entry = calloc(1, sizeof(All_Traced_Function_Stacks_Entry));
+   if (!entry) {
+      g_mutex_unlock(&all_traced_function_stacks_mutex);
+      return NULL;
+   }
    entry->traced_function_stack = result;
    entry->thread_id = tid();
    entry->initial_function = strdup(funcname);

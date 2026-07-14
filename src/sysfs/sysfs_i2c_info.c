@@ -153,6 +153,9 @@ Sysfs_I2C_Info *  get_i2c_driver_info(int busno, int depth) {
    char bus_path[40];
    g_snprintf(bus_path, 40, "/sys/bus/i2c/devices/i2c-%d", busno);
    Sysfs_I2C_Info * result = calloc(1, sizeof(Sysfs_I2C_Info));
+   if (!result) {
+      return NULL;
+   }
    result->busno = busno;
    RPT_ATTR_TEXT(depth, &result->name, bus_path, "name");
    char * adapter_path  = sysfs_find_adapter(bus_path);
@@ -190,6 +193,9 @@ static Sysfs_I2C_Info *  get_i2c_info(int busno, int depth) {
    char bus_path[40];
    g_snprintf(bus_path, 40, "/sys/bus/i2c/devices/i2c-%d", busno);
    Sysfs_I2C_Info * result = get_i2c_driver_info(busno, depth);
+   if (!result) {
+      return NULL;
+   }
 
    result->conflicting_driver_names = g_ptr_array_new_with_free_func(g_free);
 

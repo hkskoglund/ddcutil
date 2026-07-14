@@ -123,6 +123,9 @@ create_dumpload_data_from_g_ptr_array(
    *dumpload_data_loc = NULL;
 
    Dumpload_Data * data = calloc(1, sizeof(Dumpload_Data));
+   if (!data) {
+      return errinfo_new(DDCRC_OUT_OF_MEMORY, __func__, "Unable to allocate Dumpload_Data");
+   }
 #ifndef NDEBUG
    bool valid_data = true;
 #endif
@@ -130,6 +133,10 @@ create_dumpload_data_from_g_ptr_array(
    data->vcp_version.major = 2;
    data->vcp_version.minor = 0;
    data->vcp_values = vcp_value_set_new(15);      // 15 = initial size
+   if (!data->vcp_values) {
+      free(data);
+      return errinfo_new(DDCRC_OUT_OF_MEMORY, __func__, "Unable to allocate VCP value set");
+   }
 
    int     ct;
    int     linectr = 0;
@@ -684,6 +691,9 @@ dumpvcp_as_dumpload_data(
    DBGTRC_STARTING(debug, TRACE_GROUP, "dh=%s", dh_repr(dh));
    Public_Status_Code psc = 0;
    Dumpload_Data * dumped_data = calloc(1, sizeof(Dumpload_Data));
+   if (!dumped_data) {
+      return DDCRC_OUT_OF_MEMORY;
+   }
 
    // timestamp:
    dumped_data->timestamp_millis = time(NULL);

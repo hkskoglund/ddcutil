@@ -85,6 +85,9 @@ void free_udev_device_summaries(GPtrArray* summaries) {
 static
 Udev_Device_Summary * get_udev_device_summary(struct udev_device * dev) {
   Udev_Device_Summary * summary = calloc(1,sizeof(Udev_Device_Summary));
+  if (!summary) {
+     return NULL;
+  }
   memcpy(summary->marker, UDEV_DEVICE_SUMMARY_MARKER, 4);
   // n. all strings returned are const char *
   summary->devpath      = g_strdup(udev_device_get_devpath(dev));
@@ -446,6 +449,9 @@ void dbgrpt_udev_device_summaries(GPtrArray * device_summaries, int depth) {
 
 Udev_Event_Detail* collect_udev_event_detail(struct udev_device * dev) {
    Udev_Event_Detail * cd = calloc(1, sizeof(Udev_Event_Detail));
+   if (!cd) {
+      return NULL;
+   }
    cd->attr_name      = g_strdup(udev_device_get_sysattr_value(dev, "name"));
    cd->prop_action    = g_strdup(udev_device_get_property_value(dev, "ACTION"));
    cd->prop_connector = g_strdup(udev_device_get_property_value(dev, "CONNECTOR"));

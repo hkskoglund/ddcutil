@@ -335,6 +335,9 @@ get_i2c_sys_info(
 
    if (directory_exists(i2c_device_path)) {
       result = calloc(1, sizeof(I2C_Sys_Info));
+      if (!result) {
+         return NULL;
+      }
       result->busno = busno;
       // real path is in /sys/devices tree
       RPT_ATTR_REALPATH(d1, &pci_i2c_device_path, i2c_device_path);

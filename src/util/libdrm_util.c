@@ -166,21 +166,38 @@ char * vnt_interpret_flags(
 
 static char * interpret_property_flags(uint32_t flags) {
    static char * buf = NULL;
-   if (buf)
+   if (buf) {
       free(buf);
-   buf = vnt_interpret_flags(
+      buf = NULL;
+   }
+
+   char * tmp = vnt_interpret_flags(
             flags,
             drm_property_flag_table,
             false,          // use name field, not title field
             ", ");
-   int bufsz = strlen(buf) + 100;
-   buf = realloc(buf, bufsz);  // in case we need to append
+
+   if (!tmp) {
+      buf = strdup("");
+      if (!buf)
+         return NULL; /* allocation failure */
+   }
+   else {
+      buf = tmp;
+   }
+
+   size_t bufsz = strlen(buf) + 100;
+   char * resized = realloc(buf, bufsz);  /* in case we need to append */
+   if (resized)
+      buf = resized;
+   else
+      bufsz = strlen(buf) + 1; /* keep using existing buf size to avoid overflow */
 
    uint32_t extended_type = flags & DRM_MODE_PROP_EXTENDED_TYPE;
    if (extended_type) {
       if (strlen(buf) > 0)
          (void)g_strlcat(buf, ", ", bufsz);
-      char * extended_name = "other extended type";
+      const char * extended_name = "other extended type";
       if (extended_type == DRM_MODE_PROP_OBJECT)
          extended_name = "DRM_MODE_PROP_OBJECT";
       else if (extended_type == DRM_MODE_PROP_SIGNED_RANGE)

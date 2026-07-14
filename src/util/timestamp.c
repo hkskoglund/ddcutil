@@ -40,6 +40,10 @@ maybe_track_timestamp(uint64_t result) {
       if (!timestamp_history) {
          timestamp_ct = 0;
          timestamp_history = calloc(MAX_TIMESTAMPS, sizeof(uint64_t));
+         if (!timestamp_history) {
+            tracking_timestamps = false;
+            return;
+         }
       }
       timestamp_history[timestamp_ct++] = result;
    }

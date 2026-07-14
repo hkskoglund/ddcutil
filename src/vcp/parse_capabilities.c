@@ -689,6 +689,9 @@ static Parsed_Capabilities * parse_capabilities(
 
    char * capabilities_string_start = buf_start;
    Parsed_Capabilities* pcaps = calloc(1, sizeof(Parsed_Capabilities));
+   if (!pcaps) {
+      return NULL;
+   }
    memcpy(pcaps->marker, PARSED_CAPABILITIES_MARKER, 4);
 
    // Explicitly initialize all fields as documentation

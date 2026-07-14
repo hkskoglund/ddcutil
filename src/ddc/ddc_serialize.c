@@ -326,6 +326,10 @@ static Display_Ref *  deserialize_one_display(json_t* disp_node) {
    if (jtmp) {
       DDCA_IO_Path actual_display_path = deserialize_dpath(jtmp);
       dref->actual_display_path = calloc(1, sizeof(DDCA_IO_Path));
+      if (!dref->actual_display_path) {
+         free_display_ref(dref);
+         return NULL;
+      }
       memcpy(dref->actual_display_path, &actual_display_path, sizeof(DDCA_IO_Path));
    }
 

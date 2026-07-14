@@ -124,6 +124,7 @@ void get_connector_bus_numbers(
    DBGTRC_STARTING(debug, TRACE_GROUP, "dirname=%s, fn=|%s|", dirname, fn);
    assert(dirname);
    assert(fn);
+   assert(cbn);
    int d0 = (debug) ? 1 : -1;
    bool validate_name = debug;
 
@@ -1177,7 +1178,7 @@ char * sysfs_find_adapter(char * path) {
    char * rp2 = NULL;
 
    // strlen(rp1) > 1  should be unnecessary, but just in case:
-   while(!devpath && strlen(rp1) > 0 && !streq(rp1, "/")) {
+   while(!devpath && rp1 && strlen(rp1) > 0 && !streq(rp1, "/")) {
       if ( RPT_ATTR_TEXT(depth, NULL, rp1, "class")) {
           devpath = rp1;
       }

@@ -16,7 +16,7 @@
 #ifndef GLIB_STRING_UTIL_H_
 #define GLIB_STRING_UTIL_H_
 
-char * join_string_g_ptr_array(GPtrArray* strings, char * sepstr);
+char * join_string_g_ptr_array(GPtrArray* strings, const char * sepstr);
 char * join_string_g_ptr_array_t(GPtrArray* strings, char * sepstr);
 char * join_string_g_ptr_array2(GPtrArray* strings, char * sepstr, bool sort);
 char * join_string_g_ptr_array2_t(GPtrArray* strings, char * sepstr, bool sort);

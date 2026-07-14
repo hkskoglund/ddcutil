@@ -1046,6 +1046,9 @@ void flag_val_to_string_using_dictionary(
    bool first = true;
    for (ndx=0; ndx <  pflag_name_set->flag_name_ct; ndx++) {
       Flag_Info * pflag_info = find_flag_info_in_dictionary(pflag_name_set->flag_names[ndx], pdict);
+      if (!pflag_info) {
+         continue;
+      }
       // printf("(%s) ndx=%d, pFlagInfp=%p   \n", __func__, ndx, pFlagInfo );
       if (flags_val & pflag_info->flag_val) {
          if (first)

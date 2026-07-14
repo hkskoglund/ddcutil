@@ -487,6 +487,9 @@ usb_get_nontable_vcp_value(
 
    if (psc == 0) {
       parsed_response = calloc(1, sizeof(Parsed_Nontable_Vcp_Response));
+      if (!parsed_response) {
+         return DDCRC_OUT_OF_MEMORY;
+      }
       parsed_response->vcp_code = feature_code;
       parsed_response->valid_response = true;
       parsed_response->supported_opcode = true;

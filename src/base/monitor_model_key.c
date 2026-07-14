@@ -152,6 +152,9 @@ mmk_new_from_value(Monitor_Model_Key mmk) {
       result = calloc(1, sizeof(Monitor_Model_Key));
       if (result)
          memcpy(result, &mmk, sizeof(Monitor_Model_Key));
+      else {
+         return NULL;
+      }
 
       assert(monitor_model_key_eq(mmk, *result));
    }

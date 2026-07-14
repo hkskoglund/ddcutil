@@ -57,6 +57,9 @@ Multi_Level_Map * mlm_create(char * table_name, int levels, MLM_Level* level_det
    //    report_mlm_level(level_detail+lvlndx, 1);
    // }
    Multi_Level_Map * mlm =  calloc(1, sizeof(Multi_Level_Map) + levels * sizeof(MLM_Level));
+   if (!mlm) {
+      return NULL;
+   }
    mlm->table_name = g_strdup(table_name);
    mlm->levels = levels;
    // MLM_Level* lvldesc = level_detail;
@@ -80,6 +83,9 @@ Multi_Level_Map * mlm_create(char * table_name, int levels, MLM_Level* level_det
 MLM_Node * mlm_add_node(Multi_Level_Map * map, MLM_Node * parent, guint key, char * value) {
    // printf("(%s) parent=%p, key=0x%04x, value=|%s|\n", __func__, parent, key, value);
    MLM_Node * new_node = calloc(1,sizeof(MLM_Node));
+   if (!new_node) {
+      return NULL;
+   }
    new_node->code = key;
    new_node->name = value;
    new_node->children = NULL;

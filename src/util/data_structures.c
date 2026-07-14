@@ -1329,6 +1329,9 @@ typedef struct {
  */
 Bit_Set_256_Iterator bs256_iter_new(Bit_Set_256 bbflags) {
   _Bit_Set_256_Iterator *result = malloc(sizeof(_Bit_Set_256_Iterator));
+  if (!result) {
+    return NULL;
+  }
   memcpy(result->marker, BS256_ITER_MARKER, 4);
   result->bbflags = bbflags; // TODO: save pointer to unopaque _BitByteFlags
   result->lastpos = -1;

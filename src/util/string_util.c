@@ -421,6 +421,9 @@ char * strjoin( const char ** pieces, const int ct0, const char * sepstr) {
 
    // printf("(%s) ct=%d, total_length=%d\n", __func__, ct, total_length);
    char * result = malloc(total_length);
+   if (!result) {
+      return NULL;
+   }
    result[0] = '\0';
    char * end = result;
    for (ndx=0; ndx<ct; ndx++) {
@@ -494,6 +497,9 @@ Null_Terminated_String_Array strsplit(const char * str_to_split, const char * de
              __func__, str_to_split, delims, max_pieces);
 
    char** workstruct = calloc(max_pieces+1, sizeof(char *));
+   if (!workstruct) {
+      return NULL;
+   }
    int piecect = 0;
    if (str_to_split) {
       char * str_to_split_dup = g_strdup(str_to_split);
@@ -675,6 +681,9 @@ Null_Terminated_String_Array ntsa_join(
    assert(a2);
    int ct = ntsa_length(a1) + ntsa_length(a2);
    Null_Terminated_String_Array result = calloc((ct+1), sizeof(char *));
+   if (!result) {
+      return NULL;
+   }
    char ** to = result;
    char ** from = a1;
    while (*from) {
@@ -713,6 +722,9 @@ Null_Terminated_String_Array ntsa_copy(Null_Terminated_String_Array a1, bool dup
    assert(a1);
    int ct = ntsa_length(a1);
    Null_Terminated_String_Array result = calloc((ct+1), sizeof(char *));
+   if (!result) {
+      return NULL;
+   }
    char ** to = result;
    char ** from = a1;
    while (*from) {
@@ -735,6 +747,9 @@ Null_Terminated_String_Array  ntsa_prepend(
    int old_ct = ntsa_length(old_array);
    int new_ct = old_ct + 1;
    Null_Terminated_String_Array new_array = calloc((new_ct+1), sizeof(char *));
+   if (!new_array) {
+      return NULL;
+   }
    char ** to = new_array;
    *to++ = (dup) ? g_strdup(value) : value;
    char ** from = old_array;
@@ -751,6 +766,9 @@ Null_Terminated_String_Array  ntsa_prepend(
 
 Null_Terminated_String_Array ntsa_create_empty_array(void) {
    Null_Terminated_String_Array new_array = calloc(1, sizeof(char *));
+   if (!new_array) {
+      return NULL;
+   }
    *new_array = NULL;
    return new_array;
 }
@@ -849,6 +867,9 @@ g_ptr_array_to_ntsa(
 {
    assert(gparray);
    Null_Terminated_String_Array ntsa = calloc(gparray->len+1, sizeof(char *));
+   if (!ntsa) {
+      return NULL;
+   }
    for (guint ndx=0; ndx < gparray->len; ndx++) {
       if (duplicate)
          ntsa[ndx] = g_strdup(g_ptr_array_index(gparray,ndx));
@@ -1070,7 +1091,7 @@ bool str_to_long(const char * sval, long * p_ival, int base)
          }
          else {
             work = strdup(sval);
-            has_digits = strlen(work) > 0;
+            has_digits = work && strlen(work) > 0;
          }
 
          if (debug)
@@ -1167,33 +1188,51 @@ bool str_to_float(const char * sval, float * p_fval)
 // Hex value conversion.
 //
 
-/** Converts a (null terminated) string of 2 hex characters to
+static inline int hex_digit_to_val(char ch)
+{
+    if (ch >= '0' && ch <= '9')
+        return ch - '0';
+    if (ch >= 'A' && ch <= 'F')
+        return ch - 'A' + 10;
+    if (ch >= 'a' && ch <= 'f')
+        return ch - 'a' + 10;
+    return -1;
+}
+
+/**
+ * Converts a (null terminated) string of 2 hex characters to
  * its byte value.
  *
  * @param  s         pointer to hex string
  * @param  result    pointer to byte in which converted value will be returned
  * @retval **true**  successful conversion,
  * @retval **false** string does not consist of hex characters,
- *                    or is not 2 characters in length.
+ *
+ * ```
+ *                  or is not 2 characters in length.
+ * ```
  */
 bool hhs_to_byte_in_buf(const char *s, Byte *result)
 {
     assert(s);
     assert(result);
 
-    if (!s || strlen(s) != 2)
+    if (!s || !result)
         return false;
 
-    errno = 0;
-    char *endptr;
-    long value = strtol(s, &endptr, 16);
-
-    if (errno != 0 || endptr != s + 2 || value > UCHAR_MAX)
+    if (s[0] == '\0' || s[1] == '\0' || s[2] != '\0')
         return false;
 
-    *result = (Byte)value;
+    int hi = hex_digit_to_val(s[0]);
+    int lo = hex_digit_to_val(s[1]);
+
+    if (hi < 0 || lo < 0)
+        return false;
+
+    *result = (Byte)((hi << 4) | lo);
     return true;
 }
+
 
 
 /** Converts a hex string representing a single byte into its byte value.
@@ -1213,23 +1252,52 @@ bool any_one_byte_hex_string_to_byte_in_buf(const char * s, Byte * result)
 {
    // printf("(%s) s = |%s|\n", __func__, s);
    bool ok = false;
-   char * suc = strdup_uc(s);
-   if (str_starts_with(suc, "0X"))
-         suc = suc + 2;
-   else if (*suc == 'X')
-         suc = suc + 1;
-   else if (str_ends_with(suc, "H"))
-         *(suc+strlen(suc)-1) = '\0';
-   if (strlen(suc) == 1 || strlen(suc) == 2) {
-      char buf[3];
-      if (strlen(suc) == 2)
-         strcpy(buf,suc);
-      else if (strlen(suc) == 1) {
-         strcpy(buf,"00");
-         buf[1] = suc[0];
+   char *orig_uc = strdup_uc(s);
+   if (!orig_uc)
+      return false;
+
+   /* work with an index into the upper-case copy so we can free orig_uc later */
+   size_t pos = 0;
+   size_t len = strlen(orig_uc);
+
+   if (len == 0) {
+      free(orig_uc);
+      return false;
+   }
+
+   if (str_starts_with(orig_uc, "0X")) {
+      pos = 2;
+   }
+   else if (orig_uc[0] == 'X') {
+      pos = 1;
+   }
+
+   /* drop trailing 'H' if present */
+   if (pos < len && orig_uc[len-1] == 'H') {
+      orig_uc[len-1] = '\0';
+      len--;
+   }
+
+   /* recompute remaining length */
+   if (pos >= len) {
+      free(orig_uc);
+      return false;
+   }
+
+   size_t rem = len - pos;
+   if (rem == 1 || rem == 2) {
+      char buf[3] = { '0', '0', '\0' };
+      if (rem == 2) {
+         buf[0] = orig_uc[pos];
+         buf[1] = orig_uc[pos+1];
+      }
+      else { /* rem == 1 */
+         buf[1] = orig_uc[pos];
       }
       ok = hhs_to_byte_in_buf(buf, result);
    }
+
+   free(orig_uc);
    // printf("(%s) returning %s, *result=0x%02x\n", __func__, SBOOL(ok), *result);
    return ok;
 }
@@ -1275,6 +1343,9 @@ int hhs_to_byte_array(const char * hhs, Byte** ba_loc)
    char xlate[] = "0123456789ABCDEF";
    int bytect = strlen(hhs)/2;
    Byte * ba = malloc(bytect);
+   if (!ba) {
+      return -1;
+   }
    bool ok = true;
 
    const char * h = hhs;

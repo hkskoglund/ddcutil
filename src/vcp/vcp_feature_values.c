@@ -223,7 +223,9 @@ create_nontable_vcp_value(
       Byte sl)
 {
    DDCA_Any_Vcp_Value * valrec = calloc(1,sizeof(DDCA_Any_Vcp_Value));
-
+   if (!valrec) {
+      return NULL;
+   }
    valrec->value_type = DDCA_NON_TABLE_VCP_VALUE;
    valrec->opcode = feature_code;
    valrec->val.c_nc.mh = mh;
@@ -244,6 +246,9 @@ create_cont_vcp_value(
       gushort cur_val)
 {
    DDCA_Any_Vcp_Value * valrec = calloc(1,sizeof(DDCA_Any_Vcp_Value));
+   if (!valrec) {
+      return NULL;
+   }
    valrec->value_type = DDCA_NON_TABLE_VCP_VALUE;
    valrec->opcode = feature_code;
    valrec->val.c_nc.mh = max_val >> 8;
@@ -261,6 +266,9 @@ create_table_vcp_value_by_bytes(
       gushort bytect)
 {
    DDCA_Any_Vcp_Value * valrec = calloc(1,sizeof(DDCA_Any_Vcp_Value));
+   if (!valrec) {
+      return NULL;
+   }
    valrec->value_type = DDCA_TABLE_VCP_VALUE;
    valrec->opcode = feature_code;
    valrec->val.t.bytect = bytect;
@@ -309,6 +317,9 @@ Nontable_Vcp_Value * single_vcp_value_to_nontable_vcp_value(DDCA_Any_Vcp_Value *
    bool debug = false;
    DBGMSF(debug, "Starting. valrec=%p", valrec);
    Nontable_Vcp_Value * non_table_response = calloc(1, sizeof(Nontable_Vcp_Value));
+   if (!non_table_response) {
+      return NULL;
+   }
    assert (valrec->value_type == DDCA_NON_TABLE_VCP_VALUE);
 
    non_table_response->cur_value = VALREC_CUR_VAL(valrec);

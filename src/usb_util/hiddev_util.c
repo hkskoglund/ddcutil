@@ -635,6 +635,9 @@ hiddev_find_report(int fd, __u32 report_type, __u32 ucode, bool match_all_ucodes
    if (finfo_found) {
    // if (report_id_found >= 0) {
       result = calloc(1, sizeof(struct hid_field_locator));
+      if (!result) {
+         return NULL;
+      }
       // result->rinfo = calloc(1, sizeof(struct hiddev_report_info));
       // memcpy(result->rinfo, &rinfo, sizeof(struct hiddev_report_info));
       result->finfo       = finfo_found;   // returned by is_field_edid() or test_field_ucode()

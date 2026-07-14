@@ -187,6 +187,9 @@ Sys_Drm_Connector * one_drm_connector0(
       d0 = 2;
 
    Sys_Drm_Connector * cur = calloc(1, sizeof(Sys_Drm_Connector));
+   if (!cur) {
+      return NULL;
+   }
    cur->i2c_busno = -1;      // 0 is valid bus number
    cur->base_busno = -1;
    cur->connector_id = -1;

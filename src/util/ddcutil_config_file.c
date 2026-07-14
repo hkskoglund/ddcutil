@@ -191,6 +191,9 @@ int merge_command_tokens(
       int new_ct = config_token_ct + old_argc + 1;
       DBGF(debug, "config_token_ct = %d, argc=%d, new_ct=%d", config_token_ct, old_argc, new_ct);
       char ** combined = calloc(new_ct, sizeof(char *));
+      if (!combined) {
+         return -ENOMEM;
+      }
       DBGF(debug, "Allocated combined=%p", combined);
       combined[0] = g_strdup(old_argv[0]);   // command
       DBGF(debug, "Allocated combined[0] = %p -> |%s|",  combined[0], combined[0] );

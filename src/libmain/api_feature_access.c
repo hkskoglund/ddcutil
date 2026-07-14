@@ -120,9 +120,18 @@ DDCA_Status ddca_get_table_vcp_value(
             assert(p_table_bytes);  // avoid coverity warning
             int len = p_table_bytes->len;
             DDCA_Table_Vcp_Value * tv = calloc(1,sizeof(DDCA_Table_Vcp_Value));
+            if (!tv) {
+               buffer_free(p_table_bytes, __func__);
+               return DDCRC_OUT_OF_MEMORY;
+            }
             tv->bytect = len;
             if (len > 0) {
                tv->bytes = malloc(len);
+               if (!tv->bytes) {
+                  free(tv);
+                  buffer_free(p_table_bytes, __func__);
+                  return DDCRC_OUT_OF_MEMORY;
+               }
                memcpy(tv->bytes, p_table_bytes->bytes, len);
             }
             *table_value_loc = tv;
@@ -780,6 +789,10 @@ ddci_set_table_vcp_value_verify(
        ddc_excp = ddci_set_single_vcp_value(ddca_dh, &valrec, &verified_single_value);
        if (verified_single_value) {
           DDCA_Table_Vcp_Value * verified_table_value = calloc(1,sizeof(DDCA_Table_Vcp_Value));
+          if (!verified_table_value) {
+             free(verified_single_value);
+             return errinfo_new(DDCRC_OUT_OF_MEMORY, __func__, "Unable to allocate DDCA_Table_Vcp_Value");
+          }
           verified_table_value->bytect = verified_single_value->val.t.bytect;
           verified_table_value->bytes  = verified_single_value->val.t.bytes;
           free(verified_single_value);  // n. does not free bytes

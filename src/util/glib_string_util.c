@@ -20,56 +20,60 @@
 
 #include "glib_string_util.h"
 
-
-/** Joins a GPtrArray containing pointers to character strings
- *  into a single string,
+/**
+ * Joins a GPtrArray containing pointers to character strings
  *
- *  @param strings  GPtrArray of strings
- *  @param sepstr   if non-null, separator to insert between joined strings
- *  @return         joined string, "" if strings==NULL, caller is responsible for freeing
+ * into a single string.
+ *
+ * @param strings  GPtrArray of strings
+ * @param sepstr   if non-null, separator to insert between joined strings
+ * @return         joined string, "" if strings==NULL, caller is responsible for freeing
  */
-char * join_string_g_ptr_array(GPtrArray* strings, char * sepstr) {
-   bool debug = false;
+char * join_string_g_ptr_array(GPtrArray *strings, const char *sepstr)
+{
+    bool debug = false;
 
-   char * catenated = NULL;
-   if (strings) {
-      int ct = strings->len;
-      if (debug)
-         fprintf(stdout, "(%s) ct = %d\n", __func__, ct);
-      char ** pieces = calloc(ct, sizeof(char*));
-      int ndx;
-      for (ndx=0; ndx < ct; ndx++) {
-         pieces[ndx] = g_ptr_array_index(strings,ndx);
-         if (debug)
-            fprintf(stdout, "(%s) pieces[%d] = %s\n", __func__, ndx, pieces[ndx]);
-      }
-      catenated = strjoin((const char**) pieces, ct, sepstr);
-      if (debug)
-         fprintf(stdout, "(%s) strlen(catenated)=%zd, catenated=%p, catenated=|%s|\n",
-                         __func__, strlen(catenated), catenated, catenated);
+    char *catenated = NULL;
 
-   #ifdef GLIB_VARIANT
-      // GLIB variant failing when used with file.  why?
-      Null_Terminated_String_Array ntsa_pieces = g_ptr_array_to_ntsa(strings);
-      if (debug) {
-         DBGMSG("ntsa_pieces before call to g_strjoinv():");
-         null_terminated_string_array_show(ntsa_pieces);
-      }
-      // n. our Null_Terminated_String_Array is identical to glib's GStrv
-      gchar sepchar = ';';
-      gchar * catenated2 = g_strjoinv(&sepchar, ntsa_pieces);
-      DBGMSF(debug, "catenated2=%p", catenated2);
-      *pstring = catenated2;
-      assert(strcmp(catenated, catenated2) == 0);
-   #endif
+    if (strings) {
+        guint ct = strings->len;
 
-      free(pieces);
-   }
-   else
-      catenated = g_strdup("");
-   return catenated;
+        if (debug)
+            fprintf(stdout, "(%s) ct = %u\n", __func__, ct);
+
+        char **pieces = calloc(ct + 1, sizeof(char *));
+        if (!pieces)
+            return NULL;
+
+        for (guint ndx = 0; ndx < ct; ndx++) {
+            pieces[ndx] = g_ptr_array_index(strings, ndx);
+
+            if (!pieces[ndx])
+                pieces[ndx] = "";
+
+            if (debug)
+                fprintf(stdout, "(%s) pieces[%u] = %s\n",
+                        __func__, ndx, pieces[ndx]);
+        }
+
+        catenated = strjoin((const char **) pieces, ct, sepstr);
+
+        if (debug)
+            fprintf(stdout,
+                    "(%s) strlen(catenated)=%zd, catenated=%p, catenated=|%s|\n",
+                    __func__,
+                    catenated ? strlen(catenated) : 0,
+                    (void *) catenated,
+                    catenated ? catenated : "(null)");
+
+        free(pieces);
+    }
+    else {
+        catenated = g_strdup("");
+    }
+
+    return catenated;
 }
-
 
 /** Joins a GPtrArray containing pointers to character strings into
  *  a single string, optionally sorting the strings before joining.
@@ -108,6 +112,8 @@ char * join_string_g_ptr_array_t(GPtrArray* strings, char * sepstr) {
    static GPrivate  buffer_len_key = G_PRIVATE_INIT(g_free);
 
    char * catenated = join_string_g_ptr_array(strings, sepstr);
+   if (!catenated)
+      catenated = g_strdup("");
    int required_size = strlen(catenated) + 1;
    char * buf = get_thread_dynamic_buffer(&buffer_key, &buffer_len_key, required_size);
    strncpy(buf, catenated, required_size);
@@ -132,6 +138,8 @@ char * join_string_g_ptr_array2_t(GPtrArray* strings, char * sepstr, bool sort) 
    static GPrivate  buffer_len_key = G_PRIVATE_INIT(g_free);
 
    char * catenated = join_string_g_ptr_array2(strings, sepstr, sort);
+   if (!catenated)
+      catenated = g_strdup("");
    int required_size = strlen(catenated) + 1;
    char * buf = get_thread_dynamic_buffer(&buffer_key, &buffer_len_key, required_size);
    strncpy(buf, catenated, required_size);

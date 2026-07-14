@@ -572,11 +572,29 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
    char *types[4] = { "Main", "Global", "Local", "reserved" };
 
    Cur_Report_Globals * cur_globals = calloc(1, sizeof(struct cur_report_globals));
+   if (!cur_globals) {
+      return NULL;
+   }
    Cur_Report_Locals  * cur_locals  = calloc(1, sizeof(struct cur_report_locals));
+   if (!cur_locals) {
+      free(cur_globals);
+      return NULL;
+   }
    Parsed_Hid_Collection * cur_collection = NULL;
 
    Parsed_Hid_Descriptor * parsed_descriptor = calloc(1, sizeof(Parsed_Hid_Descriptor));
+   if (!parsed_descriptor) {
+      free(cur_globals);
+      free(cur_locals);
+      return NULL;
+   }
    parsed_descriptor->root_collection = calloc(1,sizeof(Parsed_Hid_Collection));
+   if (!parsed_descriptor->root_collection) {
+      free(parsed_descriptor);
+      free(cur_globals);
+      free(cur_locals);
+      return NULL;
+   }
    parsed_descriptor->root_collection->is_root_collection = true;
    parsed_descriptor->valid_descriptor = true;   // set false if invalid, should never occur
 
@@ -586,6 +604,8 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
    int collection_stack_cur = 0;
 
    Hid_Report_Descriptor_Item * item = items_head;
+   int error = 0;
+
    while(item) {
 
       if (debug) {
@@ -608,10 +628,14 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
          case 0xa0:     // Collection
          {
             cur_collection = calloc(1, sizeof(Parsed_Hid_Collection));
+            if (!cur_collection) {
+               error = 1;
+               goto cleanup;
+            }
             cur_collection->collection_type = item->data;
             cur_collection->usage_page = cur_globals->usage_page;
             uint32_t cur_usage = 0;
-            if (cur_locals->usages && cur_locals->usages->len > 0) {
+            if (cur_locals && cur_locals->usages && cur_locals->usages->len > 0) {
                cur_usage = g_array_index(cur_locals->usages, uint32_t, 0);
                // cur_collection->usage_id = cur_usage;    // deprecated
             }
@@ -632,9 +656,18 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
 
             cur_collection->reports = g_ptr_array_new();
 
-            // add this collection as a child of the parent collection
+            if (!collection_stack[collection_stack_cur]) {
+               printf("(%s) Internal error: parent collection is NULL\n", __func__);
+               error = 1;
+               goto cleanup;
+            }
+            /* check stack bounds explicitly */
+            if (collection_stack_cur >= COLLECTION_STACK_SIZE-1) {
+               printf("(%s) Collection stack overflow (max %d)\n", __func__, COLLECTION_STACK_SIZE);
+               error = 1;
+               goto cleanup;
+            }
             add_hid_collection_child(collection_stack[collection_stack_cur], cur_collection);
-            assert(collection_stack_cur < COLLECTION_STACK_SIZE-1);
             collection_stack[++collection_stack_cur] = cur_collection;
             break;
          }
@@ -644,6 +677,10 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
          case 0xb0: /* Feature */
          {
             Parsed_Hid_Field * hf = calloc(1, sizeof(Parsed_Hid_Field));
+            if (!hf) {
+               error = 1;
+               goto cleanup;
+            }
             Byte report_type;
             if      (item->btag == 0x80) report_type = HID_REPORT_TYPE_INPUT;
             else if (item->btag == 0x90) report_type = HID_REPORT_TYPE_OUTPUT;
@@ -654,6 +691,12 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
                      cur_collection,
                      report_type,
                      report_id);
+            if (!hr) {
+               /* allocation failed inside helper */
+               error = 1;
+               free(hf);
+               goto cleanup;
+            }
 
             // add this item/field to current report
             add_report_field(hr, hf);
@@ -728,7 +771,8 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
          case 0xc0: // End Collection
             if (collection_stack_cur == 0) {
                printf("(%s) End Collection item without corresponding Collection\n", __func__);
-               // Need to do anything more to recover?
+               /* mark descriptor invalid but continue parsing to free resources cleanly */
+               parsed_descriptor->valid_descriptor = false;
             }
             else
                collection_stack_cur--;
@@ -739,6 +783,10 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
 
          free_cur_report_locals(cur_locals);
          cur_locals  = calloc(1, sizeof(struct cur_report_locals));
+         if (!cur_locals) {
+            error = 1;
+            goto cleanup;
+         }
          break;
 
       // Global item tags
@@ -779,6 +827,10 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
          {
               Cur_Report_Globals* old_globals = cur_globals;
               cur_globals = calloc(1, sizeof(Cur_Report_Globals));
+               if (!cur_globals) {
+                   error = 1;
+                   goto cleanup;
+               }
               cur_globals->prev = old_globals;
               break;
          }
@@ -876,13 +928,24 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
       item = item->next;
    }
 
+cleanup:
+   /* free locals */
    free_cur_report_locals(cur_locals);
-   // Free the globals stack, in case there's anything on it
-   Cur_Report_Globals * prev_globals = NULL;
-   while (cur_globals) {
-      prev_globals = cur_globals->prev;
-      free(cur_globals);
-      cur_globals = prev_globals;
+
+   /* Free the globals stack */
+   {
+      Cur_Report_Globals * prev_globals = NULL;
+      while (cur_globals) {
+         prev_globals = cur_globals->prev;
+         free(cur_globals);
+         cur_globals = prev_globals;
+      }
+   }
+
+   if (error) {
+      if (parsed_descriptor)
+         free_parsed_hid_descriptor(parsed_descriptor);
+      return NULL;
    }
 
    return parsed_descriptor;
@@ -1065,6 +1128,10 @@ GPtrArray * get_vcp_code_reports(Parsed_Hid_Descriptor * phd) {
                      Byte vcp_feature_code = g_array_index(f->extended_usages, uint32_t, 0) & 0xffff;
                      if (vcp_feature_code) {
                         Vcp_Code_Report * code_rpt = calloc(1, sizeof(Vcp_Code_Report));
+                        if (!code_rpt) {
+                           g_ptr_array_free(vcp_reports, true);
+                           return NULL;
+                        }
                         code_rpt->vcp_code = vcp_feature_code;
                         code_rpt->rpt = rpt;
                         g_ptr_array_add(vcp_reports, code_rpt);

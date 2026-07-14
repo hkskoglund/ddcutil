@@ -22,6 +22,9 @@
 
 static Usb_Detailed_Device_Summary * new_usb_detailed_device_summary(void) {
    Usb_Detailed_Device_Summary * devsum = calloc(1, sizeof(Usb_Detailed_Device_Summary));
+   if (!devsum) {
+      return NULL;
+   }
    memcpy(devsum->marker, UDEV_DETAILED_DEVICE_SUMMARY_MARKER, 4);
    return devsum;
 }
@@ -147,10 +150,21 @@ Usb_Detailed_Device_Summary * lookup_udev_usb_device_by_devname(const char * dev
    }
 
    Usb_Detailed_Device_Summary * devsum = new_usb_detailed_device_summary();
+   if (!devsum) {
+      udev_unref(udev);
+      return NULL;
+   }
    devsum->devname = g_strdup(devname);
 
    /* Create a list of matching devices. */
    enumerate = udev_enumerate_new(udev);
+   if (!enumerate) {
+      if (verbose)
+         printf("(%s) Can't create enumerate\n", __func__);
+      udev_unref(udev);
+      free_usb_detailed_device_summary(devsum);
+      return NULL;
+   }
    udev_enumerate_add_match_property(enumerate, "DEVNAME", devname);
    udev_enumerate_scan_devices(enumerate);
    devices = udev_enumerate_get_list_entry(enumerate);
@@ -224,11 +238,17 @@ Usb_Detailed_Device_Summary * lookup_udev_usb_device_by_devname(const char * dev
       devsum->prop_major = g_strdup(udev_device_get_property_value(dev, "MAJOR") );
       devsum->prop_minor  = g_strdup(udev_device_get_property_value(dev, "MINOR") );
 
-      hhs4_to_uint16(devsum->vendor_id, &devsum->vid);
-      hhs4_to_uint16(devsum->product_id, &devsum->pid);
+      if (devsum->vendor_id)
+         hhs4_to_uint16(devsum->vendor_id, &devsum->vid);
+      if (devsum->product_id)
+         hhs4_to_uint16(devsum->product_id, &devsum->pid);
 
-      // udev_device_unref(dev);
-      udev_device_unref(dev0);   // freeing dev0 also frees dev
+      /* Explicitly unref the parent device if we got one. Keep existing
+         comment about dev0: freeing dev0 also frees dev in some cases,
+         but unref'ing both is safer according to libudev usage. */
+      if (dev)
+         udev_device_unref(dev);
+      udev_device_unref(dev0);
       devct++;
    }
    /* Free the enumerator object */
@@ -466,6 +486,9 @@ Udev_Usb_Devinfo * get_udev_usb_devinfo(char * subsystem, char * simple_devname)
          const char *  sdevnum = udev_device_get_sysattr_value(dev, "devnum");
 
          result = calloc(1, sizeof(Udev_Usb_Devinfo));
+         if (!result) {
+            goto bye;
+         }
          //are these decimal or hex numbers?
          result->busno = atoi(sbusnum);
          result->devno = atoi(sdevnum);

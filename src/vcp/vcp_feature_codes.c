@@ -787,6 +787,8 @@ vcp_format_nontable_feature_detail(
 
    Format_Normal_Feature_Detail_Function ffd_func =
          get_nontable_feature_detail_function(vfte, vcp_version);
+   if (!ffd_func)
+      return false;
    bool ok = ffd_func(code_info, vcp_version,  buffer, bufsz);
    return ok;
 }
@@ -916,6 +918,9 @@ void free_synthetic_vcp_entry(VCP_Feature_Table_Entry * pfte) {
 static VCP_Feature_Table_Entry *
 vcp_new_feature_table_entry(DDCA_Vcp_Feature_Code id) {
    VCP_Feature_Table_Entry* pentry = calloc(1, sizeof(VCP_Feature_Table_Entry) );
+   if (!pentry) {
+      return NULL;
+   }
    pentry->code = id;
    memcpy(pentry->marker, VCP_FEATURE_TABLE_ENTRY_MARKER, 4);
    // DBGMSG("id=0x%02x.  Returning: %p", id, pentry);
@@ -951,6 +956,9 @@ VCP_Feature_Table_Entry *
 vcp_create_dummy_feature_for_hexid(DDCA_Vcp_Feature_Code id) {
    // DBGMSG("Starting. id=0x%02x", id);
    VCP_Feature_Table_Entry * pentry = vcp_new_feature_table_entry(id);
+   if (!pentry) {
+      return NULL;
+   }
 
    if (id >= 0xe0) {
       pentry->v20_name = "Manufacturer Specific";
@@ -981,6 +989,9 @@ vcp_create_dummy_feature_for_hexid(DDCA_Vcp_Feature_Code id) {
 VCP_Feature_Table_Entry *
 vcp_create_table_dummy_feature_for_hexid(DDCA_Vcp_Feature_Code id) {
    VCP_Feature_Table_Entry * pentry = vcp_new_feature_table_entry(id);
+   if (!pentry) {
+      return NULL;
+   }
    if (id >= 0xe0) {
       pentry->v20_name = "Manufacturer Specific";
    }

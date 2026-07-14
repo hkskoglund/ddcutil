@@ -74,6 +74,10 @@ void dbgrpt_dyn_feature_set(
    int d0 = depth;
    int d1 = depth+1;
 
+   if (!fset) {
+      return;
+   }
+
    rpt_vstring(d0, "Subset: %d (%s)", fset->subset, feature_subset_name(fset->subset));
    rpt_label  (d0, "Members (dfm):");
    for (guint ndx=0; ndx < fset->members_dfm->len; ndx++) {
@@ -146,6 +150,9 @@ dyn_create_feature_set1(
                               subset_id, (members_dfm) ? (int)members_dfm->len : -1);
 
    Dyn_Feature_Set * fset = calloc(1,sizeof(Dyn_Feature_Set));
+   if (!fset) {
+      return NULL;
+   }
    memcpy(fset->marker, DYN_FEATURE_SET_MARKER, 4);
    fset->subset = subset_id;
    fset->members_dfm = members_dfm;
@@ -322,13 +329,13 @@ create_vcp_feature_set(
    DBGTRC_STARTING(debug, TRACE_GROUP, "subset_id=%s(0x%04x), vcp_version=%d.%d, flags=%s",
                  feature_subset_name(subset_id), subset_id, vcp_version.major, vcp_version.minor,
                  feature_set_flag_names_t(feature_setflags));
-   // if (IS_DBGTRC(debug, TRACE_GROUP)) {
-   //    show_backtrace(2);
-   // }
 
    bool exclude_table_features = feature_setflags & FSF_NOTABLE;
 
    struct vcp_feature_set * fset = calloc(1,sizeof(struct vcp_feature_set));
+   if (!fset) {
+      return NULL;
+   }
    memcpy(fset->marker, VCP_FEATURE_SET_MARKER, 4);
    fset->subset = subset_id;
 

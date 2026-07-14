@@ -100,6 +100,9 @@ static void one_n_nnnn(
 
    GPtrArray* conflicting_drivers= accumulator;
    Sys_Conflicting_Driver * conflicting_driver = calloc(1, sizeof(Sys_Conflicting_Driver));
+   if (!conflicting_driver) {
+      return;
+   }
    DBGMSF(debug, "Allocated Sys_Conflicting_Driver %p", (void*) conflicting_driver);
    conflicting_driver->n_nnnn = g_strdup(fn);
 

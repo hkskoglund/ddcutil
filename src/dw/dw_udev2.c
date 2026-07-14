@@ -221,6 +221,11 @@ GPtrArray * dw_udev_watch(DW_Context *ctx, int watch_loop_millisec) {
                   SYSLOG2(DDCA_SYSLOG_NOTICE, "Udev event detected");
 
                  Udev_Event_Result * res = calloc(1, sizeof(Udev_Event_Result));
+                 if (!res) {
+                    free_udev_event_detail(detail);
+                    udev_device_unref(dev);
+                    break;
+                 }
                  res->detail = detail;
 
                   if (debug || report_udev_events) {
