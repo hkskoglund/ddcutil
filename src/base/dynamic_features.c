@@ -56,6 +56,10 @@ first_word(char * s) {
          while (*++end && !isspace(*end));
          int wordlen = end-s;
          result.word = malloc( wordlen+1);
+         if (!result.word) {
+            result.rest = NULL;
+            return result;
+         }
          memcpy(result.word, s, wordlen);
          result.word[wordlen] = '\0';
 
@@ -467,8 +471,9 @@ create_dynamic_features_rec(
    Error_Info * master_err = NULL;
    GPtrArray * errors = g_ptr_array_new();
    Dynamic_Features_Rec * frec = dfr_new(mfg_id, model_name, product_code, filename);
-   if (!frec) 
-      return NULL;
+   if (!frec) {
+      g_ptr_array_free(errors, true);
+      return errinfo_new(DDCRC_OUT_OF_MEMORY, __func__, "Unable to allocate Dynamic_Features_Rec");}
    bool mfg_id_seen       = false;
    bool model_name_seen   = false;
    bool product_code_seen = false;
@@ -513,6 +518,11 @@ create_dynamic_features_rec(
             else if (streq(t1.word, "MODEL")) {
                model_name_seen = true;
                char * s = strdup(t1.rest);
+               if (!s) {
+                  ADD_ERROR(linectr, "Unable to allocate memory for model name");
+                  free(t2.word);
+                  break;
+               }
                FIXUP_MODEL_NAME(s);
                if ( !streq(s, model_name) ) {
                   ADD_ERROR(linectr, "Unexpected model name \"%s\", expected \"%s\"", t1.rest, model_name);
@@ -562,6 +572,10 @@ create_dynamic_features_rec(
                }
 
                cur_feature_metadata = calloc(1, sizeof(Dyn_Feature_Metadata));
+               if (!cur_feature_metadata) {
+                  ADD_ERROR(linectr, "Unable to allocate Dyn_Feature_Metadata");
+                  break;
+               }
                memcpy(cur_feature_metadata->marker, DDCA_FEATURE_METADATA_MARKER, 4);
                cur_feature_metadata->global_feature_flags = DDCA_USER_DEFINED | DDCA_PERSISTENT_METADATA;
 

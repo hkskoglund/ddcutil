@@ -139,10 +139,7 @@ static Device_Id_Xref * device_xref_new(Byte * raw_edid) {
    memcpy(xref->raw_edid, raw_edid, 128);
    xref->edid_tag =  device_xref_edid_tag(xref->raw_edid);
    xref->i2c_busno = -1;
-// #ifdef ALTERNATIVE
    xref->sysfs_drm_busno = -1;
-// #endif
-   // DBGMSG("Created xref %p with tag: %s", xref, xref->edid_tag);
    return xref;
 }
 
@@ -269,12 +266,10 @@ void device_xref_report(int depth) {
 
       // pick one way or the other
       rpt_vstring(d2, "sysfs drm I2C:      %s", xref->sysfs_drm_i2c);
-// #ifdef ALTERNATIVE
       if (xref->sysfs_drm_busno == -1)
          rpt_vstring(d2, "sysfs drm busno:    Unknown");
       else
          rpt_vstring(d2, "sysfs drm busno:    %d", xref->sysfs_drm_busno);
-// #endif
       rpt_vstring(d2, "ambiguous EDID:     %s", sbool(xref->ambiguous_edid));
       if (xref->ambiguous_edid) {
          rpt_vstring(d2, "WARNING: Multiple displays have same EDID. XrandR and DRM values may be incorrect");

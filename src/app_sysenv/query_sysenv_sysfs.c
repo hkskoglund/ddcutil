@@ -249,15 +249,6 @@ void report_device_identification(char * sysfs_device_dir, int depth) {
 
    DBGMSF(debug, "Reading device ids from individual attribute files...");
    Device_Ids dev_ids = read_device_ids1(sysfs_device_dir);
-#ifdef ALTERNATIVE
-   // works, pick one
-   DBGMSF(debug, "Reading device ids by parsing modalias attribute...");
-   Device_Ids dev_ids2 = read_device_ids2(sysfs_device_dir);
-   assert(dev_ids.vendor_id == dev_ids2.vendor_id);
-   assert(dev_ids.device_id == dev_ids2.device_id);
-   assert(dev_ids.subvendor_id == dev_ids2.subvendor_id);
-   assert(dev_ids.subdevice_id == dev_ids2.subdevice_id);
-#endif
 
    bool pci_ids_ok = devid_ensure_initialized();
    if (pci_ids_ok) {

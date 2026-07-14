@@ -298,18 +298,6 @@ void report_udev_device(struct udev_device * dev, int depth) {
          }
          ntsa_free(ntsa, /* free_strings */ true);
 
-#ifdef ALTERNATIVE
-         // simpler, works
-         char * av = g_strdup(attr_value2);
-         char * p = av;
-         while (*p) {
-            if (*p == 0x0a)
-               *p = ',';
-            p++;
-         }
-         rpt_vstring(d2, "%s -> %s", attr_name, av);
-         free(av);
-#endif
       }
       // n. attr_name "descriptors" returns a hex value, not a null-terminated string
       //    should display as hex, but how to determine length?

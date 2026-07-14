@@ -428,6 +428,9 @@ find_hid_report_or_new(Parsed_Hid_Collection * hc, Byte report_type, uint16_t re
          hc->reports = g_ptr_array_new();
       }
       result = calloc(1, sizeof(Parsed_Hid_Report));
+      if (!result) {
+         return NULL;
+      }
       result->report_id = report_id;
       result->report_type = report_type;
       g_ptr_array_add(hc->reports, result);

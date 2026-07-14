@@ -161,6 +161,9 @@ Hid_Report_Descriptor_Item * tokenize_hid_report_descriptor(Byte * b, int l) {
 
    for (i = 0; i < l; ) {
       cur = calloc(1, sizeof(Hid_Report_Descriptor_Item));
+      if (!cur) {
+         break;
+      }
 
       Byte b0 = b[i] & 0x03;                  // first 2 bits are size indicator, 0, 1, 2, or 3
       cur->bsize_bytect = (b0 == 3) ? 4 : b0; // actual number of bytes

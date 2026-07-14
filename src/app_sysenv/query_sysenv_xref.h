@@ -39,9 +39,7 @@ typedef struct {
    char *        drm_device_path;    //       DRM
    char *        sysfs_drm_name;     //                   SYSFS
    char *        sysfs_drm_i2c;     //                    SYSFS  // or save I2C bus number found?
-// #ifdef ALTERNATIVE
    int           sysfs_drm_busno;
-// #endif
    bool          ambiguous_edid;
 } Device_Id_Xref;
 
