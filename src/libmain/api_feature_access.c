@@ -723,7 +723,7 @@ ddci_set_non_table_vcp_value_verify(
              : NULL;
    char * rc_expl = (rc == DDCRC_RETRIES_EXCEEDED) ? errinfo_summary(erec) : NULL;
 
-   DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, erec, "%s %s", rc_expl ? rc_expl : "%s","", verified_values ? verified_values : "");
+   DBGTRC_RET_ERRINFO(debug, DDCA_TRC_API, erec, "rc_expl: %s verified_values: %s", rc_expl ? rc_expl : "", verified_values ? verified_values : "");
    g_free(verified_values);
    g_free(rc_expl);
    return erec;
