@@ -306,9 +306,8 @@ void tuned_sleep_with_trace(
            (event_type == SE_SPECIAL && special_sleep_time_millis >  0) );
    Display_Ref_Snapshot snapshot;
    dref_snapshot(dh->dref, &snapshot);
-   DDCA_IO_Mode io_mode = snapshot.io_path.io_mode;
 
-   assert(io_mode == DDCA_IO_I2C);
+   assert(snapshot.io_path.io_mode == DDCA_IO_I2C);
 
    bool deferrable_sleep = false;
    int spec_sleep_time_millis = get_sleep_time(event_type, special_sleep_time_millis, &deferrable_sleep);

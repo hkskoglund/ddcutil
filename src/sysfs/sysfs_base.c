@@ -221,8 +221,7 @@ void get_connector_bus_numbers(
       // Examine ddc subdirectory
       // Not present: Nvidia
       char * ddc_dir_path = NULL;
-      bool found_ddc = RPT_ATTR_REALPATH(d0, &ddc_dir_path,    dirname, fn, "ddc");
-      ASSERT_IFF(found_ddc, ddc_dir_path);  // guaranteed by RPT_ATTR_REALPATH()
+      RPT_ATTR_REALPATH(d0, &ddc_dir_path,    dirname, fn, "ddc");
       if (ddc_dir_path) {
          RPT_ATTR_TEXT(d0, &cbn->name, dirname, fn, "ddc", "name");
          DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE, "name=%s", cbn->name);

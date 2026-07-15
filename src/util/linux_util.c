@@ -128,8 +128,7 @@ static bool find_module_ko(const char * module_name) {
    DBGF(debug, "Starting. module_name: %s", module_name);
 
    struct utsname utsbuf;
-   int rc = uname(&utsbuf);
-   assert(rc == 0);
+   uname(&utsbuf);
 
    char * module_name1 = strdup(module_name);
    char * module_name2 = strdup(module_name);
@@ -184,8 +183,7 @@ bool is_module_built_in(const char * module_name) {
    str_replace_char(module_name2, '_','-');
 
    struct utsname utsbuf;
-   int rc = uname(&utsbuf);
-   assert(rc == 0);
+   uname(&utsbuf);
 
    char builtin_fn[PATH_MAX];
    g_snprintf(builtin_fn, PATH_MAX, "/lib/modules/%s/modules.builtin", utsbuf.release);

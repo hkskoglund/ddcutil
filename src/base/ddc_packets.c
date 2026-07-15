@@ -352,6 +352,7 @@ create_ddc_multi_part_write_request_packet(
                 int    bytect,
                 const char * tag)
 {
+   (void) request_type;  // unused, always DDC_PACKET_TYPE_WRITE_REQUEST
    assert (request_type ==  DDC_PACKET_TYPE_TABLE_WRITE_REQUEST );
    assert (bytect + 4 <= 35);    // is this the right limit?, spec unclear
 

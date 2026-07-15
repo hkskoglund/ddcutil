@@ -404,11 +404,11 @@ open_i2c_display(Display_Ref *dref, int busno, void *dref_detail, Call_Options c
 // Helper: USB initialization
 // ----------------------------------------------------------------------
 static Error_Info *
-open_usb_display(Display_Ref *dref, char *hiddev_name, Call_Options callopts, int *out_fd, bool debug)
+open_usb_display(char *hiddev_name, Call_Options callopts, int *out_fd, bool debug)
 {
 #ifdef ENABLE_USB
    DBGTRC_NOPREFIX(debug, TRACE_GROUP, "Opening USB device: %s", hiddev_name);
-   TRACED_ASSERT(dref && hiddev_name);
+   TRACED_ASSERT(hiddev_name);
    
    *out_fd = usb_open_hiddev_device(hiddev_name, callopts);
    if (*out_fd < 0) {
@@ -521,7 +521,7 @@ ddc_open_display(Display_Ref *dref,
             "Opening USB %s",
              s.usb_hiddev_name ? s.usb_hiddev_name : "(unknown)");
 
-          err = open_usb_display(dref, s.usb_hiddev_name, callopts, &fd, debug);
+               err = open_usb_display(s.usb_hiddev_name, callopts, &fd, debug);
         break;
 
     default:
@@ -698,6 +698,7 @@ void ddc_close_all_displays(void) {
    const bool all_closed = (g_hash_table_size(open_displays) == 0);
    g_mutex_unlock(&open_displays_mutex);
    TRACED_ASSERT(all_closed);
+   (void) all_closed;
 
    DBGTRC_DONE(debug, TRACE_GROUP, "");
 }
@@ -1596,6 +1597,7 @@ ddc_write_read_with_retry(
       dref_unlock(dh->dref);
 
       TRACED_ASSERT(io_mode == DDCA_IO_I2C);
+      (void) io_mode;
 
    int max_tries =
       (explicit_max_tries > 0)
@@ -1818,6 +1820,7 @@ ddc_write_only(
    io_mode = dh->dref->io_path.io_mode;
    dref_unlock(dh->dref);
    TRACED_ASSERT(io_mode == DDCA_IO_I2C);
+   (void) io_mode;
 
    DDCA_Status psc = ddc_i2c_write_only(dh, request_packet_ptr);
    Error_Info *  ddc_excp = (psc) ? ERRINFO_NEW(psc,NULL) : NULL;
@@ -1853,6 +1856,7 @@ ddc_write_only_with_retry(
    dref_unlock(dh->dref);
 
    TRACED_ASSERT(io_mode == DDCA_IO_I2C);
+   (void) io_mode;
 
    int max_tries = try_data_get_maxtries2(WRITE_ONLY_TRIES_OP);
    max_tries = clamp_max_tries(max_tries);

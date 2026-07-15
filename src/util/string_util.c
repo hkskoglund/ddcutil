@@ -1333,54 +1333,77 @@ bool hhc_to_byte_in_buf(const char * p_hh, Byte * converted)
  * If successful, the byte array whose address is returned in ba_loc has
  * been malloc'd.  It is the responsibility of the caller to free it.
  */
-int hhs_to_byte_array(const char * hhs, Byte** ba_loc)
+int hhs_to_byte_array(const char * hhs, Byte ** ba_loc)
 {
-   bool debug = false;
-   if (debug)
-      printf("(%s) strlen(hhs) = %zu, ba_loc=%p\n", __func__, strlen(hhs), ba_loc);
-   if ( strlen(hhs) % 2)     // if odd number of characters
-      return -1;
-   char xlate[] = "0123456789ABCDEF";
-   int bytect = strlen(hhs)/2;
-   Byte * ba = malloc(bytect);
-   if (!ba) {
-      return -1;
-   }
-   bool ok = true;
+    bool debug = false;
 
-   const char * h = hhs;
-   Byte * b = ba;
-   for (;  *h && ok; b++) {
-      char ch0 = toupper(*h++);
-      char ch1 = toupper(*h++);
-      char * pos0 = strchr(xlate, ch0);
-      char * pos1 = strchr(xlate, ch1);
-      if (pos0 && pos1) {
-         *b = (pos0-xlate) * 16 + (pos1-xlate);
-      }
-      else {
-         ok = false;
-      }
-   }
+    if (!hhs || !ba_loc)
+        return -1;
 
-   if (!ok) {
-      free(ba);
-      bytect = -1;
-   }
-   else {
-      *ba_loc = ba;
-   }
-   if (debug) {
-      printf("(%s) Returning: %d.  *ba_loc = %p\n", __func__, bytect, *ba_loc);
-      if (bytect > 0) {
-         printf("   0x");
-         for (int ndx = 0; ndx< bytect; ndx++) {
-            printf("%02x", ba[ndx]);
-         }
-         printf("\n");
-      }
-   }
-   return bytect;
+    *ba_loc = NULL;
+
+    if (debug)
+        printf("(%s) strlen(hhs) = %zu, ba_loc=%p\n",
+               __func__, strlen(hhs), (void *)ba_loc);
+
+    size_t len = strlen(hhs);
+
+    if (len % 2) {    // if odd number of characters
+        if (debug)
+            printf("(%s) Odd number of hex characters\n", __func__);
+        return -1;
+    }
+
+    const char xlate[] = "0123456789ABCDEF";
+
+    int bytect = (int)(len / 2);
+
+    Byte *ba = malloc(bytect);
+    if (!ba) {
+        if (debug)
+            printf("(%s) malloc(%d) failed\n", __func__, bytect);
+        return -1;
+    }
+
+    bool ok = true;
+
+    for (int ndx = 0; ndx < bytect && ok; ndx++) {
+        char ch0 = (char)toupper((unsigned char)hhs[ndx * 2]);
+        char ch1 = (char)toupper((unsigned char)hhs[ndx * 2 + 1]);
+
+        const char *pos0 = strchr(xlate, ch0);
+        const char *pos1 = strchr(xlate, ch1);
+
+        if (pos0 && pos1) {
+            ba[ndx] = (Byte)(((pos0 - xlate) << 4) | (pos1 - xlate));
+        }
+        else {
+            ok = false;
+        }
+    }
+
+    if (!ok) {
+        free(ba);
+        bytect = -1;
+    }
+    else {
+        *ba_loc = ba;
+    }
+
+    if (debug) {
+        printf("(%s) Returning: %d. *ba_loc = %p\n",
+               __func__, bytect, (void *)*ba_loc);
+
+        if (bytect > 0 && *ba_loc) {
+            printf("   0x");
+            for (int ndx = 0; ndx < bytect; ndx++) {
+                printf("%02x", (*ba_loc)[ndx]);
+            }
+            printf("\n");
+        }
+    }
+
+    return bytect;
 }
 
 

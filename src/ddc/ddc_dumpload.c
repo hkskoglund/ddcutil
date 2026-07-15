@@ -491,9 +491,11 @@ loadvcp_by_dumpload_data(
       dsel->model_name = strdup(pdata->model);
       dsel->serial_ascii = strdup(pdata->serial_ascii);
       // rpt_str( "edid",         NULL, pdata->edidstr,      2);
-      int bytect =  hhs_to_byte_array(pdata->edidstr, &dsel->edidbytes);
-      assert(bytect == 128);
 
+      int bytect = hhs_to_byte_array(pdata->edidstr, &dsel->edidbytes);
+      assert(bytect == 128);
+      (void) bytect;  // avoid unused variable warning in release build
+      
       Display_Ref * dref = ddc_find_display_ref_by_selector(dsel);
       dsel_free(dsel);
       if (!dref) {

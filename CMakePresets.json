@@ -14,14 +14,14 @@
             }
         },
         {
-          "name": "gcc-analyzer",
-          "displayName": "GCC Static Analyzer",
-          "description": "GCC build with -fanalyzer enabled",
-          "inherits": "gcc-debug",
-          "binaryDir": "${sourceDir}/out/build/${presetName}",
-          "cacheVariables": {
-              "CMAKE_C_FLAGS": "-fanalyzer"
-          }
+            "name": "gcc-analyzer",
+            "displayName": "GCC Static Analyzer",
+            "description": "GCC build with -fanalyzer enabled",
+            "inherits": "gcc-debug",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_C_FLAGS": "-fanalyzer"
+            }
         },
         {
             "name": "clang-debug",
@@ -34,6 +34,17 @@
                 "CMAKE_CXX_COMPILER": "/usr/bin/clang++-22",
                 "CMAKE_BUILD_TYPE": "Debug"
             }
+        },
+        {
+            "name": "gcc-release",
+            "displayName": "GCC Release",
+            "description": "GCC optimized release build",
+            "inherits": [
+                "gcc-debug"
+            ],
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
         }
     ],
     "buildPresets": [
@@ -44,16 +55,22 @@
             "configurePreset": "gcc-debug"
         },
         {
-        "name": "gcc-analyzer-build",
-        "displayName": "Build GCC Static Analyzer",
-        "description": "Build using GCC -fanalyzer",
-        "configurePreset": "gcc-analyzer"
+            "name": "gcc-analyzer-build",
+            "displayName": "Build GCC Static Analyzer",
+            "description": "Build using GCC -fanalyzer",
+            "configurePreset": "gcc-analyzer"
         },
         {
             "name": "clang-debug-build",
             "description": "",
             "displayName": "",
             "configurePreset": "clang-debug"
+        },
+        {
+            "name": "gcc-release-build",
+            "description": "",
+            "displayName": "",
+            "configurePreset": "gcc-release"
         }
     ]
 }

@@ -340,7 +340,14 @@ static bool call_read_control_msg(
       printf("(%s) Starting\n", __func__);
 
    assert(dh);
+   assert(pbytes_read);
    assert( dbufsz >= wLength);
+
+   if (dbufsz < wLength) {
+      printf("(%s) Buffer too small: dbufsz=%u, wLength=%u\n", __func__, dbufsz, wLength);
+      *pbytes_read = 0;
+      return false;
+   }
 
    // const int CTRL_RETRIES = 2;
    const int CTRL_TIMEOUT = (5*1000); /* milliseconds */
@@ -354,7 +361,7 @@ static bool call_read_control_msg(
    int rc = libusb_claim_interface(dh, bInterfaceNumber);
    if (rc != 0) {
       // TODO: replace w proper diagnostic message using libusb functions
-      printf("(%s) libusb_claim_inteface returned %d\n", __func__, rc);
+      printf("(%s) libusb_claim_interface returned %d\n", __func__, rc);
       goto bye;
    }
 

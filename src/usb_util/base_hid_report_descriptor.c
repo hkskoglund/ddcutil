@@ -58,65 +58,90 @@ static Ptr_Pair item_flag_names(uint16_t flags) {
    return item_flag_names_r(flags, b1, 80, b2, 80);
 }
 
-static char * unit_name_r(unsigned int data, unsigned int len, char * buf, int bufsz)
+static char *unit_name_r(unsigned int data, unsigned int len, char *buf, int bufsz)
 {
-   assert(bufsz >= 80);
+    assert(buf != NULL);
+    assert(bufsz >= 80);
 
-   char *systems[5] = { "None", "SI Linear", "SI Rotation",
-         "English Linear", "English Rotation" };
+    static const char * const systems[] = {
+        "None",
+        "SI Linear",
+        "SI Rotation",
+        "English Linear",
+        "English Rotation"
+    };
 
-   char *units[5][8] = {
-      { "None", "None", "None", "None", "None",
-            "None", "None", "None" },
-      { "None", "Centimeter", "Gram", "Seconds", "Kelvin",
-            "Ampere", "Candela", "None" },
-      { "None", "Radians",    "Gram", "Seconds", "Kelvin",
-            "Ampere", "Candela", "None" },
-      { "None", "Inch",       "Slug", "Seconds", "Fahrenheit",
-            "Ampere", "Candela", "None" },
-      { "None", "Degrees",    "Slug", "Seconds", "Fahrenheit",
-            "Ampere", "Candela", "None" },
-   };
+    static const char * const units[][8] = {
+        { "None", "None",       "None", "None",    "None",       "None",    "None",     "None" },
+        { "None", "Centimeter", "Gram", "Seconds", "Kelvin",     "Ampere",  "Candela",  "None" },
+        { "None", "Radians",    "Gram", "Seconds", "Kelvin",     "Ampere",  "Candela",  "None" },
+        { "None", "Inch",       "Slug", "Seconds", "Fahrenheit", "Ampere",  "Candela",  "None" },
+        { "None", "Degrees",    "Slug", "Seconds", "Fahrenheit", "Ampere",  "Candela",  "None" },
+    };
 
-   unsigned int i;
-   unsigned int sys;
-   int earlier_unit = 0;
+    unsigned int sys = data & 0x0f;
+    unsigned int i;
+    int earlier_unit = 0;
+    char *p = buf;
+    size_t remaining = bufsz;
 
-   /* First nibble tells us which system we're in. */
-   sys = data & 0xf;
-   data >>= 4;
+    data >>= 4;
 
-   if (sys > 4) {
-      if (sys == 0xf)
-         strcpy(buf, "System: Vendor defined, Unit: (unknown)");
-      else
-         strcpy(buf, "System: Reserved, Unit: (unknown)");
-   }
-   else {
-      sprintf(buf, "System: %s, Unit: ", systems[sys]);
+    if (sys > 4) {
+        snprintf(buf, bufsz,
+                 "%s",
+                 (sys == 0x0f)
+                    ? "System: Vendor defined, Unit: (unknown)"
+                    : "System: Reserved, Unit: (unknown)");
+        return buf;
+    }
 
-      for (i = 1 ; i < len * 2 ; i++) {
-         char nibble = data & 0xf;
-         data >>= 4;
-         if (nibble != 0) {
-            if (earlier_unit++ > 0)
-               strcat(buf, "*");
-            sprintf(buf+strlen(buf), "%s", units[sys][i]);
-            if (nibble != 1) {
-               /* This is a _signed_ nibble(!) */
+    int n = snprintf(p, remaining, "System: %s, Unit: ", systems[sys]);
+    if (n < 0 || (size_t)n >= remaining)
+        return buf;
 
-               int val = nibble & 0x7;
-               if (nibble & 0x08)
-                  val = -((0x7 & ~val) + 1);
-               sprintf(buf+strlen(buf), "^%d", val);
-            }
-         }
-      }
-   }
-   if (earlier_unit == 0)
-      strcat(buf, "(None)");
+    p += n;
+    remaining -= n;
 
-   return buf;
+    for (i = 1; i < len * 2; i++) {
+        unsigned int nibble = data & 0x0f;
+        data >>= 4;
+
+        if (nibble == 0)
+            continue;
+
+        if (earlier_unit++ > 0) {
+            n = snprintf(p, remaining, "*");
+            if (n < 0 || (size_t)n >= remaining)
+                return buf;
+            p += n;
+            remaining -= n;
+        }
+
+        n = snprintf(p, remaining, "%s", units[sys][i]);
+        if (n < 0 || (size_t)n >= remaining)
+            return buf;
+        p += n;
+        remaining -= n;
+
+        if (nibble != 1) {
+            /* This is a signed nibble. */
+            int val = nibble & 0x07;
+            if (nibble & 0x08)
+                val = -((0x07 & ~val) + 1);
+
+            n = snprintf(p, remaining, "^%d", val);
+            if (n < 0 || (size_t)n >= remaining)
+                return buf;
+            p += n;
+            remaining -= n;
+        }
+    }
+
+    if (earlier_unit == 0)
+        snprintf(p, remaining, "(None)");
+
+    return buf;
 }
 
 

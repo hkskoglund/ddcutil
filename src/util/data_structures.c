@@ -1277,6 +1277,7 @@ int bs256_to_bytes(Bit_Set_256 flags, Byte *buffer, int buflen) {
   int bit_set_ct = bs256_count(flags);
   assert(buflen >= bit_set_ct);
 #endif
+  (void) buflen;
   unsigned int bufpos = 0;
   unsigned int flagno = 0;
   // printf("(%s) bs256lags->byte=0x%s\n", __func__, hexstring(flags->byte,32));
@@ -1593,6 +1594,7 @@ static char *bs32_to_string_general(Bit_Set_32 bitset, bool decimal_format,
 
 char *bs32_to_bitstring(Bit_Set_32 val, char *buf, int bufsz) {
   assert(bufsz >= BIT_SET_32_MAX + 1);
+  (void) bufsz;
 
   // char result[BIT_SET_32_MAX+1];
   for (int ndx = 0; ndx < BIT_SET_32_MAX; ndx++) {

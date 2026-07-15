@@ -96,89 +96,92 @@ dw_add_display_by_businfo(I2C_Bus_Info *businfo)
       DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
                       "No display detected on bus %d",
                       businfo->busno);
+      
+       DBGTRC_DONE(debug, DDCA_TRC_CONN,
+               "Returning NULL");
+
+      return NULL;
+   }
+
+  dref = create_bus_display_ref(businfo->busno);
+
+   dref_lock(dref);
+
+   dref->pedid = copy_parsed_edid(businfo->edid);
+
+   dref->mmid = mmk_new(
+      dref->pedid->mfg_id,
+      dref->pedid->model_name,
+      dref->pedid->product_code);
+
+   dref->detail = businfo;
+
+   dref->flags |= DREF_DDC_IS_MONITOR_CHECKED;
+   dref->flags |= DREF_DDC_IS_MONITOR;
+
+   dref->drm_connector    = g_strdup(businfo->drm_connector_name);
+   dref->drm_connector_id = businfo->drm_connector_id;
+
+   dref_unlock(dref);
+
+   if (businfo->flags & I2C_BUS_ADDR_X37) {
+
+      err = ddc_initial_checks_by_dref(dref, true);
+
+      if (err) {
+         DBGMSG("ddc_initial_checks_by_dref() returned error:");
+
+         if (err->cause_ct > 0) {
+            SYSLOG2(DDCA_SYSLOG_ERROR,
+                  "ddc_initial_checks_by_dref() returned %s",
+                  errinfo_summary(err));
+         }
+         else {
+            SYSLOG2(DDCA_SYSLOG_ERROR,
+                  "ddc_initial_checks_by_dref() returned %s",
+                  psc_desc(err->status_code));
+         }
+
+         errinfo_report(err, 2);
+      }
+   }
+
+   Display_Ref_Snapshot dref_state;
+   dref_snapshot(dref, &dref_state);
+
+   if (err && err->status_code == DDCRC_DISCONNECTED) {
+
+      assert(dref_state.disconnected);
+
+      DBGTRC_NOPREFIX(true, DDCA_TRC_CONN,
+                     "pathological case, dref=%s",
+                     dref_reprx_t(dref));
    }
    else {
 
-      dref = create_bus_display_ref(businfo->busno);
+      bool ddc_working =
+         (dref_state.flags & DREF_DDC_COMMUNICATION_WORKING) != 0;
 
       dref_lock(dref);
 
-      dref->pedid = copy_parsed_edid(businfo->edid);
-
-      dref->mmid = mmk_new(
-         dref->pedid->mfg_id,
-         dref->pedid->model_name,
-         dref->pedid->product_code);
-
-      dref->detail = businfo;
-
-      dref->flags |= DREF_DDC_IS_MONITOR_CHECKED;
-      dref->flags |= DREF_DDC_IS_MONITOR;
-
-      dref->drm_connector = g_strdup(businfo->drm_connector_name);
-      dref->drm_connector_id = businfo->drm_connector_id;
+      if (!ddc_working)
+         dref->dispno = DISPNO_INVALID;
+      else
+         dref->dispno = ++dispno_max;
 
       dref_unlock(dref);
 
-      if (businfo->flags & I2C_BUS_ADDR_X37) {
+      DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
+                     "Display %s found on bus %d",
+                     dref_repr_t(dref),
+                     businfo->busno);
 
-         err = ddc_initial_checks_by_dref(dref, true);
-
-         if (err) {
-            DBGMSG("ddc_initial_checks_by_dref() returned error:");
-
-            if (err->cause_ct > 0) {
-               SYSLOG2(DDCA_SYSLOG_ERROR,
-                       "ddc_initial_checks_by_dref() returned %s",
-                       errinfo_summary(err));
-            }
-            else {
-               SYSLOG2(DDCA_SYSLOG_ERROR,
-                       "ddc_initial_checks_by_dref() returned %s",
-                       psc_desc(err->status_code));
-            }
-
-            errinfo_report(err, 2);
-         }
-      }
-
-      if (err && err->status_code == DDCRC_DISCONNECTED) {
-
-            Display_Ref_Snapshot dref_state;
-            dref_snapshot(dref, &dref_state);
-            bool disconnected = dref_state.disconnected;
-            dref_snapshot_clear(&dref_state);
-
-          assert(disconnected);
-
-         DBGTRC_NOPREFIX(true, DDCA_TRC_CONN,
-                         "pathological case, dref=%s",
-                         dref_reprx_t(dref));
-      }
-      else {
-
-           Display_Ref_Snapshot dref_state;
-           dref_snapshot(dref, &dref_state);
-           bool ddc_working = (dref_state.flags & DREF_DDC_COMMUNICATION_WORKING);
-           dref_snapshot_clear(&dref_state);
-
-           dref_lock(dref);
-          if (!ddc_working)
-             dref->dispno = DISPNO_INVALID;
-          else
-             dref->dispno = ++dispno_max;
-          dref_unlock(dref);
-
-         DBGTRC_NOPREFIX(debug, DDCA_TRC_NONE,
-                         "Display %s found on bus %d",
-                         dref_repr_t(dref),
-                         businfo->busno);
-
-         dw_add_display_ref(dref);
-      }
-
-      errinfo_free(err);
+      dw_add_display_ref(dref);
    }
+
+   dref_snapshot_clear(&dref_state);
+
+   errinfo_free(err);
 
    DBGTRC_DONE(debug, DDCA_TRC_CONN,
                "Returning dref %s",

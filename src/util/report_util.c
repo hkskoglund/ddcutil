@@ -1025,6 +1025,7 @@ Flag_Info * find_flag_info_in_dictionary(char * flag_name, Flag_Dictionary * pdi
 static
 void char_buf_append(char * buffer, int bufsize, char * val_to_append) {
    assert(strlen(buffer) + strlen(val_to_append) < (size_t)bufsize);
+   (void) bufsize;  // suppress unused warning
    strcat(buffer, val_to_append);
 }
 

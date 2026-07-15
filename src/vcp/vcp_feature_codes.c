@@ -69,6 +69,7 @@ static VCP_Feature_Table_Entry * vcp_feature_ptr_map[256];
 static char * str_comma_cat_r(char * val, char * buf, int bufsz) {
    size_t cursz = strlen(buf);
    assert(cursz + 2 + strlen(val) + 1 <= (size_t)bufsz);
+   (void)bufsz;  /* Used in assert */
    if (cursz > 0)
       strcat(buf, ", ");
    strcat(buf, val);

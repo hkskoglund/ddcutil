@@ -292,7 +292,7 @@ reset_status_code_counts(void) {
 
 static
 int log_any_status_code(Status_Code_Counts * pcounts, int rc, const char * caller_name) {
-   bool debug = false || debug_status_code_counts_mutex;
+   bool debug = debug_status_code_counts_mutex;
    DBGMSF(debug, "caller=%s, rc=%d", caller_name, rc);
    assert(pcounts->error_counts_hash);
 
@@ -307,14 +307,13 @@ int log_any_status_code(Status_Code_Counts * pcounts, int rc, const char * calle
    g_hash_table_insert(pcounts->error_counts_hash, GINT_TO_POINTER(rc), GINT_TO_POINTER(ct+1));
    // DBGMSG("Old count=%d", ct);
 
-   // check the new value
 #ifndef NDEBUG
-   int newct =
+   // check the new value
+   int newct = GPOINTER_TO_INT(g_hash_table_lookup(pcounts->error_counts_hash,  GINT_TO_POINTER(rc)) );
+   assert(newct == ct+1);
 #endif
-   GPOINTER_TO_INT(g_hash_table_lookup(pcounts->error_counts_hash,  GINT_TO_POINTER(rc)) );
    g_mutex_unlock(&status_code_counts_mutex);
    // DBGMSG("new count for key %d = %d", rc, newct);
-   assert(newct == ct+1);
 
    DBGMSF(debug, "Done");
    return ct+1;

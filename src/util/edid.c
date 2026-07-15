@@ -93,6 +93,7 @@ bool is_valid_raw_cea861_extension_block(const Byte * edid, int len) {
  */
 void parse_mfg_id_in_buffer(const Byte * mfg_id_bytes, char * result, int bufsize) {
       assert(bufsize >= 4);
+      (void) bufsize;  // avoid unused variable warning in release build
       result[0] = (mfg_id_bytes[0] >> 2) & 0x1f;
       result[1] = ((mfg_id_bytes[0] & 0x03) << 3) | ((mfg_id_bytes[1] >> 5) & 0x07);
       result[2] = mfg_id_bytes[1] & 0x1f;
@@ -185,19 +186,28 @@ static void get_edid_descriptor_strings(
          default:     break;
          }
 
-         if (nameslot) {
-            const Byte * textstart = descriptor+5;
-            // DBGMSF(debug, "String in descriptor: %s", hexstring(textstart, 14));
-            int    offset = 0;
-            while (textstart[offset] != 0x0a && offset < 13) {
+        if (nameslot) {
+            // Determine the safe buffer limit
+            int max_len = (nameslot == snbuf) ? snbuf_len :
+                          (nameslot == namebuf) ? namebuf_len : otherbuf_len;
+
+            const Byte * textstart = descriptor + 5;
+            int offset = 0;
+
+            // Safe copy ensuring we never exceed the source (13 bytes) or destination limit
+            while (textstart[offset] != 0x0a && 
+                   textstart[offset] != '\0' && 
+                   offset < 13 && 
+                   offset < (max_len - 1)) 
+            {
                nameslot[offset] = textstart[offset];
                offset++;
             }
             nameslot[offset] = '\0';
-            rtrim_in_place(nameslot);   // handle no terminating LF but blank padded
+            rtrim_in_place(nameslot); 
+            
             if (debug)
-               printf("(%s) name = %s\n", __func__, nameslot);
-
+               printf("(%s) tag 0x%02x = %s\n", __func__, descriptor[3], nameslot);
          }
       }
    }
