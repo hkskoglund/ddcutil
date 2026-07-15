@@ -243,12 +243,8 @@ Usb_Detailed_Device_Summary * lookup_udev_usb_device_by_devname(const char * dev
       if (devsum->product_id)
          hhs4_to_uint16(devsum->product_id, &devsum->pid);
 
-      /* Explicitly unref the parent device if we got one. Keep existing
-         comment about dev0: freeing dev0 also frees dev in some cases,
-         but unref'ing both is safer according to libudev usage. */
-      if (dev)
-         udev_device_unref(dev);
-      udev_device_unref(dev0);
+      if (dev0)
+         udev_device_unref(dev0);
       devct++;
    }
    /* Free the enumerator object */
@@ -331,8 +327,8 @@ void probe_udev_subsystem(char * subsystem, bool show_usb_parent, int depth) {
             subsystem/devtype pair of "usb"/"usb_device". This will
             be several levels up the tree, but the function will find
             it.*/
-         dev = udev_device_get_parent_with_subsystem_devtype(
-                dev,
+           dev = udev_device_get_parent_with_subsystem_devtype(
+              dev0,
                 "usb",
                 "usb_device");
          if (!dev) {
@@ -410,7 +406,8 @@ Udev_Usb_Devinfo * get_udev_usb_devinfo(char * subsystem, char * simple_devname)
    struct udev *udev;
    struct udev_enumerate *enumerate;
    struct udev_list_entry *dev_list_entry;
-   struct udev_device *dev;
+   struct udev_device *dev = NULL;
+   struct udev_device *dev0 = NULL;
 
    Udev_Usb_Devinfo * result = NULL;
 
@@ -434,23 +431,23 @@ Udev_Usb_Devinfo * get_udev_usb_devinfo(char * subsystem, char * simple_devname)
          and create a udev_device object (dev) representing it */
       const char * path = udev_list_entry_get_name(dev_list_entry);
       // printf("path: %s\n", path);
-      dev = udev_device_new_from_syspath(udev, path);
+      dev0 = udev_device_new_from_syspath(udev, path);
 
       // udev_device_get_devnode() returns the path to the device node
       //   itself in /dev, e.g. /dev/hidraw3, /dev/usb/hiddev2
       if (debug)
-         printf("(%s) Device Node Path: %s\n", __func__, udev_device_get_devnode(dev));
+         printf("(%s) Device Node Path: %s\n", __func__, udev_device_get_devnode(dev0));
 
-      // report_udev_device(dev, 1);
+      // report_udev_device(dev0, 1);
 
-      /* The device pointed to by dev contains information about
+      /* The device pointed to by dev0 contains information about
          the hidraw device. In order to get information about the
          USB device, get the parent device with the
          subsystem/devtype pair of "usb"/"usb_device". This will
          be several levels up the tree, but the function will find
          it.*/
       dev = udev_device_get_parent_with_subsystem_devtype(
-             dev,
+             dev0,
              "usb",
              "usb_device");
       if (!dev) {
@@ -495,8 +492,9 @@ Udev_Usb_Devinfo * get_udev_usb_devinfo(char * subsystem, char * simple_devname)
 
          // report_udev_device(dev, 1);
 
-         udev_device_unref(dev);
       }
+      if (dev0)
+         udev_device_unref(dev0);
    }
    /* Free the enumerator object */
    udev_enumerate_unref(enumerate);

@@ -223,7 +223,6 @@ GPtrArray * dw_udev_watch(DW_Context *ctx, int watch_loop_millisec) {
                  Udev_Event_Result * res = calloc(1, sizeof(Udev_Event_Result));
                  if (!res) {
                     free_udev_event_detail(detail);
-                    udev_device_unref(dev);
                     break;
                  }
                  res->detail = detail;
