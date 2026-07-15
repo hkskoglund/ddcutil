@@ -7,7 +7,7 @@
 #undef BUILD_SHARED_LIB
 
 /* If defined, include build date/time in executables. */
-#undef BUILD_TIMESTAMP
+#cmakedefine BUILD_TIMESTAMP
 
 /* If defined, enable environment commands. */
 #undef ENABLE_ENVCMDS
