@@ -402,6 +402,9 @@ bool validate_output_level(Parsed_Cmd* parsed_cmd) {
       case CMDID_C2:
       case CMDID_C3:
       case CMDID_C4:
+      case CMDID_INTERROGATE:
+      case CMDID_ENVIRONMENT:
+      case CMDID_USBENV:
       default:
          valid_output_levels = DDCA_OL_TERSE | DDCA_OL_NORMAL | DDCA_OL_VERBOSE | DDCA_OL_VV;
          break;

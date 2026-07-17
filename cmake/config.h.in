@@ -4,19 +4,19 @@
 #undef AC_APPLE_UNIVERSAL_BUILD
 
 /* If defined, build shared library. */
-#undef BUILD_SHARED_LIB
+#cmakedefine BUILD_SHARED_LIB
 
 /* If defined, include build date/time in executables. */
 #cmakedefine BUILD_TIMESTAMP
 
 /* If defined, enable environment commands. */
-#undef ENABLE_ENVCMDS
+#cmakedefine ENABLE_ENVCMDS
 
 /* If defined, enable failsim. */
-#undef ENABLE_FAILSIM
+#cmakedefine ENABLE_FAILSIM
 
 /* If defined, force SUSE target directories. */
-#undef ENABLE_FORCE_SUSE
+#cmakedefine ENABLE_FORCE_SUSE
 
 /* If defined, use UDEV. */
 #cmakedefine ENABLE_UDEV

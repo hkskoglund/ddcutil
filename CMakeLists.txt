@@ -109,8 +109,6 @@ function(validate_and_resolve_options)
   endif()
 endfunction()
 
-validate_and_resolve_options()
-
 pkg_check_modules(GLIB REQUIRED glib-2.0>=2.40)
 pkg_check_modules(JANSSON REQUIRED jansson>=2.0)
 pkg_check_modules(ACL REQUIRED libacl)
@@ -172,6 +170,9 @@ resolve_optional_feature(ENABLE_DBUS USE_DBUS GIO_FOUND GOBJECT_FOUND)
 resolve_optional_feature(ENABLE_LIBDRM USE_LIBDRM LIBDRM_FOUND)
 resolve_optional_feature(ENABLE_X11 USE_X11 X11_FOUND XEXT_FOUND XRANDR_FOUND)
 resolve_optional_feature(ENABLE_SYSTEMD USE_SYSTEMD SYSTEMD_FOUND)
+
+# Now that all features are detected and resolved, validate option compatibility
+validate_and_resolve_options()
 
 # Resolved feature flags are now validated above
 
