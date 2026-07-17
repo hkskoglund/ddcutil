@@ -138,7 +138,7 @@ pkg_check_optional(ENABLE_X11 XRANDR xrandr)
 pkg_check_optional(ENABLE_SYSTEMD SYSTEMD libsystemd)
 
 function(resolve_optional_feature option_name detected_var)
-  set(${detected_var} FALSE PARENT_SCOPE)
+  set(${detected_var} OFF PARENT_SCOPE)
   set(pkg_found_vars ${ARGN})
   
   # If explicitly disabled, skip resolution
@@ -157,7 +157,7 @@ function(resolve_optional_feature option_name detected_var)
   
   # Set result based on mode and availability
   if(found)
-    set(${detected_var} TRUE PARENT_SCOPE)
+    set(${detected_var} ON PARENT_SCOPE)
   elseif(${option_name} STREQUAL "on")
     # Only warn if explicitly requested but not found
     message(WARNING "${option_name} requested but dependency not found")
@@ -218,3 +218,44 @@ configure_file(${CMAKE_SOURCE_DIR}/data/ddcutil.pc.in ${CMAKE_BINARY_DIR}/ddcuti
 add_subdirectory(src)
 add_subdirectory(data)
 add_subdirectory(man)
+
+# Print configuration summary
+message(STATUS "
+ddcutil ${PROJECT_VERSION}
+=============
+
+	prefix:                 ${CMAKE_INSTALL_PREFIX}
+	libdir:                 ${CMAKE_INSTALL_LIBDIR}
+	includedir:             ${CMAKE_INSTALL_INCLUDEDIR}
+	bindir:                 ${CMAKE_INSTALL_BINDIR}
+	datarootdir:            ${CMAKE_INSTALL_DATAROOTDIR}
+	datadir:                ${CMAKE_INSTALL_DATADIR}
+	mandir:                 ${CMAKE_INSTALL_MANDIR}
+
+	Build options:
+	build_lib:              ${BUILD_SHARED_LIB}
+	install_lib_only:       ${INSTALL_LIB_ONLY}
+	build_timestamp:        ${BUILD_TIMESTAMP}
+	enable_envcmds:         ${ENABLE_ENVCMDS}
+
+	Optional features:
+	enable_udev:            ${USE_UDEV}
+	enable_usb:             ${USE_USB}
+	enable_drm:             ${USE_LIBDRM}
+	enable_dbus:            ${USE_DBUS}
+	enable_systemd:         ${USE_SYSTEMD}
+	enable_watch_displays:  ${WATCH_DISPLAYS}
+	enable_x11:             ${USE_X11}
+
+	Developer-only options:
+	enable_targetbsd:       ${TARGET_BSD}
+	enable_doxygen:         ${DOXYGEN}
+	enable_failsim:         ${ENABLE_FAILSIM}
+	enable_asan:            ${ENABLE_ASAN}
+	static_functions_visible: ${STATIC_FUNCTIONS_VISIBLE}
+	include_testcases:      ${INCLUDE_TESTCASES}
+
+	compiler:               ${CMAKE_C_COMPILER}
+	C_FLAGS:                ${CMAKE_C_FLAGS}
+	C_FLAGS_RELEASE:        ${CMAKE_C_FLAGS_RELEASE}
+")
