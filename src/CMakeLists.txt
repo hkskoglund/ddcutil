@@ -359,8 +359,19 @@ if(NOT INSTALL_LIB_ONLY)
   endif()
   target_include_directories(ddcutil PRIVATE ${project_inc} ${GLIB_INCLUDE_DIRS})
   target_link_libraries(ddcutil PRIVATE core_internal ${GLIB_LIBRARIES})
-  # clang rejects -export-dynamic, so pass the explicit linker option instead.
-  set_target_properties(ddcutil PROPERTIES LINK_FLAGS "-pie -Wl,--export-dynamic")
+  
+  # Add position-independent executable flag (portable across GCC/Clang)
+  check_c_compiler_flag("-pie" HAS_PIE)
+  if(HAS_PIE)
+    target_compile_options(ddcutil PRIVATE -pie)
+    target_link_options(ddcutil PRIVATE -pie)
+  endif()
+  
+  # Export symbols for dynamic linking (GNU ld specific, but widely supported)
+  # Using LINKER: prefix to work with all linkers that support this feature
+  if(UNIX AND NOT APPLE)  # Linux and BSD but not macOS
+    target_link_options(ddcutil PRIVATE "LINKER:--export-dynamic")
+  endif()
   install(TARGETS ddcutil RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 

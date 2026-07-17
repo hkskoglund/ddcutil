@@ -59,15 +59,57 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 add_compile_definitions(_GNU_SOURCE)
 
-if(TARGET_BSD)
-  set(ENABLE_ENVCMDS OFF)
-  message(STATUS "TARGET_BSD set: forcing ENABLE_ENVCMDS=OFF")
+# Verify C11 compiler support
+include(CheckCCompilerFlag)
+include(CheckCSourceCompiles)
+check_c_compiler_flag("-std=c11" C11_SUPPORTED)
+if(NOT C11_SUPPORTED)
+  message(FATAL_ERROR "C11 compiler support is required")
 endif()
 
-if(INSTALL_LIB_ONLY AND ENABLE_ENVCMDS)
-  set(ENABLE_ENVCMDS OFF)
-  message(STATUS "install_lib_only forces ENABLE_ENVCMDS=OFF")
+# Verify __attribute__ support (used throughout codebase for section markers and packed structs)
+# This is a GNU extension supported by GCC, Clang, and most modern C compilers
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
+  set(HAVE_ATTRIBUTE TRUE)
+else()
+  # For unknown compilers, attempt a compile test
+  check_c_source_compiles(
+    "int x __attribute__((unused)); int main(void) { return 0; }"
+    HAVE_ATTRIBUTE
+  )
+  if(NOT HAVE_ATTRIBUTE)
+    message(FATAL_ERROR "Compiler must support __attribute__ extensions (required for packed structs)")
+  endif()
 endif()
+
+# Centralized option validation and conflict resolution
+function(validate_and_resolve_options)
+  # ENABLE_ENVCMDS conflicts with TARGET_BSD (BSD lacks required syscalls)
+  if(TARGET_BSD AND ENABLE_ENVCMDS)
+    message(STATUS "ENABLE_ENVCMDS disabled: incompatible with TARGET_BSD")
+    set(ENABLE_ENVCMDS OFF PARENT_SCOPE)
+  endif()
+  
+  # ENABLE_ENVCMDS requires CLI executable, incompatible with INSTALL_LIB_ONLY
+  if(INSTALL_LIB_ONLY AND ENABLE_ENVCMDS)
+    message(STATUS "ENABLE_ENVCMDS disabled: incompatible with INSTALL_LIB_ONLY")
+    set(ENABLE_ENVCMDS OFF PARENT_SCOPE)
+  endif()
+  
+  # WATCH_DISPLAYS requires DRM support
+  if(NOT USE_LIBDRM AND WATCH_DISPLAYS)
+    message(STATUS "WATCH_DISPLAYS disabled: requires ENABLE_LIBDRM")
+    set(WATCH_DISPLAYS OFF PARENT_SCOPE)
+  endif()
+  
+  # USB support requires UDEV on Linux
+  if(USE_USB AND NOT USE_UDEV AND NOT TARGET_BSD)
+    message(STATUS "USB support disabled: requires UDEV on Linux")
+    set(USE_USB OFF PARENT_SCOPE)
+  endif()
+endfunction()
+
+validate_and_resolve_options()
 
 pkg_check_modules(GLIB REQUIRED glib-2.0>=2.40)
 pkg_check_modules(JANSSON REQUIRED jansson>=2.0)
@@ -100,28 +142,27 @@ pkg_check_optional(ENABLE_SYSTEMD SYSTEMD libsystemd)
 function(resolve_optional_feature option_name detected_var)
   set(${detected_var} FALSE PARENT_SCOPE)
   set(pkg_found_vars ${ARGN})
-  if(${option_name} STREQUAL "on")
-    set(found TRUE)
-    foreach(pkg_var IN LISTS pkg_found_vars)
-      if(NOT ${pkg_var})
-        set(found FALSE)
-      endif()
-    endforeach()
-    if(found)
-      set(${detected_var} TRUE PARENT_SCOPE)
-    else()
-      message(WARNING "${option_name} requested but dependency not found")
+  
+  # If explicitly disabled, skip resolution
+  if(${option_name} STREQUAL "off")
+    return()
+  endif()
+  
+  # Check if all required packages are found
+  set(found TRUE)
+  foreach(pkg_var IN LISTS pkg_found_vars)
+    if(NOT ${pkg_var})
+      set(found FALSE)
+      break()
     endif()
-  elseif(${option_name} STREQUAL "auto")
-    set(found TRUE)
-    foreach(pkg_var IN LISTS pkg_found_vars)
-      if(NOT ${pkg_var})
-        set(found FALSE)
-      endif()
-    endforeach()
-    if(found)
-      set(${detected_var} TRUE PARENT_SCOPE)
-    endif()
+  endforeach()
+  
+  # Set result based on mode and availability
+  if(found)
+    set(${detected_var} TRUE PARENT_SCOPE)
+  elseif(${option_name} STREQUAL "on")
+    # Only warn if explicitly requested but not found
+    message(WARNING "${option_name} requested but dependency not found")
   endif()
 endfunction()
 
@@ -132,15 +173,7 @@ resolve_optional_feature(ENABLE_LIBDRM USE_LIBDRM LIBDRM_FOUND)
 resolve_optional_feature(ENABLE_X11 USE_X11 X11_FOUND XEXT_FOUND XRANDR_FOUND)
 resolve_optional_feature(ENABLE_SYSTEMD USE_SYSTEMD SYSTEMD_FOUND)
 
-if(USE_USB AND NOT USE_UDEV)
-  message(WARNING "UDEV disabled, forcing USB support disabled")
-  set(USE_USB OFF)
-endif()
-
-if(NOT USE_LIBDRM AND WATCH_DISPLAYS)
-  message(WARNING "DRM disabled, forcing WATCH_DISPLAYS=OFF")
-  set(WATCH_DISPLAYS OFF)
-endif()
+# Resolved feature flags are now validated above
 
 check_include_file(execinfo.h HAVE_EXECINFO_H)
 
