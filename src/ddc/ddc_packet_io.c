@@ -1766,6 +1766,10 @@ ddc_i2c_write_only(
    const bool debug = false;
    int fh = dh->fd;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
+   if (!request_packet_ptr || !request_packet_ptr->raw_bytes) {
+      DBGTRC_RET_DDCRC(debug, TRACE_GROUP, DDCRC_ARG, "%s","request_packet_ptr or raw_bytes is NULL");
+      return DDCRC_ARG;
+   }
    if (debug)
       dbgrpt_packet(request_packet_ptr, 2);
 

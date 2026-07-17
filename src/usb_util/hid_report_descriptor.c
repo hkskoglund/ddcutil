@@ -403,7 +403,7 @@ static Parsed_Hid_Report *
 find_hid_report(Parsed_Hid_Collection * col, Byte report_type, uint16_t report_id) {
    Parsed_Hid_Report * result = NULL;
 
-   if (col->reports->len) {
+   if (col->reports && col->reports->len) {
       for (guint ndx=0; ndx < col->reports->len && !result; ndx++) {
          Parsed_Hid_Report * cur = g_ptr_array_index(col->reports, ndx);
          if (cur->report_type == report_type && cur->report_id == report_id)
@@ -580,7 +580,6 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
       free(cur_globals);
       return NULL;
    }
-   Parsed_Hid_Collection * cur_collection = NULL;
 
    Parsed_Hid_Descriptor * parsed_descriptor = calloc(1, sizeof(Parsed_Hid_Descriptor));
    if (!parsed_descriptor) {
@@ -627,23 +626,23 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
 
          case 0xa0:     // Collection
          {
-            cur_collection = calloc(1, sizeof(Parsed_Hid_Collection));
-            if (!cur_collection) {
+            Parsed_Hid_Collection * new_collection = calloc(1, sizeof(Parsed_Hid_Collection));
+            if (!new_collection) {
                error = 1;
                goto cleanup;
             }
-            cur_collection->collection_type = item->data;
-            cur_collection->usage_page = cur_globals->usage_page;
+            new_collection->collection_type = item->data;
+            new_collection->usage_page = cur_globals->usage_page;
             uint32_t cur_usage = 0;
             if (cur_locals && cur_locals->usages && cur_locals->usages->len > 0) {
                cur_usage = g_array_index(cur_locals->usages, uint32_t, 0);
-               // cur_collection->usage_id = cur_usage;    // deprecated
+               // new_collection->usage_id = cur_usage;    // deprecated
             }
             else {
                printf("(%s) No usage id has been set for collection\n", __func__);
             }
             if (cur_usage) {
-               cur_collection->extended_usage = extended_usage(
+               new_collection->extended_usage = extended_usage(
                                                 cur_globals->usage_page,
                                                 cur_usage,
                                                 cur_locals->usage_bsize_bytect);  // or 0 to use heuristic
@@ -654,21 +653,23 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
                printf("(%s) Collection has no usage value\n", __func__);
             }
 
-            cur_collection->reports = g_ptr_array_new();
+            new_collection->reports = g_ptr_array_new();
 
             if (!collection_stack[collection_stack_cur]) {
                printf("(%s) Internal error: parent collection is NULL\n", __func__);
+               free_parsed_hid_collection(new_collection);
                error = 1;
                goto cleanup;
             }
             /* check stack bounds explicitly */
             if (collection_stack_cur >= COLLECTION_STACK_SIZE-1) {
                printf("(%s) Collection stack overflow (max %d)\n", __func__, COLLECTION_STACK_SIZE);
+               free_parsed_hid_collection(new_collection);
                error = 1;
                goto cleanup;
             }
-            add_hid_collection_child(collection_stack[collection_stack_cur], cur_collection);
-            collection_stack[++collection_stack_cur] = cur_collection;
+            add_hid_collection_child(collection_stack[collection_stack_cur], new_collection);
+            collection_stack[++collection_stack_cur] = new_collection;
             break;
          }
 
@@ -687,8 +688,15 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
             else                         report_type = HID_REPORT_TYPE_FEATURE;
             hf->item_flags = item->data;
             uint16_t report_id = cur_globals->report_id;
+            Parsed_Hid_Collection * target_collection = collection_stack[collection_stack_cur];
+            if (!target_collection) {
+               printf("(%s) Main item without active collection\n", __func__);
+               error = 1;
+               free(hf);
+               goto cleanup;
+            }
             Parsed_Hid_Report * hr = find_hid_report_or_new(
-                     cur_collection,
+                     target_collection,
                      report_type,
                      report_id);
             if (!hr) {
@@ -825,13 +833,13 @@ Parsed_Hid_Descriptor * parse_hid_report_desc_from_item_list(Hid_Report_Descript
               break;
          case 0xa4:      // Push
          {
-              Cur_Report_Globals* old_globals = cur_globals;
-              cur_globals = calloc(1, sizeof(Cur_Report_Globals));
-               if (!cur_globals) {
+                Cur_Report_Globals* pushed_globals = calloc(1, sizeof(Cur_Report_Globals));
+               if (!pushed_globals) {
                    error = 1;
                    goto cleanup;
                }
-              cur_globals->prev = old_globals;
+                pushed_globals->prev = cur_globals;
+                cur_globals = pushed_globals;
               break;
          }
          case 0xb4:     // Pop

@@ -396,7 +396,6 @@ parse_vcp_segment(
             g_ptr_array_add(messages, s);
             // Recover: Treat the rest of the segment as the value, or skip it
             result = CAPABILITIES_USABLE;
-            pos = end; 
             goto bye;
          }
          value_start = pos+1;

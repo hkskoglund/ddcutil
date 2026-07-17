@@ -443,6 +443,237 @@ finalize_feature(
 }
 
 
+typedef struct {
+   bool                  mfg_id_seen;
+   bool                  model_name_seen;
+   bool                  product_code_seen;
+   Dyn_Feature_Metadata* cur_feature_metadata;
+   GArray *              cur_feature_values;
+} Dynamic_Features_Parse_State;
+
+
+static void
+free_feature_values(
+      GArray ** values_loc)
+{
+   if (*values_loc) {
+      g_array_free(*values_loc, false);
+      *values_loc = NULL;
+   }
+}
+
+
+static void
+finalize_current_feature(
+      Dynamic_Features_Rec *         frec,
+      Dynamic_Features_Parse_State * state,
+      const char *                   filename,
+      GPtrArray *                    errors)
+{
+   if (state->cur_feature_metadata) {
+      finalize_feature(
+            frec,
+            state->cur_feature_metadata,
+            state->cur_feature_values,
+            filename,
+            errors);
+      free_feature_values(&state->cur_feature_values);
+      state->cur_feature_metadata = NULL;
+   }
+}
+
+
+static void
+parse_attrs_field(
+      Dyn_Feature_Metadata * cur_feature_metadata,
+      char *                 attrs_text,
+      guint                  linectr,
+      const char *           filename,
+      GPtrArray *            errors,
+      const char *           caller)
+{
+   Tokenized t = first_word(attrs_text);
+   while (t.word) {
+      bool ok = attr_keyword(cur_feature_metadata, t.word);
+      if (!ok)
+         add_error(errors, filename, linectr, caller, "Invalid attribute \"%s\"", t.word);
+      free(t.word);
+      t = first_word(t.rest);
+   }
+}
+
+
+static bool
+begin_feature_code_field(
+      Dynamic_Features_Rec *         frec,
+      Dynamic_Features_Parse_State * state,
+      Tokenized                      t2,
+      char *                         line,
+      guint                          linectr,
+      const char *                   filename,
+      GPtrArray *                    errors,
+      const char *                   caller)
+{
+   if (!state) {
+      add_error(errors, filename, linectr, caller, "Internal parser state missing");
+      return false;
+   }
+
+   finalize_current_feature(frec, state, filename, errors);
+
+   state->cur_feature_metadata = calloc(1, sizeof(Dyn_Feature_Metadata));
+   if (!state->cur_feature_metadata) {
+      add_error(errors, filename, linectr, caller, "Unable to allocate Dyn_Feature_Metadata");
+      return false;
+   }
+
+   memcpy(state->cur_feature_metadata->marker, DDCA_FEATURE_METADATA_MARKER, 4);
+   state->cur_feature_metadata->global_feature_flags = DDCA_USER_DEFINED | DDCA_PERSISTENT_METADATA;
+
+   char * feature_code = t2.word;
+   char * feature_name = t2.rest;
+
+   if (!feature_name) {
+      add_error(errors, filename, linectr, caller, "Invalid VCP data \"%s\"", line);
+   }
+   else {
+      int feature_id;
+      char * can = canonicalize_possible_hex_value(feature_code);
+      bool ok = str_to_int(can, &feature_id, 16);
+      free(can);
+      if (!ok) {
+         add_error(errors, filename, linectr, caller, "Invalid feature code \"%s\"", feature_code);
+      }
+      else {
+         state->cur_feature_metadata->feature_code = feature_id;
+         state->cur_feature_metadata->feature_name = g_strdup(feature_name);
+         state->cur_feature_metadata->feature_desc = NULL;   // ignore for now
+      }
+   }
+
+   return true;
+}
+
+
+static void
+parse_value_field(
+      Dynamic_Features_Parse_State * state,
+      Tokenized                      t2,
+      char *                         line,
+      guint                          linectr,
+      const char *                   filename,
+      GPtrArray *                    errors,
+      const char *                   caller)
+{
+   if (!state) {
+      add_error(errors, filename, linectr, caller, "Internal parser state missing");
+      return;
+   }
+
+   if (!t2.rest) {
+      add_error(errors, filename, linectr, caller, "Missing feature value data \"%s\"", line);
+      return;
+   }
+
+   int feature_value;
+   char * canonical = canonicalize_possible_hex_value(t2.word);
+   bool ok = str_to_int(canonical, &feature_value, 0);
+   free(canonical);
+   if (!ok || feature_value < 0 || feature_value > 255) {
+      add_error(errors, filename, linectr, caller, "Invalid feature value \"%s\"", t2.word);
+   }
+   else {
+      if (!state->cur_feature_values)
+         state->cur_feature_values = g_array_new(false, false, sizeof(DDCA_Feature_Value_Entry));
+      if (!state->cur_feature_values) {
+         add_error(errors, filename, linectr, caller, "Unable to allocate feature value array");
+         return;
+      }
+      DDCA_Feature_Value_Entry entry;
+      entry.value_code = feature_value;
+      entry.value_name = g_strdup(t2.rest);
+      if (!entry.value_name) {
+         add_error(errors, filename, linectr, caller, "Unable to allocate feature value name");
+         return;
+      }
+      g_array_append_val(state->cur_feature_values, entry);
+   }
+}
+
+
+static bool
+process_dynamic_feature_field(
+      const char *                   mfg_id,
+      const char *                   model_name,
+      uint16_t                       product_code,
+      Dynamic_Features_Rec *         frec,
+      Dynamic_Features_Parse_State * state,
+      char *                         line,
+      guint                          linectr,
+      Tokenized                      t1,
+      Tokenized                      t2,
+      const char *                   filename,
+      GPtrArray *                    errors,
+      const char *                   caller)
+{
+   if (streq(t1.word, "PRODUCT_CODE")) {
+      state->product_code_seen = true;
+      int ival;
+      bool ok = str_to_int(t2.word, &ival, 10);
+      if (!ok)
+         add_error(errors, filename, linectr, caller, "Invalid product_code \"%s\"", t2.word);
+      else if (ival != product_code)
+         add_error(errors, filename, linectr, caller, "Unexpected product_code %d, expected %d", ival, product_code);
+   }
+   else if (streq(t1.word, "MFG_ID")) {
+      state->mfg_id_seen = true;
+      if (!streq(t2.word, mfg_id))
+         add_error(errors, filename, linectr, caller, "Unexpected manufacturer id \"%s\", expected \"%s\"", t2.word, mfg_id);
+   }
+   else if (streq(t1.word, "MODEL")) {
+      state->model_name_seen = true;
+      if (!t1.rest) {
+         add_error(errors, filename, linectr, caller, "MODEL field has no value");
+         return false;
+      }
+      char * s = strdup(t1.rest);
+      if (!s) {
+         add_error(errors, filename, linectr, caller, "Unable to allocate memory for model name");
+         return false;
+      }
+      FIXUP_MODEL_NAME(s);
+      if (!streq(s, model_name))
+         add_error(errors, filename, linectr, caller, "Unexpected model name \"%s\", expected \"%s\"", t1.rest, model_name);
+      free(s);
+   }
+   else if (streq(t1.word, "MCCS_VERSION") || streq(t1.word, "VCP_VERSION") ) {
+      DDCA_MCCS_Version_Spec  vspec = parse_vspec(t1.rest);
+      if (!vcp_version_is_valid(vspec, /*allow DDCA_VSPEC_UNKNOWN */ false))
+         add_error(errors, filename, linectr, caller, "Invalid MCCS version: \"%s\"", t1.rest);
+      else
+         frec->vspec = vspec;
+   }
+   else if (streq(t1.word, "ATTRS")) {
+      if (!state->cur_feature_metadata)
+         add_error(errors, filename, linectr, caller, "ATTRS before FEATURE_CODE");
+      else
+         parse_attrs_field(state->cur_feature_metadata, t1.rest, linectr, filename, errors, caller);
+   }
+   else if (streq(t1.word, "FEATURE_CODE")) {
+      if (!begin_feature_code_field(frec, state, t2, line, linectr, filename, errors, caller))
+         return false;
+   }
+   else if (streq(t1.word, "VALUE")) {
+      parse_value_field(state, t2, line, linectr, filename, errors, caller);
+   }
+   else {
+      add_error(errors, filename, linectr, caller, "Unexpected field \"%s\"", t1.word);
+   }
+
+   return true;
+}
+
+
 /** Parse a set of lines describing a dynamic feature record, returning a
  *  newly created #Dynamic_Feature_Rec if successful.
  *
@@ -474,17 +705,14 @@ create_dynamic_features_rec(
    if (!frec) {
       g_ptr_array_free(errors, true);
       return errinfo_new(DDCRC_OUT_OF_MEMORY, __func__, "Unable to allocate Dynamic_Features_Rec");}
-   bool mfg_id_seen       = false;
-   bool model_name_seen   = false;
-   bool product_code_seen = false;
+
    frec->features = g_hash_table_new_full(
                               g_direct_hash,
                               g_direct_equal,
                               NULL,                                     // key_destroy_func
                               (GDestroyNotify) dyn_free_feature_metadata);  // value_destroy_func
 
-   Dyn_Feature_Metadata * cur_feature_metadata = NULL;
-   GArray * cur_feature_values = NULL;
+   Dynamic_Features_Parse_State state = {0};
 
    guint     linectr = 0;
    while ( linectr < lines->len ) {
@@ -494,172 +722,49 @@ create_dynamic_features_rec(
       Tokenized t1 = first_word(line);
       if (t1.word && *t1.word != '*' && *t1.word != '#') {
          Tokenized t2 = first_word(t1.rest);
+         bool continue_parsing = true;
          if (!t2.word) {
             ADD_ERROR(linectr, "Invalid data \"%s\"", line);
          }
          else {
-            if (streq(t1.word, "PRODUCT_CODE")) {
-               product_code_seen = true;
-               int ival;
-               bool ok = str_to_int(t2.word, &ival, 10);
-               if (!ok) {
-                   ADD_ERROR(linectr, "Invalid product_code \"%s\"", t2.word);
-               }
-               else if (ival != product_code) {
-                  ADD_ERROR(linectr, "Unexpected product_code %d, expected %d", ival, product_code);
-               }
-            }
-            else if (streq(t1.word, "MFG_ID")) {
-               mfg_id_seen = true;
-               if ( !streq(t2.word, mfg_id) ) {
-                  ADD_ERROR(linectr, "Unexpected manufacturer id \"%s\", expected \"%s\"", t2.word, mfg_id);
-               }
-            }
-            else if (streq(t1.word, "MODEL")) {
-               model_name_seen = true;
-               char * s = strdup(t1.rest);
-               if (!s) {
-                  ADD_ERROR(linectr, "Unable to allocate memory for model name");
-                  free(t2.word);
-                  break;
-               }
-               FIXUP_MODEL_NAME(s);
-               if ( !streq(s, model_name) ) {
-                  ADD_ERROR(linectr, "Unexpected model name \"%s\", expected \"%s\"", t1.rest, model_name);
-               }
-               free(s);
-            }
-            else if (streq(t1.word, "MCCS_VERSION") || streq(t1.word, "VCP_VERSION") ) {
-               // mccs_version_seen = true;   // not required for now
-               // default as set by calloc() is 0.0, which is DDCA_VSPEC_UNKNOWN
-               // returns DDCA_VSPEC_UKNOWN if invalid
-               DDCA_MCCS_Version_Spec  vspec = parse_vspec(t1.rest);
-               if (!vcp_version_is_valid(vspec, /*allow DDCA_VSPEC_UNKNOWN */ false))
-                  ADD_ERROR(linectr, "Invalid MCCS version: \"%s\"", t1.rest);
-               else
-                  frec->vspec = vspec;
-            }
-            else if (streq(t1.word, "ATTRS")) {
-               if (!cur_feature_metadata) {
-                  ADD_ERROR(linectr, "ATTRS before FEATURE_CODE");
-               }
-               else {
-                  Tokenized t = first_word(t1.rest);
-                  while (t.word) {
-                     // set values in cur_feature_metadata->feature_flags
-                     bool ok = attr_keyword(cur_feature_metadata, t.word);
-                     if (!ok) {
-                        ADD_ERROR(linectr, "Invalid attribute \"%s\"", t.word);
-                     }
-                     free(t.word);
-                     t = first_word(t.rest);
-                  }
-               }
-            }
-            else if (streq(t1.word, "FEATURE_CODE")) {
-               // n. cur_feature_metadata saved in frec
-               if (cur_feature_metadata) {
-                  finalize_feature(
-                        frec,
-                        cur_feature_metadata,
-                        cur_feature_values,
-                        filename,
-                        errors);
-                  if (cur_feature_values) {
-                     g_array_free(cur_feature_values, false);
-                     cur_feature_values = NULL;
-                  }
-               }
-
-               cur_feature_metadata = calloc(1, sizeof(Dyn_Feature_Metadata));
-               if (!cur_feature_metadata) {
-                  ADD_ERROR(linectr, "Unable to allocate Dyn_Feature_Metadata");
-                  break;
-               }
-               memcpy(cur_feature_metadata->marker, DDCA_FEATURE_METADATA_MARKER, 4);
-               cur_feature_metadata->global_feature_flags = DDCA_USER_DEFINED | DDCA_PERSISTENT_METADATA;
-
-               char * feature_code = t2.word;
-               char * feature_name = t2.rest;
-
-               if (!feature_name) {
-                  ADD_ERROR(linectr, "Invalid VCP data \"%s\"", line);
-               }
-               else {   // found feature id and value
-                  // Byte feature_id;
-                  int feature_id;
-                  // todo: handle xnn as well as nn ?
-                  //bool ok = hhs_to_byte_in_buf(feature_code, &feature_id);
-                  char * can = canonicalize_possible_hex_value(feature_code);
-                  bool ok = str_to_int(can, &feature_id, 16);
-                  free(can);
-                  if (!ok) {
-                     ADD_ERROR(linectr, "Invalid feature code \"%s\"", feature_code);
-                  }
-                  else {     // valid opcode
-                     cur_feature_metadata->feature_code = feature_id;
-                     cur_feature_metadata->feature_name = g_strdup(feature_name);
-                     cur_feature_metadata->feature_desc = NULL;   // ignore for now
-                  }
-               }
-            }
-            else if (streq(t1.word, "VALUE")) {
-               if (!t2.rest) {
-                  ADD_ERROR(linectr, "Missing feature value data \"%s\"", line);
-               }
-               else {   // found value code and name
-                  int feature_value;
-                   // Byte feature_value;
-                  char * canonical = canonicalize_possible_hex_value(t2.word);
-                  bool ok = str_to_int(canonical, &feature_value, 0);
-                  free(canonical);
-                  if (!ok || feature_value < 0 || feature_value > 255) {
-                     ADD_ERROR(linectr, "Invalid feature value \"%s\"", t2.word);
-                  }
-                  else {     // valid feature value
-                     if (!cur_feature_values)
-                        cur_feature_values = g_array_new(false, false, sizeof(DDCA_Feature_Value_Entry));
-                     DDCA_Feature_Value_Entry entry;
-                     entry.value_code = feature_value;
-                     entry.value_name = g_strdup(t2.rest);
-                     g_array_append_val(cur_feature_values, entry);
-                  }
-               }
-            }
-            else {
-               ADD_ERROR(linectr, "Unexpected field \"%s\"", t1.word);
-            }
+            continue_parsing = process_dynamic_feature_field(
+                  mfg_id,
+                  model_name,
+                  product_code,
+                  frec,
+                  &state,
+                  line,
+                  linectr,
+                  t1,
+                  t2,
+                  filename,
+                  errors,
+                  __func__);
          }    // more than 1 field on line
          if (t2.word)
             free(t2.word);
+         if (!continue_parsing) {
+            if (t1.word)
+               free(t1.word);
+            break;
+         }
       }       // non-comment line
       if (t1.word)
          free(t1.word);
    }          // one line of file
 
-   if (cur_feature_metadata) {
-      finalize_feature(
-            frec,
-            cur_feature_metadata,
-            cur_feature_values,
-            filename,
-            errors);
-      if (cur_feature_values) {
-         g_array_free(cur_feature_values, false);
-         cur_feature_values = NULL;
-      }
-   }
+   finalize_current_feature(frec, &state, filename, errors);
 
    if (g_hash_table_size(frec->features) == 0)
       ADD_ERROR(-1, "No feature codes defined");
 
-   if (!mfg_id_seen)
+   if (!state.mfg_id_seen)
       ADD_ERROR(-1, "Missing MFG_ID");
 
-   if (!model_name_seen)
+   if (!state.model_name_seen)
       ADD_ERROR(-1, "Missing MODEL_NAME");
 
-   if (!product_code_seen)
+   if (!state.product_code_seen)
       ADD_ERROR(-1, "Missing PRODUCT_CODE");
 
    if (errors->len > 0) {

@@ -3,13 +3,12 @@
     "configurePresets": [
         {
             "name": "gcc-debug",
-            "displayName": "GCC",
-            "description": "Using compilers: C = /usr/bin/gcc, CXX = /usr/bin/g++",
+            "displayName": "GCC Debug",
+            "description": "Using compilers: C = /usr/bin/gcc",
             "binaryDir": "${sourceDir}/out/build/${presetName}",
             "cacheVariables": {
                 "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/${presetName}",
                 "CMAKE_C_COMPILER": "/usr/bin/gcc",
-                "CMAKE_CXX_COMPILER": "/usr/bin/g++",
                 "CMAKE_BUILD_TYPE": "Debug"
             }
         },
@@ -25,13 +24,13 @@
         },
         {
             "name": "clang-debug",
-            "displayName": "Clang 22",
-            "description": "Using compilers: C = /usr/bin/clang-22, CXX = /usr/bin/clang++-22",
+            "displayName": "Clang 22 Debug",
+            "description": "Using compilers: C = /usr/bin/clang-22",
             "binaryDir": "${sourceDir}/out/build/${presetName}",
             "cacheVariables": {
                 "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/${presetName}",
                 "CMAKE_C_COMPILER": "/usr/bin/clang-22",
-                "CMAKE_CXX_COMPILER": "/usr/bin/clang++-22",
+                "CMAKE_C_FLAGS": "--analyze",
                 "CMAKE_BUILD_TYPE": "Debug"
             }
         },

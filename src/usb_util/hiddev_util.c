@@ -490,21 +490,22 @@ void report_hid_field_locator(struct hid_field_locator * ploc, int depth) {
  *
  * Returns:    field information if true, NULL if false
  */
-static struct hiddev_field_info *
+static bool
 test_field_ucode(
    int    fd,
    __u32  report_type,
    __u32  report_id,
    __u32  field_index,
    __u32  ucode,
-   bool   require_all_match)
+   bool   require_all_match,
+   struct hiddev_field_info * matched_finfo)
 {
    bool debug = false;
    if (debug)
       printf("(%s) report_type=%d, report_id=%d, field index=%d, ucode=0x%08x, require_all_match=%s\n",
              __func__, report_type, report_id, field_index, ucode, sbool(require_all_match));
 
-   struct hiddev_field_info * result = NULL;
+   bool result = false;
    int rc;
 
    struct hiddev_field_info finfo = {
@@ -555,16 +556,16 @@ test_field_ucode(
       }   // loop over usages
    }
    if (is_matched) {
-      result = malloc(sizeof(struct hiddev_field_info));
-      if (result)
-         memcpy(result, &finfo, sizeof(struct hiddev_field_info));
+      if (matched_finfo)
+         memcpy(matched_finfo, &finfo, sizeof(struct hiddev_field_info));
+      result = true;
    }
 
 bye:
    if (debug) {
-      printf("(%s) Returning: %p\n", __func__, result);
-      if (result)
-         dbgrpt_hiddev_field_info(result, 1);
+      printf("(%s) Returning: %s\n", __func__, sbool(result));
+      if (result && matched_finfo)
+         dbgrpt_hiddev_field_info(matched_finfo, 1);
    }
 
    return result;
@@ -599,10 +600,11 @@ hiddev_find_report(int fd, __u32 report_type, __u32 ucode, bool match_all_ucodes
 
    int report_id_found   = -1;
    int field_index_found = -1;
-   struct hiddev_field_info * finfo_found = NULL;
+   struct hiddev_field_info matched_finfo;
+   bool found = false;
    int reportinfo_rc = 0;
    //while (reportinfo_rc == 0 && report_id_found == -1) {
-   while (reportinfo_rc == 0 && !finfo_found) {
+   while (reportinfo_rc == 0 && !found) {
       // printf("(%s) Report counter %d, report_id = 0x%08x %s\n",
       //       __func__, rptct, rinfo.report_id, interpret_report_id(rinfo.report_id));
 
@@ -617,8 +619,8 @@ hiddev_find_report(int fd, __u32 report_type, __u32 ucode, bool match_all_ucodes
       for (unsigned int fndx = 0; fndx < rinfo.num_fields && field_index_found == -1; fndx++) {
          // finfo_found = is_field_edid(fd, &rinfo, fndx);
          // *** TEMP *** FORCE FAILURE
-         finfo_found = test_field_ucode(fd, report_type, rinfo.report_id, fndx, ucode, match_all_ucodes);
-         if (finfo_found) {
+         found = test_field_ucode(fd, report_type, rinfo.report_id, fndx, ucode, match_all_ucodes, &matched_finfo);
+         if (found) {
             report_id_found    = rinfo.report_id;
             field_index_found  = fndx;
             break;
@@ -629,18 +631,23 @@ hiddev_find_report(int fd, __u32 report_type, __u32 ucode, bool match_all_ucodes
    }  // loop over reports
 
 
-   // assert( (report_id_found >=  0 && finfo_found  ) ||
-   //         (report_id_found == -1 && !finfo_found ) );
+   // assert( (report_id_found >=  0 && found  ) ||
+   //         (report_id_found == -1 && !found ) );
 
-   if (finfo_found) {
+   if (found) {
    // if (report_id_found >= 0) {
       result = calloc(1, sizeof(struct hid_field_locator));
       if (!result) {
          return NULL;
       }
+      result->finfo = calloc(1, sizeof(struct hiddev_field_info));
+      if (!result->finfo) {
+         free(result);
+         return NULL;
+      }
       // result->rinfo = calloc(1, sizeof(struct hiddev_report_info));
       // memcpy(result->rinfo, &rinfo, sizeof(struct hiddev_report_info));
-      result->finfo       = finfo_found;   // returned by is_field_edid() or test_field_ucode()
+      memcpy(result->finfo, &matched_finfo, sizeof(struct hiddev_field_info));
       result->report_type = rinfo.report_type;
       result->report_id   = report_id_found;
       result->field_index = field_index_found;    // finfo.field_index may have been changed by HIDIOGREPORTINFO

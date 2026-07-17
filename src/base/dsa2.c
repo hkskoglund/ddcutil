@@ -1241,6 +1241,143 @@ cirb_parse_and_add(Circular_Invocation_Result_Buffer * cirb, char * segment) {
 }
 
 
+/** Helper: Parse and validate format line, extract format_id
+ *
+ *  @param format_id_line   First line of stats file
+ *  @param format_id        Output: format version (1 or 2)
+ *  @param errmsgs          Error message collector
+ *  @return                 true if format is valid
+ */
+static bool
+validate_format_line(const char * format_id_line, int * format_id, GPtrArray * errmsgs) {
+   if (!str_starts_with(format_id_line, "FORMAT ")) {
+      stats_file_error(errmsgs, "Invalid format line: %s", format_id_line);
+      return false;
+   }
+   
+   const char * sformat = format_id_line + strlen("FORMAT ");
+   bool format_ok = str_to_int((char*)sformat, format_id, 10);
+   if (!format_ok || (*format_id != 1 && *format_id != 2)) {
+      stats_file_error(errmsgs, "Invalid format: %s", sformat);
+      return false;
+   }
+   return true;
+}
+
+
+/** Helper: Parse a single stats line and restore to results_tables
+ *
+ *  @param cur_line         Line to parse
+ *  @param format_id        Format version (1 or 2)
+ *  @param errmsgs          Error message collector
+ *  @return                 true if line parsed successfully
+ */
+static bool
+parse_and_restore_stats_line(const char * cur_line, int format_id, GPtrArray * errmsgs) {
+   bool debug = false;
+   
+   // Skip comments and empty lines
+   if (strlen(cur_line) < 1 || cur_line[0] == '#' || cur_line[0] == '*')
+      return true;
+   
+   Null_Terminated_String_Array pieces = strsplit((char*)cur_line, " ");
+   int piecect = ntsa_length(pieces);
+   
+   int min_pieces = (format_id == 2) ? 5 : 7;
+   bool piece_ok = (piecect >= min_pieces);
+   
+   // Parse bus number
+   int busno = -1;
+   Results_Table * rtable = NULL;
+   int fieldndx = 0;
+   
+   if (piece_ok) {
+      busno = i2c_name_to_busno(pieces[fieldndx++]);
+      piece_ok = (busno >= 0 && busno <= I2C_BUS_MAX);
+      
+      if (piece_ok) {
+         rtable = new_results_table(busno);
+         if (!rtable) {
+            SYSLOG2(DDCA_SYSLOG_ERROR,
+                  "(%s) Unable to allocate results table for bus %d",
+                  __func__, busno);
+            ntsa_free(pieces, true);
+            return false;
+         }
+      }
+   }
+   
+   if (!piece_ok) {
+      ntsa_free(pieces, true);
+      stats_file_error(errmsgs, "Invalid: %s", cur_line);
+      return false;
+   }
+   
+   assert(rtable);
+   
+   // Parse EDID checksum
+   piece_ok = any_one_byte_hex_string_to_byte_in_buf(
+         pieces[fieldndx++],
+         &rtable->edid_checksum_byte);
+   
+   // Parse current step
+   piece_ok = piece_ok &&
+         str_to_int(pieces[fieldndx++], &rtable->cur_step, 10);
+   
+   if (piece_ok && rtable->cur_step > step_last) {
+      DBGTRC_NOPREFIX(debug, TRACE_GROUP,
+            "busno=%d, resetting invalid cur_step from %d to %d !!!",
+            busno, rtable->cur_step, step_last);
+      SYSLOG2(DDCA_SYSLOG_ERROR,
+            "(%s) busno=%d, resetting invalid cur_step from %d to %d",
+            __func__, busno, rtable->cur_step, step_last);
+      rtable->cur_step = step_last;
+   }
+   
+   // Format-specific field parsing
+   bool ok = piece_ok;
+   if (format_id == 1) {
+      int isink;
+      ok = ok && str_to_int(pieces[fieldndx++], &isink, 10);  // field 3
+   }
+   
+   ok = ok && str_to_int(pieces[fieldndx++], &rtable->remaining_interval, 10);
+   
+   if (format_id == 1) {
+      int isink;
+      ok = ok && str_to_int(pieces[fieldndx++], &isink, 10);  // field 5
+      ok = ok && str_to_int(pieces[fieldndx++], &isink, 10);  // field 6
+   }
+   
+   // Initialize table state
+   if (ok && piece_ok) {
+      rtable->cur_retry_loop_step = rtable->cur_step;
+      rtable->initial_step = rtable->cur_step;
+      rtable->initial_lookback = global_lookback;
+   }
+   
+   // Parse circular buffer data
+   for (int ndx = min_pieces; ok && ndx < piecect; ndx++) {
+      ok = cirb_parse_and_add(rtable->recent_values, pieces[ndx]);
+   }
+   
+   if (!ok) {
+      stats_file_error(errmsgs, "Invalid: %s", cur_line);
+      free_results_table(rtable);
+   }
+   else {
+      rtable->state = RTABLE_FROM_CACHE;
+      results_tables[rtable->busno] = rtable;
+      if (debug)
+         dbgrpt_results_table(rtable, 1);
+      DBGTRC(debug, TRACE_GROUP, "Restored stats for /dev/i2c-%d", busno);
+   }
+   
+   ntsa_free(pieces, true);
+   return ok;
+}
+
+
 /** Load execution statistics from a file.
  *
  *  The file name is determined using XDG rules
@@ -1251,153 +1388,71 @@ Error_Info *
 dsa2_restore_persistent_stats(void) {
    bool debug = false;
    DBGTRC_STARTING(debug, TRACE_GROUP, "");
+   
    char * stats_fn = dsa2_stats_cache_file_name();
-   Error_Info * result = NULL;
    if (!stats_fn) {
-      result = ERRINFO_NEW(-ENOENT, "Unable to determine dynamic sleep stats file name");
-      goto bye1;
+      Error_Info * result = ERRINFO_NEW(-ENOENT, "Unable to determine dynamic sleep stats file name");
+      DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "%s","");
+      return result;
    }
 
-   // DBGMSG("stats_fn=%s", stats_fn);
-   bool all_ok = true;
+   
    GPtrArray* line_array = g_ptr_array_new_with_free_func(g_free);
    int linect = file_getlines(stats_fn, line_array, debug);
-   if (linect == -ENOENT)
-      goto bye0;
-
-   GPtrArray * errmsgs = g_ptr_array_new_with_free_func(g_free);
+   
+   // Handle file read errors
    if (linect < 0) {
-      stats_file_error(errmsgs, "Error  %s reading stats file %s", psc_desc(linect), stats_fn);
-      all_ok = false;
-      goto bye;
+      free(stats_fn);
+      g_ptr_array_free(line_array, true);
+      
+      if (linect == -ENOENT)
+         return NULL;  // File doesn't exist - normal case
+      
+      Error_Info * result = ERRINFO_NEW(DDCRC_BAD_DATA, 
+            "Error reading stats file: %s", psc_desc(linect));
+      DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "%s","");
+      return result;
    }
-   if (linect == 0)  { // empty file
-      stats_file_error(errmsgs, "Empty stats file");
-      goto bye;
+   
+   if (linect == 0) {
+      free(stats_fn);
+      g_ptr_array_free(line_array, true);
+      Error_Info * result = ERRINFO_NEW(DDCRC_BAD_DATA, "Empty stats file");
+      DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "%s","");
+      return result;
    }
+   
+   // Validate format line
+   GPtrArray * errmsgs = g_ptr_array_new_with_free_func(g_free);
    char * format_id_line = g_ptr_array_index(line_array, 0);
-   // DBGMSG("format_id_line %p |%s|", format_line, format_line);
-   if (!str_starts_with(format_id_line, "FORMAT ")) {
-      stats_file_error(errmsgs, "Invalid format line: %s", format_id_line);
-      all_ok = false;
-      goto bye;
-   }
    int format_id;
-   char * sformat = format_id_line + strlen("FORMAT ");
-   // DBGMSG("sformat %d %p |%s|", strlen("FORMAT "), sformat, sformat);
-   bool format_ok = str_to_int( sformat, &format_id, 10);
-   if (!format_ok || (format_id != 1 && format_id != 2)) {
-      stats_file_error(errmsgs, "Invalid format: %s", sformat);
-      all_ok = false;
-      goto bye;
+   
+   if (!validate_format_line(format_id_line, &format_id, errmsgs)) {
+      g_ptr_array_free(line_array, true);
+      
+      Error_Info * result = ERRINFO_NEW(DDCRC_BAD_DATA, 
+            "Invalid format in cached performance stats file %s", stats_fn);
+      free(stats_fn);
+      for (guint ndx = 0; ndx < errmsgs->len; ndx++) {
+         Error_Info * err = ERRINFO_NEW(DDCRC_BAD_DATA, 
+               (const char*)g_ptr_array_index(errmsgs, ndx));
+         errinfo_add_cause(result, err);
+      }
+      g_ptr_array_free(errmsgs, true);
+      DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "%s","");
+      return result;
    }
-
+   
+   // Parse stats lines
+   bool parse_error = false;
    for (guint linendx = 1; linendx < line_array->len; linendx++) {
-   char * cur_line = g_ptr_array_index(line_array, linendx);
-   // DBGMSG("cur_line = |%s|", cur_line);
-   if (strlen(cur_line) >= 1 && cur_line[0] != '#' && cur_line[0] != '*') {
-      Null_Terminated_String_Array pieces = strsplit(cur_line, " ");
-      int piecect = ntsa_length(pieces);
-
-      bool ok = true;      // Reset for each line
-
-      int busno = -1;
-      Results_Table * rtable = NULL;
-
-      int fieldndx = 0;
-      int min_pieces = 7;   // format 1
-      if (format_id == 2)
-         min_pieces = 5;
-
-      bool piece_ok = (piecect >= min_pieces);
-      if (piece_ok) {
-         busno = i2c_name_to_busno(pieces[fieldndx++]);    // field 0
-         piece_ok = (busno >= 0 && busno <= I2C_BUS_MAX);
-         if (piece_ok) {
-            rtable = new_results_table(busno);
-            if (!rtable) {
-               SYSLOG2(DDCA_SYSLOG_ERROR,
-                     "(%s) Unable to allocate results table for bus %d",
-                     __func__, busno);
-               result = ERRINFO_NEW(
-                     -ENOMEM,
-                     "Unable to allocate results table for bus %d",
-                     busno);
-               all_ok = false;
-               ntsa_free(pieces, true);
-               goto bye;
-            }
-         }
-         // rtable->initial_step_from_cache = true;
-      }
-      assert(!piece_ok || rtable);
-
-      piece_ok = piece_ok &&
-            any_one_byte_hex_string_to_byte_in_buf(
-                  pieces[fieldndx++],
-                  &rtable->edid_checksum_byte);  // field 1
-
-      piece_ok = piece_ok &&
-            str_to_int(pieces[fieldndx++], &rtable->cur_step, 10);  // field 2
-
-      if (piece_ok) {
-         if (rtable->cur_step > step_last) {
-            DBGTRC_NOPREFIX(debug, TRACE_GROUP,
-                  "busno=%d, resetting invalid cur_step from %d to %d !!!",
-                  busno, rtable->cur_step, step_last);
-            SYSLOG2(DDCA_SYSLOG_ERROR,
-                  "(%s) busno=%d, resetting invalid cur_step from %d to %d",
-                  __func__, busno, rtable->cur_step, step_last);
-            rtable->cur_step = step_last;
-         }
-      }
-
-      if (format_id == 1) {
-         int isink;
-         ok = ok && str_to_int(pieces[fieldndx++], &isink, 10);  // field 3
-      }
-
-      // format 1: field 4, format 2: field 3
-      ok = ok && str_to_int(pieces[fieldndx++], &rtable->remaining_interval, 10);
-
-      if (format_id == 1) {
-         int isink;
-         ok = ok && str_to_int(pieces[fieldndx++], &isink, 10);  // field 5
-         ok = ok && str_to_int(pieces[fieldndx++], &isink, 10);  // field 6
-      }
-
-      // n. Format 2: field 4 (current lookback) ignored
-
-      if (ok && piece_ok && rtable) {
-         // rtable->found_failure_step = (iwork);
-         rtable->cur_retry_loop_step = rtable->cur_step;
-         rtable->initial_step = rtable->cur_step;
-         rtable->initial_lookback = global_lookback;
-      }
-
-      // field 1: start from field 7, format 2: start from field 5
-      for (int ndx = min_pieces; ok && ndx < piecect; ndx++) {
-         // handle no Successful_Invocation data by loop condition
-         ok = cirb_parse_and_add(rtable->recent_values, pieces[ndx]);
-      }
-
-      if (!ok) {
-         all_ok = false;
-         stats_file_error(errmsgs, "Invalid: %s", cur_line);
-         free_results_table(rtable);
-      }
-      else {
-         rtable->state = RTABLE_FROM_CACHE;
-         results_tables[rtable->busno] = rtable;
-         if (debug)
-            dbgrpt_results_table(rtable, 1);
-      }
-
-      ntsa_free(pieces, true);
-      DBGTRC(debug, TRACE_GROUP, "Restored stats for /dev/i2c-%d", busno);
+      char * cur_line = g_ptr_array_index(line_array, linendx);
+      if (!parse_and_restore_stats_line(cur_line, format_id, errmsgs))
+         parse_error = true;
    }
-   }
-   if (!all_ok) {
+   
+   // Clean up on parse errors
+   if (parse_error) {
       for (int ndx = 0; ndx <= I2C_BUS_MAX; ndx++) {
          if (results_tables[ndx]) {
             free_results_table(results_tables[ndx]);
@@ -1405,23 +1460,27 @@ dsa2_restore_persistent_stats(void) {
          }
       }
    }
-
-bye:
-   if (!all_ok) {
-      result = ERRINFO_NEW(DDCRC_BAD_DATA, "Error(s) reading cached performance stats file %s", stats_fn);
+   
+   free(stats_fn);
+   g_ptr_array_free(line_array, true);
+   
+   // Build error response if needed
+   if (parse_error) {
+      Error_Info * result = ERRINFO_NEW(DDCRC_BAD_DATA, 
+            "Error(s) reading cached performance stats file");
       for (guint ndx = 0; ndx < errmsgs->len; ndx++) {
-         Error_Info * err = ERRINFO_NEW(DDCRC_BAD_DATA, g_ptr_array_index(errmsgs, ndx));
+         Error_Info * err = ERRINFO_NEW(DDCRC_BAD_DATA, 
+               (const char*)g_ptr_array_index(errmsgs, ndx));
          errinfo_add_cause(result, err);
       }
+      g_ptr_array_free(errmsgs, true);
+      DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "%s","");
+      return result;
    }
+   
    g_ptr_array_free(errmsgs, true);
-
-bye0:
-  free(stats_fn);
-  g_ptr_array_free(line_array, true);
-bye1:
-  DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, result, "%s","");
-  return result;
+   DBGTRC_RET_ERRINFO(debug, TRACE_GROUP, NULL, "%s","");
+   return NULL;
 }
 
 //

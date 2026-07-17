@@ -49,8 +49,6 @@ static DDCA_Trace_Group TRACE_GROUP = DDCA_TRC_CONN;
  *  @param dref pointer to Display_Ref to add.
  */
 void dw_add_display_ref(Display_Ref * dref) {
-   bool debug = false;
-   debug = debug || debug_locks;
    master_display_ref_list_add(dref);
 }
 

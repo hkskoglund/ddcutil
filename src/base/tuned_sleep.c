@@ -330,7 +330,7 @@ void tuned_sleep_with_trace(
       busno = snapshot.io_path.path.i2c_busno;
    }
 
-   if (null_adjustment_added)
+   if (null_adjustment_added && pdd)
       pdd->cur_loop_null_adjustment_occurred = true;
    if (null_msg_adjustment_enabled && cur_loop_null_msg_ct == 1) {
       // if (get_output_level() >= DDCA_OL_VERBOSE) {
@@ -370,7 +370,8 @@ void tuned_sleep_with_trace(
       // sleep_millis_with_trace(adjusted_sleep_time_millis, func, lineno, filename, msg_buf);
       //  general_sleep(adjusted_sleep_time_millis, true, true, DDCA_SYSLOG_NEVER, __func__, __LINE__, __FILE__, msg_buf);
       SLEEP_MILLIS_TRACEABLE(adjusted_sleep_time_millis, "%s",msg_buf);
-       pdd->total_sleep_time_millis += adjusted_sleep_time_millis;
+      if (pdd)
+         pdd->total_sleep_time_millis += adjusted_sleep_time_millis;
    }
 
       dref_snapshot_clear(&snapshot);
