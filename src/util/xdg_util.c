@@ -386,7 +386,10 @@ static char *find_xdg_path_file(
         if (debug)
             printf("(%s) Checking: %s\n", __func__, fqfn);
 
-        if (!regular_file_exists(fqfn)) {
+         if (regular_file_exists(fqfn)) {
+            break;
+         }
+         else {
             g_free(fqfn);
             fqfn = NULL;
         }

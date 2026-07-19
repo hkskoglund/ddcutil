@@ -56,6 +56,7 @@
 #include "dw/dw_common.h"
 #include "dw/dw_main.h"
 #include "dw/dw_services.h"
+#include "powerdevil_dimming.h"
 #endif
 
 #include "libmain/api_base_internal.h"
@@ -957,6 +958,12 @@ DDCA_Status ddci_init(const char *libopts, DDCA_Syslog_Level syslog_level_arg,
   g_mutex_unlock(&active_calls_mutex);
 
   syslog(LOG_NOTICE, "Library initialization complete.");
+
+#ifdef WATCH_DISPLAYS
+  if (dw_is_running_under_powerdevil()) {
+    powerdevil_dimming_init();
+  }
+#endif
 
 bye:
   if (parsed_cmd)

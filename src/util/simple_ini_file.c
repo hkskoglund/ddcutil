@@ -75,15 +75,22 @@ bool is_kv(char * s, char ** key_loc, char ** value_loc) {
    DBGF(debug, "Starting. s->|%s|\n", s);
    bool result = false;
    char * colon = strchr(s,':');
-   if (!colon)
-      colon = strchr(s,'=');
-   if (colon) {
-      char * untrimmed_key = substr(s, 0, colon-s);  // allocates untrimmed_key
+   char * equals = strchr(s,'=');
+   char * separator = NULL;
+   if (colon && equals)
+      separator = (colon < equals) ? colon : equals;
+   else if (colon)
+      separator = colon;
+   else
+      separator = equals;
+
+   if (separator) {
+      char * untrimmed_key = substr(s, 0, separator-s);  // allocates untrimmed_key
       char * key = strtrim( untrimmed_key );         // allocates key
       for (char *p = key; *p; p++) {*p=tolower(*p);}
       // DBGMSF(debug, "untrimmed_key = |%s|, key = |%s|", untrimmed_key, key);
       char * s_end = s + strlen(s);
-      char * v_start = colon+1;
+      char * v_start = separator+1;
       char * untrimmed_value = substr(v_start, 0, s_end-v_start); // allocates untrimmed_value
       char * value = strtrim( untrimmed_value);                   // allocates value
       // DBGMSF(debug, "untrimmed_value = |%s|, value = |%s|", untrimmed_value, value);

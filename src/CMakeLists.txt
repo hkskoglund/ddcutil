@@ -303,6 +303,7 @@ if(BUILD_SHARED_LIB)
     libmain/api_feature_access.c
     libmain/api_capabilities.c
     libmain/api_services_internal.c
+    libmain/powerdevil_dimming.c
   )
   target_include_directories(ddcutil_shared PRIVATE ${project_inc} ${GLIB_INCLUDE_DIRS})
   target_link_libraries(ddcutil_shared PRIVATE core_internal ${GLIB_LIBRARIES} ${ZLIB_LIBRARIES})

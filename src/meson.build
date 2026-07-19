@@ -127,7 +127,7 @@ if use_lib
   libddcutil = shared_library('ddcutil',
     ['libmain/api_base.c', 'libmain/api_displays.c', 'libmain/api_error_info_internal.c',
      'libmain/api_metadata.c', 'libmain/api_feature_access.c', 'libmain/api_capabilities.c',
-     'libmain/api_services_internal.c'],
+     'libmain/api_services_internal.c', 'libmain/powerdevil_dimming.c'],
     include_directories: project_inc,
     dependencies: core_deps,
     link_with: libcore_internal,

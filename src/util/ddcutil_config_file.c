@@ -88,7 +88,11 @@ int read_ddcutil_config_file(
 
    Ini_Valid_Section_Key_Pair valid_ddcutil_pairs[] = {{"global",     "options"},
                                                         {"ddcutil",    "options"},
-                                                        {"libddcutil", "options"}};
+                                                        {"libddcutil", "options"},
+                                                        {"powerdevil_dimming", "enabled"},
+                                                        {"powerdevil_dimming", "dim_percent"},
+                                                        {"powerdevil_dimming", "start_time"},
+                                                        {"powerdevil_dimming", "duration_hours"}};
    int ddcutil_kvpct = sizeof(valid_ddcutil_pairs)/sizeof(Ini_Valid_Section_Key_Pair);
    Ini_Valid_Section_Key_Pair valid_ddcui_pairs[] = {{"global",     "options"},
                                                       {"ddcui",      "options"}};
