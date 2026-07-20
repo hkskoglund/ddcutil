@@ -619,6 +619,102 @@ bool                test_emit_syslog(DDCA_Syslog_Level msg_level);
 int                 syslog_importance_from_ddcutil_syslog_level(DDCA_Syslog_Level level);
 extern const char * valid_syslog_levels_string;
 
+// Static inline logging functions with format string safety
+static inline __attribute__((format(printf, 2, 3)))
+void decorated_syslog_impl(DDCA_Syslog_Level severity, const char * fmt, ...)
+{
+   if (test_emit_syslog(severity)) {
+      int priority = syslog_importance_from_ddcutil_syslog_level(severity);
+      if (priority >= 0) {
+         char body[512];
+         va_list args;
+         va_start(args, fmt);
+         vsnprintf(body, sizeof(body), fmt, args);
+         va_end(args);
+         char prefix[100] = {0};
+         if (rpt_get_ornamentation_enabled()) {
+            get_msg_decoration(prefix, 100, true);
+         }
+         syslog(priority, "%s%s%s", prefix, body, (tag_output) ? " (N)" : "");
+      }
+   }
+}
+
+static inline __attribute__((format(printf, 2, 3)))
+void syslog2_impl(DDCA_Syslog_Level severity, const char * fmt, ...)
+{
+   if (test_emit_syslog(severity)) {
+      int priority = syslog_importance_from_ddcutil_syslog_level(severity);
+      if (priority >= 0) {
+         char body[512];
+         va_list args;
+         va_start(args, fmt);
+         vsnprintf(body, sizeof(body), fmt, args);
+         va_end(args);
+         syslog(priority, PRItid" %s%s", (intmax_t) tid(), body, (tag_output) ? " (P)" : "");
+      }
+   }
+}
+
+static inline __attribute__((format(printf, 3, 4)))
+void simple_syslog_impl(int priority, const char * funcname, const char * fmt, ...)
+{
+   char body[512];
+   va_list args;
+   va_start(args, fmt);
+   vsnprintf(body, sizeof(body), fmt, args);
+   va_end(args);
+   syslog(priority, PRItid" (%s) %s", (intmax_t) tid(), funcname, body);
+}
+
+static inline __attribute__((format(printf, 3, 4)))
+void simple_syslogf_impl(int priority, const char * funcname, const char * fmt, ...)
+{
+   char body[512];
+   va_list args;
+   va_start(args, fmt);
+   vsnprintf(body, sizeof(body), fmt, args);
+   va_end(args);
+   syslog(priority, PRItid" (%s) %s", (intmax_t) tid(), funcname, body);
+}
+
+static inline __attribute__((format(printf, 2, 3)))
+void simple_decorated_syslogf_impl(int priority, const char * fmt, ...)
+{
+   char body[512];
+   va_list args;
+   va_start(args, fmt);
+   vsnprintf(body, sizeof(body), fmt, args);
+   va_end(args);
+   char prefix[100] = {0};
+   get_msg_decoration(prefix, 100, true);
+   syslog(priority, "%s%s%s", prefix, body, (tag_output) ? " (N)" : "");
+}
+
+static inline __attribute__((format(printf, 2, 3)))
+void msg_w_syslog_impl(DDCA_Syslog_Level severity, const char * fmt, ...)
+{
+   if (!msg_to_syslog_only) {
+      FILE * f = (severity <= DDCA_SYSLOG_WARNING) ? ferr() : fout();
+      va_list args;
+      va_start(args, fmt);
+      vfprintf(f, fmt, args);
+      va_end(args);
+      fprintf(f, "\n");
+   }
+   if (test_emit_syslog(severity)) {
+      int priority = syslog_importance_from_ddcutil_syslog_level(severity);
+      if (priority >= 0) {
+         char body[512];
+         va_list args;
+         va_start(args, fmt);
+         vsnprintf(body, sizeof(body), fmt, args);
+         va_end(args);
+         syslog(priority, PRItid" %s%s", (intmax_t) tid(), body, (tag_output) ? " (Q)" : "");
+      }
+   }
+}
+
 
 /** Checks that the specified ddcutil severity level is at least as great
  *  as the severity cutoff level currently in effect.  If so, the ddcutil
@@ -630,79 +726,23 @@ extern const char * valid_syslog_levels_string;
  *  @param  ...                message arguments
  */
 #define DECORATED_SYSLOG(_ddcutil_severity, format, ...) \
-do { \
-   if (test_emit_syslog(_ddcutil_severity)) { \
-      int syslog_priority = syslog_importance_from_ddcutil_syslog_level(_ddcutil_severity);  \
-      if (syslog_priority >= 0) { \
-         char * body = g_strdup_printf(format, ##__VA_ARGS__); \
-         char prefix[100] = {0}; \
-         if (rpt_get_ornamentation_enabled() ) { \
-            get_msg_decoration(prefix, 100, true); \
-         } \
-         syslog(syslog_priority, "%s%s%s", prefix, body, (tag_output) ? " (N)" : ""  ); \
-         free(body); \
-      } \
-   } \
-} while(0)
+   decorated_syslog_impl((_ddcutil_severity), format, ##__VA_ARGS__)
 
 
 #define SYSLOG2(_ddcutil_severity, format, ...) \
-do { \
-   if (test_emit_syslog(_ddcutil_severity)) { \
-      int syslog_priority = syslog_importance_from_ddcutil_syslog_level(_ddcutil_severity);  \
-      if (syslog_priority >= 0) { \
-         char * body = g_strdup_printf(format, ##__VA_ARGS__); \
-         syslog(syslog_priority, PRItid" %s%s", (intmax_t) tid(), body, (tag_output) ? " (P)" : "" ); \
-         free(body); \
-      } \
-   } \
-} while(0)
+   syslog2_impl((_ddcutil_severity), format, ##__VA_ARGS__)
 
 
 #define SIMPLE_SYSLOG(_syslog_priority, format, ...) \
-do { \
-         char * body = g_strdup_printf(format, ##__VA_ARGS__); \
-         syslog(_syslog_priority, PRItid" (%s) %s", (intmax_t) tid(), __func__, body); \
-         free(body); \
-} while(0)
+   simple_syslog_impl((_syslog_priority), __func__, format, ##__VA_ARGS__)
 
 
 
 #define SIMPLE_SYSLOGF(_debug, _syslog_priority, format, ...) \
-do { \
-      if (_debug) { \
-         char * body = g_strdup_printf(format, ##__VA_ARGS__); \
-         syslog(_syslog_priority, PRItid" (%s) %s", (intmax_t) tid(), __func__, body); \
-         free(body); \
-      } \
-} while(0)
-
-#ifdef CONDITIONAL
-// should get_msg_decoration be unconditional?
-#define SIMPLE_DECORATED_SYSLOGF(_debug, _syslog_priority, format, ...) \
-do { \
-   if (_debug) { \
-      char * body = g_strdup_printf(format, ##__VA_ARGS__); \
-      char prefix[100] = {0}; \
-      if (rpt_get_ornamentation_enabled() ) { \
-         get_msg_decoration(prefix, 100, true); \
-      } \
-      syslog(_syslog_priority, "%s%s%s", prefix, body, (tag_output) ? " (N)" : ""  ); \
-      free(body); \
-   } \
-} while(0)
-#endif
+   do { if (_debug) simple_syslogf_impl((_syslog_priority), __func__, format, ##__VA_ARGS__); } while(0)
 
 #define SIMPLE_DECORATED_SYSLOGF(_debug, _syslog_priority, format, ...) \
-do { \
-   if (_debug) { \
-      char * body = g_strdup_printf(format, ##__VA_ARGS__); \
-      char prefix[100] = {0}; \
-      get_msg_decoration(prefix, 100, true); \
-      syslog(_syslog_priority, "%s%s%s", prefix, body, (tag_output) ? " (N)" : ""  ); \
-      free(body); \
-   } \
-} while(0)
+   do { if (_debug) simple_decorated_syslogf_impl((_syslog_priority), format, ##__VA_ARGS__); } while(0)
 
 
 /** Writes a message to the current ferr() or fout() device and, depending on
@@ -724,21 +764,7 @@ do { \
  *  as is the case for KDE applications.
  */
 #define MSG_W_SYSLOG(_ddcutil_severity, format, ...) \
-do { \
-   if (!msg_to_syslog_only) { \
-      FILE * f = (_ddcutil_severity <= DDCA_SYSLOG_WARNING) ? ferr() : fout(); \
-      fprintf(f, format, ##__VA_ARGS__); \
-      fprintf(f, "\n"); \
-   } \
-   if (test_emit_syslog(_ddcutil_severity)) { \
-      int syslog_priority = syslog_importance_from_ddcutil_syslog_level(_ddcutil_severity);  \
-      if (syslog_priority >= 0) { \
-         char * body = g_strdup_printf(format, ##__VA_ARGS__); \
-         syslog(syslog_priority, PRItid" %s%s", (intmax_t) tid(), body, (tag_output) ? " (Q)" : "" ); \
-         free(body); \
-      } \
-   } \
-} while(0)
+   msg_w_syslog_impl((_ddcutil_severity), format, ##__VA_ARGS__)
 
 
 void base_errinfo_free_with_report(
