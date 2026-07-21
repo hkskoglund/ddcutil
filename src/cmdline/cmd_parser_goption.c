@@ -14,7 +14,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #include "util/coredefs.h"
 #include "util/debug_util.h"
@@ -33,230 +32,211 @@
 #include "cmdline/cmd_parser.h"
 #include "cmdline/parsed_cmd.h"
 
-
-// Variables used by callback functions
-static char *            usbwork        = NULL;
-static DDCA_Output_Level output_level   = DDCA_OL_NORMAL;
-static DDCA_Stats_Type   stats_work     = DDCA_STATS_NONE;
+static char *            usbwork               = NULL;
+static DDCA_Output_Level output_level          = DDCA_OL_NORMAL;
+static DDCA_Stats_Type   stats_work            = DDCA_STATS_NONE;
 static Cache_Types       discarded_caches_work = NO_CACHES;
-static bool              verbose_stats  = false;
-static bool              internal_stats = false;
-static Bit_Set_32        ignored_hiddev_work = 0;    // gcc claims not const??? EMPTY_BIT_SET_32;
-static Bit_Set_256       ignored_busnos_work = {{0}};
+static bool              verbose_stats         = false;
+static bool              internal_stats        = false;
+static Bit_Set_32        ignored_hiddev_work   = 0;
+static Bit_Set_256       ignored_busnos_work   = {{0}};
+static bool              parser_debug          = false;
 
+typedef struct {
+   gint  dispwork;
+   gint  buswork;
+   gint  hidwork;
+   char *mfg_id_work;
+   char *modelwork;
+   char *snwork;
+   char *mccs;
+   char *maxtry;
+   char *syslog;
+   char *sleep_mult;
+   char *min_dyn_sleep;
+   char *i2c_src_addr;
+   char *watch_mode;
+   char *fl1;
+   char *fl2;
+   char *failsim_fn;
+   char *edidwork;
+   char *i_works[16];
+   gboolean f_flags[32];
+   gboolean verify_set;
+   gboolean noverify_set;
+   gboolean force;
+   gboolean parse_only;
+   gboolean hidden_help;
+   gboolean version;
+   gboolean rw_only;
+   gboolean ro_only;
+   gboolean wo_only;
+   gboolean async;
+   gboolean reduce_sleeps;
+   gboolean timeout_i2c;
+   gboolean enable_cd;
+   gboolean enable_cc;
+   gboolean enable_dsa2;
+   gboolean enable_udf;
+   gboolean enable_usb;
+   gboolean enable_flock;
+   gboolean enable_tfs;
+   gboolean try_get_edid_sysfs;
+   gboolean ddc_flag;
+   gboolean force_slave_flag;
+   gboolean show_unsupported_flag;
+   gboolean timestamp_trace_flag;
+   gboolean wall_timestamp_trace_flag;
+   gboolean thread_id_trace_flag;
+   gboolean process_id_trace_flag;
+   gboolean report_freed_excp_flag;
+   gboolean notable_flag;
+   gboolean deferred_sleep_flag;
+   gboolean show_settings_flag;
+   gboolean i2c_io_fileio_flag;
+   gboolean i2c_io_ioctl_flag;
+   gboolean debug_parse_flag;
+   gboolean x52_no_fifo_flag;
+   gboolean edp_always_laptop_flag;
+   gboolean traced_function_stack_errors_fatal_flag;
+   gboolean quick_flag;
+   gboolean mock_data_flag;
+   gboolean profile_api_flag;
+   gboolean null_msg_for_unsupported_flag;
+   gboolean enable_heuristic_unsupported_flag;
+   gboolean trace_to_syslog_flag;
+   gboolean trace_to_syslog_only_flag;
+   gboolean stats_to_syslog_only_flag;
+   gboolean disable_api_flag;
+   gboolean discard_cached_capabilities_flag;
+   gboolean discard_dsa_cache_flag;
+   gboolean skip_ddc_checks_flag;
+   gboolean allow_unrecognized_feature_flag;
+   gboolean disable_config_flag;
+   gboolean enable_watch_displays;
+   gint edid_read_size_work;
+   gint poll_watch_loop_millis_work;
+   gint xevent_watch_loop_millis_work;
+   gchar** ignored_vid_pid;
+} Parser_Work_Context;
 
-// Callback function for processing --terse, --verbose and synonyms
-static gboolean
-output_arg_func(const gchar* option_name,
-                const gchar* value,
-                gpointer     data,
-                GError**     error)
-{
-   bool debug = false;
-   DBGMSF(debug, "option_name=|%s|, value|%s|, data=%p", option_name, value, data);
-   bool ok = true;
+static const uint64_t I_FLAG2_MASKS[16] = {
+   CMD_FLAG2_I1_SET,  CMD_FLAG2_I2_SET,  CMD_FLAG2_I3_SET,  CMD_FLAG2_I4_SET,
+   CMD_FLAG2_I5_SET,  CMD_FLAG2_I6_SET,  CMD_FLAG2_I7_SET,  CMD_FLAG2_I8_SET,
+   CMD_FLAG2_I9_SET,  CMD_FLAG2_I10_SET, CMD_FLAG2_I11_SET, CMD_FLAG2_I12_SET,
+   CMD_FLAG2_I13_SET, CMD_FLAG2_I14_SET, CMD_FLAG2_I15_SET, CMD_FLAG2_I16_SET
+};
 
-   if (      streq(option_name, "-v") || streq(option_name, "--verbose") )
-      output_level = DDCA_OL_VERBOSE;
-   else if ( streq(option_name, "-t")  || streq(option_name, "--terse") || streq(option_name, "--brief") )
-      output_level = DDCA_OL_TERSE;
-   else if ( streq(option_name, "--vv") || streq(option_name, "--very-verbose") )
-      output_level = DDCA_OL_VV;
+static const uint64_t F_FLAG2_MASKS[32] = {
+   CMD_FLAG2_F1,  CMD_FLAG2_F2,  CMD_FLAG2_F3,  CMD_FLAG2_F4,
+   CMD_FLAG2_F5,  CMD_FLAG2_F6,  CMD_FLAG2_F7,  CMD_FLAG2_F8,
+   CMD_FLAG2_F9,  CMD_FLAG2_F10, CMD_FLAG2_F11, CMD_FLAG2_F12,
+   CMD_FLAG2_F13, CMD_FLAG2_F14, CMD_FLAG2_F15, CMD_FLAG2_F16,
+   CMD_FLAG2_F17, CMD_FLAG2_F18, CMD_FLAG2_F19, CMD_FLAG2_F20,
+   CMD_FLAG2_F21, CMD_FLAG2_F22, CMD_FLAG2_F23, CMD_FLAG2_F24,
+   CMD_FLAG2_F25, CMD_FLAG2_F26, CMD_FLAG2_F27, CMD_FLAG2_F28,
+   CMD_FLAG2_F29, CMD_FLAG2_F30, CMD_FLAG2_F31, CMD_FLAG2_F32
+};
+
+/* ==========================================================================
+ * GLib Callbacks
+ * ========================================================================== */
+
+static gboolean output_arg_func(const gchar* name, const gchar* val, gpointer data, GError** err) {
+   (void)data;
+   DBGMSF(parser_debug, "option_name=|%s|, value=|%s|", name, val);
+   if (streq(name, "-v") || streq(name, "--verbose")) output_level = DDCA_OL_VERBOSE;
+   else if (streq(name, "-t") || streq(name, "--terse") || streq(name, "--brief")) output_level = DDCA_OL_TERSE;
+   else if (streq(name, "--vv") || streq(name, "--very-verbose")) output_level = DDCA_OL_VV;
    else {
-      PROGRAM_LOGIC_ERROR("Unexpected option_name: %s", option_name);
-      g_set_error(error, G_OPTION_ERROR, G_OPTION_ERROR_FAILED,
-                  "PROGRAM LOGIC ERROR: Unexpected option_name: %s", option_name);
-      ok = false;
+      PROGRAM_LOGIC_ERROR("Unexpected option_name: %s", name);
+      g_set_error(err, G_OPTION_ERROR, G_OPTION_ERROR_FAILED, "PROGRAM LOGIC ERROR: Unexpected option_name: %s", name);
+      return FALSE;
    }
+   return TRUE;
+}
 
+static gboolean stats_arg_func(const gchar* name, const gchar* val, gpointer data, GError** err) {
+   (void)data;
+   DBGMSF(parser_debug, "option_name=|%s|, value=|%s|", name, val);
+   if (streq(name, "--vstats")) verbose_stats = true;
+   else if (streq(name, "--istats")) { verbose_stats = true; internal_stats = true; }
+
+   if (!val) { stats_work = DDCA_STATS_ALL; return TRUE; }
+
+   char *v2 = strdup_uc(val);
+   bool ok = true;
+   if (streq(v2, "ALL")) stats_work |= DDCA_STATS_ALL;
+   else if (streq(v2, "TRY") || is_abbrev(v2, "TRIES", 3)) stats_work |= DDCA_STATS_TRIES;
+   else if (is_abbrev(v2, "CALLS", 3)) stats_work |= DDCA_STATS_CALLS;
+   else if (streq(v2, "ERRS") || is_abbrev(v2, "ERRORS", 3)) stats_work |= DDCA_STATS_ERRORS;
+   else if (is_abbrev(v2, "ELAPSED", 3) || is_abbrev(v2, "TIME", 3)) stats_work |= DDCA_STATS_ELAPSED;
+   else if (streq(v2, "API")) stats_work |= DDCA_STATS_API;
+   else ok = false;
+
+   free(v2);
+   if (!ok) g_set_error(err, G_OPTION_ERROR, G_OPTION_ERROR_FAILED, "invalid stats type: %s", val);
    return ok;
 }
 
+static gboolean discard_cache_arg_func(const gchar* name, const gchar* val, gpointer data, GError** err) {
+   (void)data;
+   DBGMSF(parser_debug, "option_name=|%s|, value=|%s|", name, val);
+   if (!val) { discarded_caches_work = ALL_CACHES; return TRUE; }
 
-// Callback function for processing --stats, --vstats, --istats
-static gboolean
-stats_arg_func(const    gchar* option_name,
-               const    gchar* value,
-               gpointer data,
-               GError** error)
-{
-   bool debug = false;
-   DBGMSF(debug,"option_name=|%s|, value|%s|, data=%p", option_name, value, data);
-
-   if (streq(option_name, "--vstats"))
-      verbose_stats = true;
-   else if (streq(option_name, "--istats")) {
-      verbose_stats = true;
-      internal_stats = true;
-   }
-
+   char *v2 = strdup_uc(val);
    bool ok = true;
-   if (value) {
-      char * v2 = strdup_uc(value);
-      if ( streq(v2,"ALL") ) {
-         stats_work |= DDCA_STATS_ALL;
-      }
-      else if (streq(v2,"TRY") || is_abbrev(v2, "TRIES",3)) {
-         stats_work |= DDCA_STATS_TRIES;
-      }
-      else if ( is_abbrev(v2, "CALLS",3)) {
-         stats_work |= DDCA_STATS_CALLS;
-      }
-      else if (streq(v2,"ERRS") || is_abbrev(v2, "ERRORS",3)) {
-         stats_work |= DDCA_STATS_ERRORS;
-      }
-      else if ( is_abbrev(v2,"ELAPSED",3) || is_abbrev(v2, "TIME",3)) {
-         stats_work |= DDCA_STATS_ELAPSED;
-      }
-      else if ( streq(v2,"API") ){
-         stats_work |= DDCA_STATS_API;
-      }
-      else
-         ok = false;
-      free(v2);
-   }
-   else {
-      stats_work = DDCA_STATS_ALL;
-   }
+   if (streq(v2, "ALL")) discarded_caches_work |= ALL_CACHES;
+   else if (is_abbrev(v2, "CAPABILITIES", 3)) discarded_caches_work |= CAPABILITIES_CACHE;
+   else if (streq(v2, "DSA") || is_abbrev(v2, "SLEEP", 3)) discarded_caches_work |= DSA2_CACHE;
+   else ok = false;
 
-   if (!ok) {
-      g_set_error(error, G_OPTION_ERROR, G_OPTION_ERROR_FAILED, "invalid stats type: %s", value );
-   }
+   free(v2);
+   if (!ok) g_set_error(err, G_OPTION_ERROR, G_OPTION_ERROR_FAILED, "invalid cache type: %s", val);
    return ok;
 }
 
-
-// Callback function for processing --discard-cache
-static gboolean
-discard_cache_arg_func(
-               const    gchar* option_name,
-               const    gchar* value,
-               gpointer data,
-               GError** error)
-{
-   bool debug = false;
-   DBGMSF(debug,"option_name=|%s|, value|%s|, data=%p", option_name, value, data);
-
-   bool ok = true;
-   if (value) {
-      char * v2 = strdup_uc(value);
-      if ( streq(v2,"ALL") ) {
-         discarded_caches_work |= ALL_CACHES;
-      }
-      else if ( is_abbrev(v2, "CAPABILITIES",3)) {
-         discarded_caches_work |= CAPABILITIES_CACHE;
-      }
-      else if (streq(v2,"DSA") || is_abbrev(v2, "SLEEP",3)) {
-         discarded_caches_work |= DSA2_CACHE;
-      }
-      else
-         ok = false;
-      free(v2);
-   }
-   else {
-      discarded_caches_work = ALL_CACHES;
-   }
-
-   if (!ok) {
-      g_set_error(error, G_OPTION_ERROR, G_OPTION_ERROR_FAILED, "invalid cache type: %s", value );
-   }
-   return ok;
-}
-
-
-
-// Callback function for processing --ignore-busno
-
-static gboolean
-ignored_busno_arg_func(const    gchar* option_name,
-               const    gchar* value,
-               gpointer data,
-               GError** error)
-{
-   bool debug = false;
-   DBGMSF(debug,"option_name=|%s|, value|%s|, data=%p", option_name, value, data);
-
+static gboolean ignored_busno_arg_func(const gchar* name, const gchar* val, gpointer data, GError** err) {
+   (void)data;
+   DBGMSF(parser_debug, "option_name=|%s|, value=|%s|", name, val);
    int ival;
-   bool ok =  str_to_int(value, &ival, 10);
-   // DBGMSG("ival=%d", ival);
-   if (!ok || ival < 0 || ival >= BIT_SET_256_MAX) {
-      g_set_error(error, G_OPTION_ERROR, G_OPTION_ERROR_FAILED, "Invalid i2c bus number: %s", value);
-      ok = false;
+   if (!str_to_int(val, &ival, 10) || ival < 0 || ival >= BIT_SET_256_MAX) {
+      g_set_error(err, G_OPTION_ERROR, G_OPTION_ERROR_FAILED, "Invalid i2c bus number: %s", val);
+      return FALSE;
    }
-   else
-      ignored_busnos_work = bs256_insert(ignored_busnos_work, ival);
-   // DBGMSF(debug, "Returning %s", sbool(ok));
-   return ok;
+   ignored_busnos_work = bs256_insert(ignored_busnos_work, ival);
+   return TRUE;
 }
-
-
 
 #ifdef ENABLE_USB
-static gboolean
-ignored_hiddev_arg_func(const    gchar* option_name,
-               const    gchar* value,
-               gpointer data,
-               GError** error)
-{
-   bool debug = false;
-   DBGMSF(debug,"option_name=|%s|, value|%s|, data=%p", option_name, value, data);
-
+static gboolean ignored_hiddev_arg_func(const gchar* name, const gchar* val, gpointer data, GError** err) {
+   (void)data;
+   DBGMSF(parser_debug, "option_name=|%s|, value=|%s|", name, val);
    int ival;
-   bool ok =  str_to_int(value, &ival, 10);
-   // DBGMSG("ival=%d", ival);
-   if (!ok || ival < 0 || ival >= BIT_SET_32_MAX) {
-      g_set_error(error, G_OPTION_ERROR, G_OPTION_ERROR_FAILED, "Invalid hiddev bus number: %s", value);
-      ok = false;
+   if (!str_to_int(val, &ival, 10) || ival < 0 || ival >= BIT_SET_32_MAX) {
+      g_set_error(err, G_OPTION_ERROR, G_OPTION_ERROR_FAILED, "Invalid hiddev bus number: %s", val);
+      return FALSE;
    }
-   else
-      ignored_hiddev_work = bs32_insert(ignored_hiddev_work, ival);
-   // DBGMSF(debug, "Returning %s", sbool(ok));
-   return ok;
+   ignored_hiddev_work = bs32_insert(ignored_hiddev_work, ival);
+   return TRUE;
 }
-#endif
-
-
-// #define FUTURE
-#ifdef FUTURE
-   gboolean debug_pre_parse_func(
-                        GOptionContext *context,
-                        GOptionGroup *group,
-                        gpointer data,
-                        GError **error)
-   {
-      DBGMSG("Executing");
-     return true;
-   }
-
-   gboolean debug_post_parse_func(
-                        GOptionContext *context,
-                        GOptionGroup *group,
-                        gpointer data,
-                        GError **error)
-   {
-      DBGMSG("Executing");
-     return true;
-   }
 #endif
 
 __attribute__((format(printf, 3, 4)))
 static void emit_parser_error(GPtrArray* errmsgs, const char * func, const char * msg, ...) {
-   bool debug = false;
-   DBGF(debug, "errmsgs=%p, func=%s, msg=%s", errmsgs, func, msg);
+   DBGF(parser_debug, "errmsgs=%p, func=%s, msg=%s", errmsgs, func, msg);
    va_list args;
    va_start(args, msg);
    char * buffer = g_strdup_vprintf(msg, args);
    va_end(args);
 
-   // Hack to clean up msgs still having \n at end
    if (strlen(buffer) > 1 && buffer[strlen(buffer)-1] == '\n')
       buffer[strlen(buffer)-1] = '\0';
 
    if (errmsgs) {
-      DBGF(debug,"Adding error msg %s", buffer);
+      DBGF(parser_debug, "Adding error msg %s", buffer);
       g_ptr_array_add(errmsgs, g_strdup(buffer));
-   }
-   else{
+   } else {
       emit_terminal_error("%s", buffer);
    }
    free(buffer);
@@ -265,58 +245,91 @@ static void emit_parser_error(GPtrArray* errmsgs, const char * func, const char 
 #define EMIT_PARSER_ERROR(errmsgs, msg, ...) \
    emit_parser_error(errmsgs, __func__, msg, ##__VA_ARGS__)
 
+/* ==========================================================================
+ * Lower-Level Argument Parsing Helper Functions
+ * ========================================================================== */
 
-static bool parse_maxtrywork(char * maxtrywork, Parsed_Cmd * parsed_cmd, GPtrArray* errmsgs) {
-    bool debug = false;
-    DBGMSF(debug, "retrywork, argument = |%s|", maxtrywork );
-    bool parsing_ok = true;
-
-    Null_Terminated_String_Array pieces = strsplit(maxtrywork, ",");
-    int ntsal = ntsa_length(pieces);
-    DBGMSF(debug, "ntsal=%d", ntsal );
-    if (ntsa_length(pieces) != 3) {
-       EMIT_PARSER_ERROR(errmsgs,  "Option --maxtries requires 3 values");
-       parsing_ok = false;
-    }
-    else {
-       int ndx = 0;
-       char trimmed_piece[10];
-       for (; pieces[ndx] != NULL; ndx++) {
-          char * token = strtrim_r(pieces[ndx], trimmed_piece, 10);
-          if (strlen(token) > 0 && !streq(token,".")) {
-             int ival;
-             int ct = sscanf(token, "%u", &ival);
-             if (ct != 1) {
-                EMIT_PARSER_ERROR(errmsgs,  "Invalid --maxtries value: %s", token);
-                parsing_ok = false;
-             }
-             else if (ival > MAX_MAX_TRIES) {
-                EMIT_PARSER_ERROR(errmsgs,  "--maxtries value %d exceeds %d", ival, MAX_MAX_TRIES);
-                parsing_ok = false;
-             }
-             else if (ival < 0) {
-                EMIT_PARSER_ERROR(errmsgs,  "negative --maxtries value: %d", ival);
-                parsing_ok = false;
-             }
-             else {
-                parsed_cmd->max_tries[ndx] = ival;
-             }
-          }
-          // split max multipart exchange into read and write
-          // not here, do it in main
-          // parsed_cmd->max_tries[3] = parsed_cmd->max_tries[2];
-       }
-       assert(ndx == ntsal);
-    }
-    ntsa_free(pieces, /* free_strings */ true);
-
-    DBGMSF(debug, "maxtries = %d,%d,%d", parsed_cmd->max_tries[0],
-                                         parsed_cmd->max_tries[1],
-                                         parsed_cmd->max_tries[2]);
-    DBGMSF(debug, "returning %s", sbool(parsing_ok));
-    return parsing_ok;
+static bool parse_int_work(char * sval, int * result_loc, GPtrArray * errmsgs) {
+   DBGMSF(parser_debug, "sval: %s", sval);
+   bool ok = true;
+   if (sval) {
+      ok = str_to_int(sval, result_loc, 0);
+      if (!ok) EMIT_PARSER_ERROR(errmsgs, "Invalid integer or hex number: %s", sval);
+   }
+   DBGMSF(parser_debug, "Done. Returning: %s. result_loc -> %d (0x%08x)", sbool(ok), *result_loc, *result_loc);
+   return ok;
 }
 
+static bool parse_sleep_multiplier(const char* sval, float * result_loc, GPtrArray* errmsgs) {
+   if (!sval) return false;
+   DBGMSF(parser_debug, "sval = |%s|", sval);
+   float multiplier = 0.0f;
+   if (str_to_float(sval, &multiplier) && multiplier >= 0.0f && multiplier < 100.0f) {
+      *result_loc = multiplier;
+      return true;
+   }
+   EMIT_PARSER_ERROR(errmsgs, "Invalid sleep-multiplier: %s", sval);
+   return false;
+}
+
+static bool parse_maxtrywork(char * maxtrywork, Parsed_Cmd * parsed_cmd, GPtrArray* errmsgs) {
+   DBGMSF(parser_debug, "retrywork, argument = |%s|", maxtrywork);
+   Null_Terminated_String_Array pieces = strsplit(maxtrywork, ",");
+   int ntsal = ntsa_length(pieces);
+   DBGMSF(parser_debug, "ntsal=%d", ntsal);
+
+   if (ntsal != 3) {
+      EMIT_PARSER_ERROR(errmsgs, "Option --maxtries requires 3 values");
+      ntsa_free(pieces, true);
+      return false;
+   }
+
+   bool parsing_ok = true;
+   char trimmed_piece[10];
+   for (int ndx = 0; pieces[ndx] != NULL; ndx++) {
+      char * token = strtrim_r(pieces[ndx], trimmed_piece, 10);
+      if (strlen(token) > 0 && !streq(token, ".")) {
+         int ival;
+         if (sscanf(token, "%d", &ival) != 1 || ival < 0 || ival > MAX_MAX_TRIES) {
+            EMIT_PARSER_ERROR(errmsgs, "Invalid --maxtries value: %s", token);
+            parsing_ok = false;
+         } else {
+            parsed_cmd->max_tries[ndx] = ival;
+         }
+      }
+   }
+   ntsa_free(pieces, true);
+   return parsing_ok;
+}
+
+static bool parse_edid_bytes(char *edidwork, Parsed_Cmd *parsed_cmd, GPtrArray *errmsgs) {
+   int edid_charct = 256;
+   if (str_starts_with(edidwork, "...")) {
+      edidwork += 3;
+      edid_charct = strlen(edidwork);
+      if (edid_charct == 0 || edid_charct % 2 != 0) {
+         EMIT_PARSER_ERROR(errmsgs, "EDID hex string with ... prefix must have even number of characters");
+         return false;
+      }
+   } else if (strlen(edidwork) != 256) {
+      EMIT_PARSER_ERROR(errmsgs, "EDID hex string not 256 characters");
+      return false;
+   }
+
+   Byte * pba = NULL;
+   int bytect = hhs_to_byte_array(edidwork, &pba);
+   if (bytect == 0 || bytect > 128) {
+      EMIT_PARSER_ERROR(errmsgs, "Invalid EDID hex string");
+      free(pba);
+      return false;
+   }
+
+   parsed_cmd->dsel->edidbytes = malloc(128);
+   memcpy(parsed_cmd->dsel->edidbytes, pba, 128);
+   parsed_cmd->dsel->edidbytect = bytect;
+   free(pba);
+   return true;
+}
 
 static bool parse_display_identifier(
       Parsed_Cmd *  parsed_cmd,
@@ -331,418 +344,1030 @@ static bool parse_display_identifier(
       char *        snwork)
 {
    bool parsing_ok = true;
-
    parsed_cmd->dsel = dsel_new();
 
    if (usbwork_arg) {
 #ifdef ENABLE_USB
-      bool debug = false;
-      DBGMSF(debug, "usbwork = |%s|", usbwork_arg);
-      int busnum;
-      int devicenum;
-      bool arg_ok = parse_dot_separated_arg(usbwork_arg, &busnum, &devicenum);
-      if (!arg_ok)
-         arg_ok = parse_colon_separated_arg(usbwork_arg, &busnum, &devicenum);
-      if (!arg_ok) {
-         EMIT_PARSER_ERROR(errmsgs, "Invalid USB argument: %s", usbwork_arg );
+      DBGMSF(parser_debug, "usbwork = |%s|", usbwork_arg);
+      int busnum, devicenum;
+      if (!parse_dot_separated_arg(usbwork_arg, &busnum, &devicenum) &&
+          !parse_colon_separated_arg(usbwork_arg, &busnum, &devicenum)) {
+         EMIT_PARSER_ERROR(errmsgs, "Invalid USB argument: %s", usbwork_arg);
          parsing_ok = false;
-      }
-      else {
+      } else {
          parsed_cmd->dsel->usb_bus = busnum;
          parsed_cmd->dsel->usb_device = devicenum;
       }
 #else
-      EMIT_PARSER_ERROR(errmsgs,
-            "ddcutil not built with support for USB connected monitors.  --usb option invalid.");
+      EMIT_PARSER_ERROR(errmsgs, "ddcutil not built with support for USB connected monitors. --usb option invalid.");
       parsing_ok = false;
 #endif
    }
 
-   if (buswork >= 0) {
-      parsed_cmd->dsel->busno = buswork;
-   }
+   if (buswork >= 0)  parsed_cmd->dsel->busno = buswork;
+   if (dispwork >= 0) parsed_cmd->dsel->dispno = dispwork;
 
    if (hidwork >= 0) {
 #ifdef ENABLE_USB
       parsed_cmd->dsel->hiddev_devno = hidwork;
 #else
-      EMIT_PARSER_ERROR(errmsgs,
-            "ddcutil not built with support for USB connected monitors.  --hid option invalid.");
+      EMIT_PARSER_ERROR(errmsgs, "ddcutil not built with support for USB connected monitors. --hid option invalid.");
       parsing_ok = false;
 #endif
    }
 
-   if (dispwork >= 0) {
-      parsed_cmd->dsel->dispno = dispwork;
-   }
+   if (edidwork && !parse_edid_bytes(edidwork, parsed_cmd, errmsgs))
+      parsing_ok = false;
 
-   if (edidwork) {
-      int edid_charct = 256;
-      if (str_starts_with(edidwork, "...")) {
-         edidwork += 3;
-         edid_charct = strlen(edidwork);
-         if (edid_charct == 0 || edid_charct % 2 != 0) {
-            EMIT_PARSER_ERROR(errmsgs,  "EDID hex string with ... prefix must have even number of characters");
-            parsing_ok = false;
-         }
-      }
-      else {
-         if (strlen(edidwork) != 256) {
-            EMIT_PARSER_ERROR(errmsgs,  "EDID hex string not 256 characters");
-            parsing_ok = false;
-         }
-      }
-
-      if (parsing_ok) {
-         Byte * pba = NULL;
-         int bytect = hhs_to_byte_array(edidwork, &pba);
-         if (bytect == 0 || bytect > 128) {
-            EMIT_PARSER_ERROR(errmsgs,  "Invalid EDID hex string");
-            parsing_ok = false;
-         }
-         else {
-            parsed_cmd->dsel->edidbytes = malloc(128);
-            memcpy(parsed_cmd->dsel->edidbytes, pba, 128);
-            parsed_cmd->dsel->edidbytect = bytect;
-         }
-         free(pba);
-      }
-   }
-
-   if (mfg_id_work)
-      parsed_cmd->dsel->mfg_id = strdup(mfg_id_work);
-   if (modelwork)
-      parsed_cmd->dsel->model_name = strdup(modelwork);
-   if (snwork)
-      parsed_cmd->dsel->serial_ascii = strdup(snwork);
+   if (mfg_id_work) parsed_cmd->dsel->mfg_id = strdup(mfg_id_work);
+   if (modelwork)  parsed_cmd->dsel->model_name = strdup(modelwork);
+   if (snwork)     parsed_cmd->dsel->serial_ascii = strdup(snwork);
 
    return parsing_ok;
 }
-
 
 static bool parse_mccswork(char * mccswork, Parsed_Cmd * parsed_cmd, GPtrArray * errmsgs) {
-   bool debug = false;
-   bool arg_ok = false;
-   if (mccswork) {
-      DBGMSF(debug, "mccswork = |%s|", mccswork);
-      DDCA_MCCS_Version_Spec vspec = parse_vspec(mccswork);
-      if (!vcp_version_eq(vspec, DDCA_VSPEC_UNKNOWN)) {
-         arg_ok = vcp_version_is_valid(vspec, false);
-      }
-      if (!arg_ok) {
-         EMIT_PARSER_ERROR(errmsgs, "Invalid MCCS spec: %s", mccswork );
-         EMIT_PARSER_ERROR(errmsgs, "Valid MCCS versions are: %s", valid_vcp_versions);
-      }
-      else {
-         parsed_cmd->mccs_vspec = vspec;
-         // parsed_cmd->mccs_version_id = mccs_version_spec_to_id(vspec);
-      }
+   if (!mccswork) return false;
+   DBGMSF(parser_debug, "mccswork = |%s|", mccswork);
+   DDCA_MCCS_Version_Spec vspec = parse_vspec(mccswork);
+   if (!vcp_version_eq(vspec, DDCA_VSPEC_UNKNOWN) && vcp_version_is_valid(vspec, false)) {
+      parsed_cmd->mccs_vspec = vspec;
+      return true;
    }
-   return arg_ok;
+   EMIT_PARSER_ERROR(errmsgs, "Invalid MCCS spec: %s", mccswork);
+   EMIT_PARSER_ERROR(errmsgs, "Valid MCCS versions are: %s", valid_vcp_versions);
+   return false;
 }
 
-
-static bool parse_int_work(char * sval, int * result_loc, GPtrArray * errmsgs) {
-   bool debug = false;
-   bool ok = true;
-   DBGMSF(debug, "sval: %s", sval);
-   if (sval) {
-     ok = str_to_int(sval, result_loc, 0);
-     if (!ok)
-        EMIT_PARSER_ERROR(errmsgs,  "Invalid integer or hex number: %s", sval);
-   }
-   DBGMSF(debug, "Done.  Returning: %s. result_loc -> %d (0x%08x)",
-         sbool(ok), *result_loc, *result_loc);
-   return ok;
-}
-
-static bool parse_sleep_multiplier(
-      const char*  sval,
-      float *      result_loc,
-      GPtrArray*   errmsgs)
-{
-   bool debug = false;
-
-   bool arg_ok = false;
-   if (sval) {
-      DBGMSF(debug, "sval = |%s|", sval);
-      float multiplier = 0.0f;
-      arg_ok = str_to_float(sval, &multiplier);
-      if (arg_ok) {
-         if (multiplier < 0.0f || multiplier >= 100.0)
-            arg_ok = false;
-      }
-
-      if (arg_ok) {
-         *result_loc = multiplier;
-      }
-      else {
-         EMIT_PARSER_ERROR(errmsgs, "Invalid sleep-multiplier: %s", sval );
-      }
-   }
-   return arg_ok;
-}
-
-
-static bool parse_watch_mode(
-      const char * sval,
-      Parsed_Cmd* parsed_cmd,
-      GPtrArray* errmsgs)
-{
-   bool debug = false;
-   DBGMSF(debug,"sval=|%s|", sval);
-
-   bool ok = true;
-   if (sval) {
-      char * v2 = strdup_uc(sval);
-
-      if (     is_abbrev(v2, "POLL", 3))
-         parsed_cmd->watch_mode = Watch_Mode_Poll;
-#ifdef USE_X11
-      else if (is_abbrev(v2, "XEVENT", 3))
-         parsed_cmd->watch_mode = Watch_Mode_Xevent;
-#endif
-      else if (is_abbrev(v2, "UDEV", 3))
-         parsed_cmd->watch_mode = Watch_Mode_Udev;
-      else if (is_abbrev(v2, "DYNAMIC", 3))
-         parsed_cmd->watch_mode = Watch_Mode_Dynamic;
-
-      else {
-         EMIT_PARSER_ERROR(errmsgs, "Invalid watch-mode: %s", sval);
-         ok = false;
-      }
-      free(v2);
-   }
-   else {
+static bool parse_watch_mode(const char * sval, Parsed_Cmd* parsed_cmd, GPtrArray* errmsgs) {
+   if (!sval) {
       EMIT_PARSER_ERROR(errmsgs, "--watch-mode argument missing");
+      return false;
+   }
+   DBGMSF(parser_debug, "sval=|%s|", sval);
+   char * v2 = strdup_uc(sval);
+   bool ok = true;
+
+   if (is_abbrev(v2, "POLL", 3))      parsed_cmd->watch_mode = Watch_Mode_Poll;
+#ifdef USE_X11
+   else if (is_abbrev(v2, "XEVENT", 3)) parsed_cmd->watch_mode = Watch_Mode_Xevent;
+#endif
+   else if (is_abbrev(v2, "UDEV", 3))  parsed_cmd->watch_mode = Watch_Mode_Udev;
+   else if (is_abbrev(v2, "DYNAMIC", 3)) parsed_cmd->watch_mode = Watch_Mode_Dynamic;
+   else {
+      EMIT_PARSER_ERROR(errmsgs, "Invalid watch-mode: %s", sval);
       ok = false;
    }
+   free(v2);
    return ok;
 }
 
-static void unhide_options(GOptionEntry * options) {
-   GOptionEntry * cur = options;
-   for (;cur->long_name;  cur++) {
-      // DBGMSG("cur=%p, cur->long_name=%p - %s", cur, cur->long_name, cur->long_name);
-      cur->flags = cur->flags & ~G_OPTION_FLAG_HIDDEN;
-   }
-}
-
-
-static bool parse_trace_classes(gchar** trace_classes, Parsed_Cmd* parsed_cmd, GPtrArray* errmsgs)
-{
-#ifdef COMMA_DELIMITED_TRACE
-   if (tracework) {
-       bool saved_debug = debug;
-       debug = false;
-       if (debug)
-          DBGMSG("tracework, argument = |%s|", tracework );
-       strupper(tracework);
-       DDCA_Trace_Group traceClasses = 0x00;
-
-       Null_Terminated_String_Array pieces = strsplit(tracework, ',');
-       int ndx = 0;
-       for (; pieces[ndx] != NULL; ndx++) {
-          char * token = pieces[ndx];
-          // TODO: deal with leading or trailing whitespace
-          DBGMSG("token=|%s|", token);
-          if (streq(token, "ALL") || streq(token, "*"))
-             traceClasses = 0xff;
-          else {
-             // DBGMSG("token: |%s|", token);
-             DDCA_Trace_Group tg = trace_class_name_to_value(token);
-             // DBGMSG("tg=0x%02x", tg);
-             if (tg) {
-                traceClasses |= tg;
-             }
-             else {
-                emit_terminal_error("Invalid trace group: %s", token);
-                parsing_ok = false;
-             }
-          }
-       }
-       DBGMSG("ndx=%d", ndx);
-       DBGMSG("ntsal=%d", ntsa_length(pieces) );
-       assert(ndx == ntsa_length(pieces));
-       ntsa_free(pieces);
-
-       DBGMSG("traceClasses = 0x%02x", traceClasses);
-       parsed_cmd->traced_groups = traceClasses;
-       debug = saved_debug;
-    }
-#endif
-
+static bool parse_trace_classes(gchar** trace_classes, Parsed_Cmd* parsed_cmd, GPtrArray* errmsgs) {
+   if (!trace_classes) return true;
    bool parsing_ok = true;
-   if (trace_classes) {
-      DDCA_Trace_Group traceClasses = 0x00;
-      int ndx = 0;
-      for (;trace_classes[ndx] != NULL; ndx++) {
-         char * token = trace_classes[ndx];
-         strupper(token);
-         // DBGMSG("token=|%s|", token);
-         if (streq(token, "ALL") || streq(token, "*")) {
-            traceClasses = DDCA_TRC_ALL;   // 0xff
-         }
+   DDCA_Trace_Group traceClasses = 0x00;
+
+   for (int ndx = 0; trace_classes[ndx] != NULL; ndx++) {
+      char * token = trace_classes[ndx];
+      strupper(token);
+      if (streq(token, "ALL") || streq(token, "*")) {
+         traceClasses = DDCA_TRC_ALL;
+      } else {
+         DDCA_Trace_Group tg = trace_class_name_to_value(token);
+         if (tg) traceClasses |= tg;
          else {
-            // DBGMSG("token: |%s|", token);
-            DDCA_Trace_Group tg = trace_class_name_to_value(token);
-            // DBGMSG("tg=0x%02x", tg);
-            if (tg) {
-               traceClasses |= tg;
-            }
-            else {
-               EMIT_PARSER_ERROR(errmsgs,  "Invalid trace group: %s", token);
-               parsing_ok = false;
-            }
-        }
+            EMIT_PARSER_ERROR(errmsgs, "Invalid trace group: %s", token);
+            parsing_ok = false;
+         }
       }
-      // DBGMSG("traceClasses = 0x%02x", traceClasses);
-      parsed_cmd->traced_groups = traceClasses;
    }
+   parsed_cmd->traced_groups = traceClasses;
    return parsing_ok;
 }
 
-
-bool parse_syslog_level(
-      const char *        sval,
-      DDCA_Syslog_Level * result_loc,
-      GPtrArray *         errmsgs)
-{
-   assert(sval);
-   assert(result_loc);
-   bool debug = false;
-   bool parsing_ok = true;
-   DBGF(debug, "sval=|%s|", sval);
+bool parse_syslog_level(const char * sval, DDCA_Syslog_Level * result_loc, GPtrArray * errmsgs) {
+   assert(sval && result_loc);
+   DBGF(parser_debug, "sval=|%s|", sval);
 
    *result_loc = syslog_level_name_to_value(sval);
    if (*result_loc == DDCA_SYSLOG_NOT_SET) {
-      parsing_ok = false;
-      EMIT_PARSER_ERROR(errmsgs, "Invalid syslog level: %s", sval );
+      EMIT_PARSER_ERROR(errmsgs, "Invalid syslog level: %s", sval);
       EMIT_PARSER_ERROR(errmsgs, "Valid values are %s", valid_syslog_levels_string);
+      return false;
    }
-   if (debug)
-      printf("(%s) Returning %s, *result_loc = %d\n",
-            __func__, sbool(parsing_ok), *result_loc);
-   return parsing_ok;
+   DBGF(parser_debug, "Returning true, *result_loc = %d", *result_loc);
+   return true;
 }
 
-
 static bool parse_setvcp_args(Parsed_Cmd * parsed_cmd, GPtrArray* errmsgs) {
-   bool parsing_ok = true;
-   // for (int argpos = 0; argpos < parsed_cmd->argct; argpos+=2) {
    int argpos = 0;
-   while(argpos < parsed_cmd->argct) {
+   while (argpos < parsed_cmd->argct) {
       Parsed_Setvcp_Args psv;
-      bool feature_code_ok = any_one_byte_hex_string_to_byte_in_buf(
-                    parsed_cmd->args[argpos],
-                    &psv.feature_code);
-      if (!feature_code_ok) {
-         EMIT_PARSER_ERROR(errmsgs, "Invalid feature code: %s", parsed_cmd->args[argpos]);
-         parsing_ok = false;
-         break;
+      if (!any_one_byte_hex_string_to_byte_in_buf(parsed_cmd->args[argpos++], &psv.feature_code)) {
+         EMIT_PARSER_ERROR(errmsgs, "Invalid feature code: %s", parsed_cmd->args[argpos - 1]);
+         return false;
       }
-      argpos++;
       if (argpos >= parsed_cmd->argct) {
          EMIT_PARSER_ERROR(errmsgs, "Missing feature value");
-         parsing_ok = false;
-         break;
+         return false;
       }
       psv.feature_value_type = VALUE_TYPE_ABSOLUTE;
-      if ( streq(parsed_cmd->args[argpos], "+") || streq(parsed_cmd->args[argpos], "-") )
-      {
-         if ( streq(parsed_cmd->args[argpos], "+") )
-            psv.feature_value_type = VALUE_TYPE_RELATIVE_PLUS;
-         else
-            psv.feature_value_type = VALUE_TYPE_RELATIVE_MINUS;
-         argpos++;
+      if (streq(parsed_cmd->args[argpos], "+") || streq(parsed_cmd->args[argpos], "-")) {
+         psv.feature_value_type = streq(parsed_cmd->args[argpos++], "+") ? VALUE_TYPE_RELATIVE_PLUS : VALUE_TYPE_RELATIVE_MINUS;
          if (argpos >= parsed_cmd->argct) {
-            EMIT_PARSER_ERROR(errmsgs,  "Missing feature value");
-            parsing_ok = false;
-            break;
+            EMIT_PARSER_ERROR(errmsgs, "Missing feature value");
+            return false;
          }
       }
-      psv.feature_value = g_strdup(parsed_cmd->args[argpos]);
+      psv.feature_value = g_strdup(parsed_cmd->args[argpos++]);
       g_array_append_val(parsed_cmd->setvcp_values, psv);
-      argpos++;
    }
-   return parsing_ok;
+   return true;
 }
 
 static bool parse_discard_args(Parsed_Cmd * parsed_cmd, GPtrArray* errmsgs) {
-   bool parsing_ok = true;
    assert(parsed_cmd->argct == 1 || parsed_cmd->argct == 2);
    strupper(parsed_cmd->args[0]);
    if (parsed_cmd->argct == 2)
       strupper(parsed_cmd->args[1]);
 
+   bool parsing_ok = true;
    if (parsed_cmd->argct == 1) {
-      if ( is_abbrev(parsed_cmd->args[0], "CACHES", 5) )
-         parsed_cmd->discarded_cache_types = ALL_CACHES;
-      else
-         parsing_ok = false;
-   }
-
-   else {
-      if ( !is_abbrev(parsed_cmd->args[1], "CACHES", 5) ) {
-         parsing_ok = false;
-      }
+      if (is_abbrev(parsed_cmd->args[0], "CACHES", 5)) parsed_cmd->discarded_cache_types = ALL_CACHES;
+      else parsing_ok = false;
+   } else {
+      if (!is_abbrev(parsed_cmd->args[1], "CACHES", 5)) parsing_ok = false;
       else {
-         if (is_abbrev(parsed_cmd->args[0], "CAPABILITIES", 3) )
-            parsed_cmd->discarded_cache_types = CAPABILITIES_CACHE;
-#ifdef REMOVED
-         else if (is_abbrev(parsed_cmd->args[0], "DISPLAYS", 3) )
-            parsed_cmd->cache_types = DISPLAYS_CACHE;
-#endif
-         else if (is_abbrev(parsed_cmd->args[0], "DSA", 3) )
-            parsed_cmd->discarded_cache_types = DSA2_CACHE;
-         else if (is_abbrev(parsed_cmd->args[0], "ALL", 3) )
-            parsed_cmd->discarded_cache_types = ALL_CACHES;
-         else
-            parsing_ok = false;
+         if (is_abbrev(parsed_cmd->args[0], "CAPABILITIES", 3))      parsed_cmd->discarded_cache_types = CAPABILITIES_CACHE;
+         else if (is_abbrev(parsed_cmd->args[0], "DSA", 3))          parsed_cmd->discarded_cache_types = DSA2_CACHE;
+         else if (is_abbrev(parsed_cmd->args[0], "ALL", 3))          parsed_cmd->discarded_cache_types = ALL_CACHES;
+         else parsing_ok = false;
       }
    }
 
    if (!parsing_ok) {
-      char * s = g_strdup_printf("%s %s",
-                           parsed_cmd->args[0],
-                           (parsed_cmd->argct > 1) ? parsed_cmd->args[1] : "");
+      char * s = g_strdup_printf("%s %s", parsed_cmd->args[0], (parsed_cmd->argct > 1) ? parsed_cmd->args[1] : "");
       EMIT_PARSER_ERROR(errmsgs, "Unrecognized DISCARD argument(s): %s", s);
       g_free(s);
    }
-
    return parsing_ok;
 }
 
-
 static void report_ddcutil_build_info(void) {
-      printf("Built %s at %s\n", BUILD_DATE, BUILD_TIME);
+   printf("Built %s at %s\n", BUILD_DATE, BUILD_TIME);
 #ifdef ENABLE_USB
-      printf("Built with support for displays using USB for MCCS communication.\n");
+   printf("Built with support for displays using USB for MCCS communication.\n");
 #else
-      printf("Built without support for displays using USB for MCCS communication.\n");
+   printf("Built without support for displays using USB for MCCS communication.\n");
 #endif
 #ifdef ENABLE_FAILSIM
-      printf("Built with function failure simulation.\n");
+   printf("Built with function failure simulation.\n");
 #else
-      printf("Built without function failure simulation.\n");
+   printf("Built without function failure simulation.\n");
 #endif
 #ifdef USE_LIBDRM
-      printf("Built with libdrm services.\n");
+   printf("Built with libdrm services.\n");
 #else
-      printf("Built without libdrm services.\n");
+   printf("Built without libdrm services.\n");
 #endif
-      puts("");
+   puts("");
 }
 
-/* Primary parsing function
- *
- * \param   argc         number of command line arguments
- * \param   argv         array of pointers to command line arguments
- * \param   parser_mode  indicate whether called for ddcutil or libddcutil
- * \param   errmsgs      if non-null collect error messages, do not write to terminal
- * \return  pointer to newly allocated Parsed_Cmd struct if parsing successful
- *          NULL if execution should be terminated
- */
+/* ==========================================================================
+ * Static Option Tables & Parser Context
+ * ========================================================================== */
+
+static GOptionContext *
+create_parser_context(GOptionGroup *all_options, bool preparse_verbose, bool preparse_terse)
+{
+   GOptionContext *context = g_option_context_new("- DDC query and manipulation");
+   g_option_context_set_main_group(context, all_options);
+
+   char *help_summary = NULL;
+   if (preparse_verbose) {
+      char *cmd_args_help = assemble_command_argument_help();
+      const char *pieces[] = {commands_list_help, "\n", cmd_args_help};
+      help_summary = strjoin(pieces, 3, NULL);
+      free(cmd_args_help);
+   } else {
+      help_summary = g_strdup(commands_list_help);
+   }
+
+   char *help_description = NULL;
+   if (preparse_verbose) {
+      const char *pieces[] = {
+         monitor_selection_option_help,
+         tracing_multiple_call_option_help, "\n",
+         trcfunc_multiple_call_option_help, "\n",
+         trcfile_multiple_call_option_help, "\n",
+         stats_multiple_call_option_help, "\n",
+         maxtries_option_help,
+         NULL
+      };
+      help_description = strjoin(pieces, -1, NULL);
+   } else if (!preparse_terse) {
+      help_description = g_strdup("For detailed help, use option \"--verbose\"\n"
+                                  "To see all options, use option \"--hh\"");
+   }
+
+   g_option_context_set_summary(context, help_summary);
+   free(help_summary);
+
+   g_option_context_set_description(context, help_description);
+   free(help_description);
+
+   g_option_context_set_help_enabled(context, true);
+   return context;
+}
+
+static bool
+apply_generic_debug_flags(Parsed_Cmd *parsed_cmd, Parser_Work_Context *ctx, GPtrArray *errmsgs)
+{
+   bool ok = true;
+   int *i_targets[16] = {
+      &parsed_cmd->i1,  &parsed_cmd->i2,  &parsed_cmd->i3,  &parsed_cmd->i4,
+      &parsed_cmd->i5,  &parsed_cmd->i6,  &parsed_cmd->i7,  &parsed_cmd->i8,
+      &parsed_cmd->i9,  &parsed_cmd->i10, &parsed_cmd->i11, &parsed_cmd->i12,
+      &parsed_cmd->i13, &parsed_cmd->i14, &parsed_cmd->i15, &parsed_cmd->i16
+   };
+
+   for (int i = 0; i < 16; i++) {
+      if (ctx->i_works[i]) {
+         bool p_ok = parse_int_work(ctx->i_works[i], i_targets[i], errmsgs);
+         if (p_ok) parsed_cmd->flags2 |= I_FLAG2_MASKS[i];
+         ok &= p_ok;
+         free(ctx->i_works[i]);
+         ctx->i_works[i] = NULL;
+      }
+   }
+
+   for (int i = 0; i < 32; i++) {
+      if (ctx->f_flags[i]) parsed_cmd->flags2 |= F_FLAG2_MASKS[i];
+   }
+
+   return ok;
+}
+
+/* ==========================================================================
+ * Low-CCN Subcommand Validators
+ * ========================================================================== */
+
+static bool validate_subcommand_lookup(Parsed_Cmd *parsed_cmd, char **cmd_and_args, Cmd_Desc **out_cmdInfo, GPtrArray *errmsgs) {
+   char *cmd = cmd_and_args[0];
+   Cmd_Desc *cmdInfo = find_command(cmd);
+   if (cmdInfo == NULL) {
+      EMIT_PARSER_ERROR(errmsgs, "Unrecognized ddcutil command: %s", cmd);
+      return false;
+   }
+   *out_cmdInfo = cmdInfo;
+   parsed_cmd->cmd_id = cmdInfo->cmd_id;
+   return true;
+}
+
+static bool validate_subcommand_arguments_count(Parsed_Cmd *parsed_cmd, char **cmd_and_args, Cmd_Desc *cmdInfo, GPtrArray *errmsgs) {
+   int min_arg_ct = cmdInfo->min_arg_ct;
+   int max_arg_ct = cmdInfo->max_arg_ct;
+   int argctr = 1;
+
+   while (cmd_and_args[argctr] != NULL) {
+      if (argctr > max_arg_ct) {
+         EMIT_PARSER_ERROR(errmsgs, "Too many arguments");
+         return false;
+      }
+      parsed_cmd->args[argctr - 1] = g_strdup(cmd_and_args[argctr]);
+      argctr++;
+   }
+   parsed_cmd->argct = argctr - 1;
+
+   if (argctr <= min_arg_ct) {
+      EMIT_PARSER_ERROR(errmsgs, "Missing argument(s)");
+      return false;
+   }
+   return true;
+}
+
+static bool validate_subcommand_semantics(Parsed_Cmd *parsed_cmd, Cmd_Desc *cmdInfo, GPtrArray *errmsgs) {
+   bool parsing_ok = true;
+   if ((parsed_cmd->cmd_id == CMDID_VCPINFO || parsed_cmd->cmd_id == CMDID_GETVCP) &&
+       !(parsed_cmd->fref = parse_feature_ids_or_subset(parsed_cmd->cmd_id, parsed_cmd->args, parsed_cmd->argct))) {
+      char *feature_str = strjoin((const char **)parsed_cmd->args, parsed_cmd->argct, " ");
+      EMIT_PARSER_ERROR(errmsgs, "Invalid feature code(s) or subset: %s", feature_str);
+      free(feature_str);
+      parsing_ok = false;
+   }
+
+   if (parsed_cmd->cmd_id == CMDID_VCPINFO)
+      parsed_cmd->flags &= ~CMD_FLAG_NOTABLE;
+
+   if (parsed_cmd->cmd_id == CMDID_DISCARD_CACHE && !parse_discard_args(parsed_cmd, errmsgs))
+      parsing_ok = false;
+
+   if (parsed_cmd->cmd_id == CMDID_GETVCP && (parsed_cmd->flags & CMD_FLAG_WO_ONLY)) {
+      fprintf(stdout, "Ignoring option --wo-only\n");
+      parsed_cmd->flags &= ~CMD_FLAG_WO_ONLY;
+   }
+
+   if (parsed_cmd->cmd_id == CMDID_SETVCP && !parse_setvcp_args(parsed_cmd, errmsgs))
+      parsing_ok = false;
+
+   if (!dsel_is_empty(parsed_cmd->dsel) && !(cmdInfo->supported_options & Option_Explicit_Display)) {
+      EMIT_PARSER_ERROR(errmsgs, "%s does not support explicit display option\n", cmdInfo->cmd_name);
+      parsing_ok = false;
+   }
+   return parsing_ok;
+}
+
+static bool validate_subcommand_args(Parsed_Cmd *parsed_cmd, char **cmd_and_args, GPtrArray *errmsgs) {
+   Cmd_Desc *cmdInfo = NULL;
+   if (!validate_subcommand_lookup(parsed_cmd, cmd_and_args, &cmdInfo, errmsgs)) return false;
+   if (!validate_subcommand_arguments_count(parsed_cmd, cmd_and_args, cmdInfo, errmsgs)) return false;
+   return validate_subcommand_semantics(parsed_cmd, cmdInfo, errmsgs);
+}
+
+static void unhide_options(GOptionEntry * options) {
+   for (GOptionEntry * cur = options; cur->long_name; cur++) {
+      cur->flags &= ~G_OPTION_FLAG_HIDDEN;
+   }
+}
+
+/* ==========================================================================
+ * Low-CCN Option Validators
+ * ========================================================================== */
+
+static void assign_cmd_flags(Parsed_Cmd *parsed_cmd, Parser_Work_Context *ctx) {
+   bool verify_flag = ctx->verify_set ? true : (ctx->noverify_set ? false : DEFAULT_SETVCP_VERIFY);
+
+#define SET_CMDFLAG(_bit, _flag) do { if (_flag) parsed_cmd->flags |= _bit; } while(0)
+#define SET_CLR_CMDFLAG(_bit, _flag) do { if (_flag) parsed_cmd->flags |= _bit; else parsed_cmd->flags &= ~_bit; } while(0)
+
+   SET_CMDFLAG(CMD_FLAG_VERBOSE_STATS,     verbose_stats);
+   SET_CMDFLAG(CMD_FLAG_INTERNAL_STATS,    internal_stats);
+   SET_CMDFLAG(CMD_FLAG_DDCDATA,           ctx->ddc_flag);
+   SET_CMDFLAG(CMD_FLAG_FORCE_SLAVE_ADDR,  ctx->force_slave_flag);
+   SET_CMDFLAG(CMD_FLAG_TIMESTAMP_TRACE,   ctx->timestamp_trace_flag);
+   SET_CMDFLAG(CMD_FLAG_WALLTIME_TRACE,    ctx->wall_timestamp_trace_flag);
+   SET_CMDFLAG(CMD_FLAG_THREAD_ID_TRACE,   ctx->thread_id_trace_flag);
+   SET_CMDFLAG(CMD_FLAG_PROCESS_ID_TRACE,  ctx->process_id_trace_flag);
+   SET_CMDFLAG(CMD_FLAG_VERIFY,            verify_flag);
+   SET_CMDFLAG(CMD_FLAG_REPORT_FREED_EXCP, ctx->report_freed_excp_flag);
+   SET_CMDFLAG(CMD_FLAG_NOTABLE,           ctx->notable_flag);
+   SET_CMDFLAG(CMD_FLAG_SHOW_UNSUPPORTED,  ctx->show_unsupported_flag);
+   SET_CMDFLAG(CMD_FLAG_RW_ONLY,           ctx->rw_only);
+   SET_CMDFLAG(CMD_FLAG_RO_ONLY,           ctx->ro_only);
+   SET_CMDFLAG(CMD_FLAG_WO_ONLY,           ctx->wo_only);
+   SET_CMDFLAG(CMD_FLAG_FORCE_UNRECOGNIZED_VCP_CODE, ctx->allow_unrecognized_feature_flag);
+   SET_CLR_CMDFLAG(CMD_FLAG_ENABLE_UDF,    ctx->enable_udf);
+#ifdef ENABLE_USB
+   SET_CMDFLAG(CMD_FLAG_ENABLE_USB,        ctx->enable_usb);
+#endif
+   SET_CMDFLAG(CMD_FLAG_EDP_ALWAYS_LAPTOP, ctx->edp_always_laptop_flag);
+   SET_CMDFLAG(CMD_FLAG_DSA2,              ctx->enable_dsa2);
+   SET_CMDFLAG(CMD_FLAG_DEFER_SLEEPS,      ctx->deferred_sleep_flag);
+#ifdef WATCH_DISPLAYS
+   SET_CMDFLAG(CMD_FLAG_WATCH_DISPLAY_EVENTS, ctx->enable_watch_displays);
+#endif
+   SET_CMDFLAG(CMD_FLAG_DISABLE_API,       ctx->disable_api_flag);
+   SET_CMDFLAG(CMD_FLAG_X52_NO_FIFO,       ctx->x52_no_fifo_flag);
+   SET_CMDFLAG(CMD_FLAG_SHOW_SETTINGS,     ctx->show_settings_flag);
+   SET_CMDFLAG(CMD_FLAG_I2C_IO_FILEIO,     ctx->i2c_io_fileio_flag);
+   SET_CMDFLAG(CMD_FLAG_I2C_IO_IOCTL,      ctx->i2c_io_ioctl_flag);
+   SET_CMDFLAG(CMD_FLAG_QUICK,             ctx->quick_flag);
+   SET_CMDFLAG(CMD_FLAG_MOCK,              ctx->mock_data_flag);
+   SET_CMDFLAG(CMD_FLAG_PROFILE_API,       ctx->profile_api_flag);
+   SET_CMDFLAG(CMD_FLAG_TRACE_TO_SYSLOG_ONLY, ctx->trace_to_syslog_only_flag);
+   SET_CMDFLAG(CMD_FLAG_TRACE_TO_SYSLOG,   ctx->trace_to_syslog_flag);
+   SET_CMDFLAG(CMD_FLAG_STATS_TO_SYSLOG,   ctx->stats_to_syslog_only_flag);
+   SET_CMDFLAG(CMD_FLAG_NULL_MSG_INDICATES_UNSUPPORTED_FEATURE, ctx->null_msg_for_unsupported_flag);
+   SET_CMDFLAG(CMD_FLAG_HEURISTIC_UNSUPPORTED_FEATURES, ctx->enable_heuristic_unsupported_flag);
+   SET_CMDFLAG(CMD_FLAG_SKIP_DDC_CHECKS,   ctx->skip_ddc_checks_flag);
+   SET_CMDFLAG(CMD_FLAG_FLOCK,             ctx->enable_flock);
+   SET_CMDFLAG(CMD_FLAG_ENABLE_TRACED_FUNCTION_STACK, ctx->enable_tfs);
+   SET_CMDFLAG(CMD_FLAG_TRACED_FUNCTION_STACK_ERRORS_FATAL, ctx->traced_function_stack_errors_fatal_flag);
+
+   SET_CLR_CMDFLAG(CMD_FLAG_TRY_GET_EDID_FROM_SYSFS,    ctx->try_get_edid_sysfs);
+   SET_CLR_CMDFLAG(CMD_FLAG_ENABLE_CACHED_CAPABILITIES, ctx->enable_cc);
+   SET_CLR_CMDFLAG(CMD_FLAG_ENABLE_CACHED_DISPLAYS,     ctx->enable_cd);
+
+#undef SET_CMDFLAG
+#undef SET_CLR_CMDFLAG
+}
+
+static void validate_deprecated_options(Parser_Work_Context *ctx, GPtrArray *errmsgs) {
+   if (ctx->reduce_sleeps) EMIT_PARSER_ERROR(errmsgs, "Deprecated option ignored: --enable-sleep-less, --disable-sleep-less, etc.");
+   if (ctx->timeout_i2c)    EMIT_PARSER_ERROR(errmsgs, "Deprecated option ignored: --timeout-i2c-io");
+   if (ctx->force) {
+      EMIT_PARSER_ERROR(errmsgs, "Deprecated option --force: Use --permit-unknown-feature");
+      ctx->allow_unrecognized_feature_flag = ctx->force;
+   }
+   if (ctx->enable_cd) EMIT_PARSER_ERROR(errmsgs, "Warning: Experimental display information caching enabled");
+   if (ctx->async) {
+      EMIT_PARSER_ERROR(errmsgs, "Deprecated option ignored: --async.");
+      EMIT_PARSER_ERROR(errmsgs, "Use --i2c-bus-checks-async-min (experimental) or --ddc-checks-async-min");
+   }
+}
+
+static bool validate_mutually_exclusive_options(Parser_Work_Context *ctx, GPtrArray *errmsgs) {
+   bool ok = true;
+   int rwo_flag_ct = (ctx->rw_only ? 1 : 0) + (ctx->ro_only ? 1 : 0) + (ctx->wo_only ? 1 : 0);
+   if (rwo_flag_ct > 1) {
+      EMIT_PARSER_ERROR(errmsgs, "Options -rw-only, --ro-only, --wo-only are mutually exclusive");
+      ok = false;
+   }
+
+   if (ctx->verify_set && ctx->noverify_set) {
+      EMIT_PARSER_ERROR(errmsgs, "Both --verify and --noverify specified");
+      ok = false;
+   }
+   return ok;
+}
+
+static bool validate_libddcutil_exclusive_options(Parsed_Cmd *parsed_cmd, Parser_Work_Context *ctx, Execution_Mode parser_mode, GPtrArray *errmsgs) {
+   bool ok = true;
+   if (parser_mode == MODE_LIBDDCUTIL) return ok;
+
+   if (parsed_cmd->traced_api_calls)  { EMIT_PARSER_ERROR(errmsgs, "libddcutil only option: --trcapi"); ok = false; }
+   if (ctx->profile_api_flag)          { EMIT_PARSER_ERROR(errmsgs, "libddcutil only option: --profile-api"); ok = false; }
+   if (parsed_cmd->trace_destination) { EMIT_PARSER_ERROR(errmsgs, "libddcutil only option: --libddcutil-trace-file"); ok = false; }
+#ifdef WATCH_DISPLAYS
+   if (!ctx->enable_watch_displays)    { EMIT_PARSER_ERROR(errmsgs, "libddcutil only option: --disable-watch-displays"); ok = false; }
+#endif
+   if (ctx->disable_api_flag)          { EMIT_PARSER_ERROR(errmsgs, "libddcutil only option: --disable-api"); ok = false; }
+
+   return ok;
+}
+
+static bool validate_parsed_options(Parsed_Cmd *parsed_cmd, Parser_Work_Context *ctx, Execution_Mode parser_mode, GPtrArray *errmsgs) {
+   validate_deprecated_options(ctx, errmsgs);
+
+   bool ok = validate_mutually_exclusive_options(ctx, errmsgs);
+
+   if (parsed_cmd->backtraced_functions && !ctx->enable_tfs) {
+      EMIT_PARSER_ERROR(errmsgs, "Option --trcback forces --enable-traced-function-stack");
+      ctx->enable_tfs = true;
+   }
+
+   ok &= validate_libddcutil_exclusive_options(parsed_cmd, ctx, parser_mode, errmsgs);
+   return ok;
+}
+
+/* ==========================================================================
+ * Low-CCN Parameter Processors
+ * ========================================================================== */
+
+static bool process_numeric_and_string_parms(Parsed_Cmd *parsed_cmd, Parser_Work_Context *ctx, DDCA_Syslog_Level *parsed_syslog_level, GPtrArray *errmsgs) {
+   bool ok = true;
+   if (ctx->maxtry) { ok &= parse_maxtrywork(ctx->maxtry, parsed_cmd, errmsgs); FREE(ctx->maxtry); }
+   if (ctx->mccs)   { ok &= parse_mccswork(ctx->mccs, parsed_cmd, errmsgs); FREE(ctx->mccs); }
+
+   if (ctx->syslog) {
+      DDCA_Syslog_Level level;
+      if (parse_syslog_level(ctx->syslog, &level, errmsgs)) *parsed_syslog_level = level;
+      else ok = false;
+      FREE(ctx->syslog);
+   }
+
+   if (ctx->i2c_src_addr) {
+      int ival;
+      if (parse_int_work(ctx->i2c_src_addr, &ival, errmsgs) && ival >= 0 && ival <= 255) {
+         parsed_cmd->flags |= CMD_FLAG_EXPLICIT_I2C_SOURCE_ADDR;
+         parsed_cmd->explicit_i2c_source_addr = (uint8_t)ival;
+      } else {
+         if (ctx->i2c_src_addr) EMIT_PARSER_ERROR(errmsgs, "Source address must be a single byte value");
+         ok = false;
+      }
+      FREE(ctx->i2c_src_addr);
+   }
+
+   if (ctx->sleep_mult) {
+      float multiplier = 0.0f;
+      if (parse_sleep_multiplier(ctx->sleep_mult, &multiplier, errmsgs)) {
+         parsed_cmd->sleep_multiplier = multiplier;
+         parsed_cmd->flags |= CMD_FLAG_EXPLICIT_SLEEP_MULTIPLIER;
+      } else ok = false;
+      FREE(ctx->sleep_mult);
+   }
+
+   if (ctx->min_dyn_sleep) {
+      ok &= parse_sleep_multiplier(ctx->min_dyn_sleep, &parsed_cmd->min_dynamic_multiplier, errmsgs);
+      FREE(ctx->min_dyn_sleep);
+   }
+   return ok;
+}
+
+static bool process_cache_and_failsim_parms(Parser_Work_Context *ctx, Parsed_Cmd *parsed_cmd, GPtrArray *errmsgs) {
+   bool ok = true;
+   if (discarded_caches_work) {
+      parsed_cmd->discarded_cache_types = discarded_caches_work;
+      parsed_cmd->flags |= CMD_FLAG_DISCARD_CACHES;
+   }
+   if (ctx->discard_cached_capabilities_flag) {
+      parsed_cmd->discarded_cache_types |= CAPABILITIES_CACHE;
+      parsed_cmd->flags |= CMD_FLAG_DISCARD_CACHES;
+   }
+   if (ctx->discard_dsa_cache_flag) {
+      parsed_cmd->discarded_cache_types |= DSA2_CACHE;
+      parsed_cmd->flags |= CMD_FLAG_DISCARD_CACHES;
+   }
+
+   if (ctx->failsim_fn) {
+#ifdef ENABLE_FAILSIM
+      parsed_cmd->flags |= CMD_FLAG_ENABLE_FAILSIM;
+      parsed_cmd->failsim_control_fn = ctx->failsim_fn;
+#else
+      EMIT_PARSER_ERROR(errmsgs, "ddcutil not built with failure simulation support. --failsim option invalid.");
+      ok = false;
+#endif
+   }
+   return ok;
+}
+
+static bool process_float_and_usb_parms(Parser_Work_Context *ctx, Parsed_Cmd *parsed_cmd, GPtrArray *errmsgs) {
+   bool ok = true;
+   if (ctx->fl1) {
+      bool fl_ok = str_to_float(ctx->fl1, &parsed_cmd->fl1);
+      if (fl_ok) parsed_cmd->flags2 |= CMD_FLAG2_FL1_SET;
+      else EMIT_PARSER_ERROR(errmsgs, "Invalid floating point number: %s", ctx->fl1);
+      ok &= fl_ok;
+      FREE(ctx->fl1);
+   }
+
+   if (ctx->fl2) {
+      bool fl_ok = str_to_float(ctx->fl2, &parsed_cmd->fl2);
+      if (fl_ok) parsed_cmd->flags2 |= CMD_FLAG2_FL2_SET;
+      else EMIT_PARSER_ERROR(errmsgs, "Invalid floating point number: %s", ctx->fl2);
+      ok &= fl_ok;
+      FREE(ctx->fl2);
+   }
+
+#ifdef ENABLE_USB
+   if (ctx->ignored_vid_pid) {
+      int ndx = 0;
+      for (char * cur = ctx->ignored_vid_pid[ndx]; cur && ndx < 10; cur = ctx->ignored_vid_pid[++ndx]) {
+         uint16_t vid, pid;
+         if (!parse_colon_separated_vid_pid(cur, &vid, &pid)) {
+            EMIT_PARSER_ERROR(errmsgs, "Invalid vid:pid value: %s", cur);
+            ok = false;
+         } else if (parsed_cmd->ignored_usb_vid_pid_ct < IGNORED_VID_PID_MAX) {
+            parsed_cmd->ignored_usb_vid_pids[parsed_cmd->ignored_usb_vid_pid_ct++] = (vid << 16) | pid;
+         } else {
+            EMIT_PARSER_ERROR(errmsgs, "Too many ignore-usb-vid-pid values");
+            ok = false;
+         }
+      }
+      ntsa_free(ctx->ignored_vid_pid, true);
+   }
+#endif
+   return ok;
+}
+
+static bool process_parsed_values(Parsed_Cmd *parsed_cmd, Parser_Work_Context *ctx, DDCA_Syslog_Level *parsed_syslog_level, GPtrArray *errmsgs) {
+   bool ok = process_cache_and_failsim_parms(ctx, parsed_cmd, errmsgs);
+
+   ok &= parse_display_identifier(parsed_cmd, errmsgs, ctx->dispwork, ctx->buswork, ctx->hidwork, usbwork, ctx->edidwork, ctx->mfg_id_work, ctx->modelwork, ctx->snwork);
+   FREE(usbwork); FREE(ctx->edidwork); FREE(ctx->mfg_id_work); FREE(ctx->modelwork); FREE(ctx->snwork);
+
+   ok &= process_numeric_and_string_parms(parsed_cmd, ctx, parsed_syslog_level, errmsgs);
+   ok &= process_float_and_usb_parms(ctx, parsed_cmd, errmsgs);
+
+   if (ctx->watch_mode) {
+      ok &= parse_watch_mode(ctx->watch_mode, parsed_cmd, errmsgs);
+      FREE(ctx->watch_mode);
+   } else {
+      parsed_cmd->watch_mode = DEFAULT_WATCH_MODE;
+   }
+
+   if (ctx->edid_read_size_work != -1 && ctx->edid_read_size_work != 128 && ctx->edid_read_size_work != 0 && ctx->edid_read_size_work != 256) {
+      EMIT_PARSER_ERROR(errmsgs, "Invalid EDID read size: %d", ctx->edid_read_size_work);
+      ok = false;
+   } else {
+      parsed_cmd->edid_read_size = ctx->edid_read_size_work;
+   }
+
+   return ok;
+}
+
+/* ==========================================================================
+ * Static GOption Entry Definitions & Context Builders
+ * ========================================================================== */
+
+static GOptionEntry preparser_options[] = {
+   {"hh", '\0', 0, G_OPTION_ARG_NONE, NULL, "Show hidden options", NULL},
+   {.long_name = NULL},
+};
+
+static GOptionEntry initial_options[] = {
+   {"verbose", 'v', G_OPTION_FLAG_NO_ARG, G_OPTION_ARG_CALLBACK, output_arg_func, "Show extended detail", NULL},
+   {"terse",   't', G_OPTION_FLAG_NO_ARG, G_OPTION_ARG_CALLBACK, output_arg_func, "Show brief detail", NULL},
+   {"brief",  '\0', G_OPTION_FLAG_NO_ARG, G_OPTION_ARG_CALLBACK, output_arg_func, "Show brief detail", NULL},
+   {"vv",     '\0', G_OPTION_FLAG_NO_ARG | G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_CALLBACK, output_arg_func, "Show extra verbose detail", NULL},
+   {"very-verbose", '\0', G_OPTION_FLAG_NO_ARG | G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_CALLBACK, output_arg_func, "Show extra verbose detail", NULL},
+   {"settings",'\0', 0, G_OPTION_ARG_NONE, NULL, "Show current settings", NULL},
+   {"version", 'V', 0, G_OPTION_ARG_NONE, NULL, "Show ddcutil version", NULL},
+   {"noconfig",'\0', 0, G_OPTION_ARG_NONE, NULL, "Do not process configuration file", NULL},
+   {.long_name = NULL},
+};
+
+static GOptionEntry ddcutil_only_options[] = {
+   {"display", 'd',  0, G_OPTION_ARG_INT,    NULL, "Display number", "number"},
+   {"dis",    '\0',  0, G_OPTION_ARG_INT,    NULL, "Display number", "number"},
+   {"bus",     'b',  0, G_OPTION_ARG_INT,    NULL, "I2C bus number", "busnum"},
+   {"hiddev", '\0',  0, G_OPTION_ARG_INT,    NULL, "hiddev device number", "number"},
+   {"usb",     'u',  0, G_OPTION_ARG_STRING, &usbwork, "USB bus and device numbers", "busnum.devicenum"},
+   {"mfg",     'g',  0, G_OPTION_ARG_STRING, NULL, "Monitor manufacturer code", "mfg_id"},
+   {"model",   'l',  0, G_OPTION_ARG_STRING, NULL, "Monitor model", "model name"},
+   {"sn",      'n',  0, G_OPTION_ARG_STRING, NULL, "Monitor serial number", "serial number"},
+   {"edid",    'e',  0, G_OPTION_ARG_STRING, NULL, "Monitor EDID", "256 char hex string"},
+   {"show-unsupported", 'U', 0, G_OPTION_ARG_NONE, NULL, "Report unsupported features", NULL},
+   {"notable", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Exclude table type feature codes", NULL},
+   {"no-table",'\0', 0, G_OPTION_ARG_NONE, NULL, "Exclude table type feature codes", NULL},
+   {"show-table",'\0', G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, NULL, "Report table type feature codes", NULL},
+   {"rw",      '\0', 0, G_OPTION_ARG_NONE, NULL, "Include only RW features", NULL},
+   {"ro",      '\0', 0, G_OPTION_ARG_NONE, NULL, "Include only RO features", NULL},
+   {"wo",      '\0', 0, G_OPTION_ARG_NONE, NULL, "Include only WO features", NULL},
+   {NULL, '\0', 0, 0, NULL, NULL, NULL},
+};
+
+static GOptionEntry common_options[] = {
+   {"ddc",     '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Report DDC protocol and data errors", NULL},
+   {"ddcdata", '\0', 0, G_OPTION_ARG_NONE, NULL, "Report DDC protocol and data errors", NULL},
+   {"stats",   's', G_OPTION_FLAG_OPTIONAL_ARG, G_OPTION_ARG_CALLBACK, stats_arg_func, "Show performance statistics", "stats type"},
+   {"vstats",  '\0', G_OPTION_FLAG_OPTIONAL_ARG, G_OPTION_ARG_CALLBACK, stats_arg_func, "Show detailed performance statistics", "stats type"},
+   {"istats",  '\0', G_OPTION_FLAG_OPTIONAL_ARG, G_OPTION_ARG_CALLBACK, stats_arg_func, "Show detailed and internal performance statistics", "stats type"},
+   {"profile-api",'\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Profile API calls", NULL},
+   {"syslog",  '\0', 0, G_OPTION_ARG_STRING, NULL, "System log level", NULL},
+   {"enable-capabilities-cache", '\0', 0, G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"disable-capabilities-cache", '\0', G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"enable-displays-cache", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"disable-displays-cache", '\0', G_OPTION_FLAG_REVERSE|G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"sleep-multiplier", '\0', 0, G_OPTION_ARG_STRING, NULL, "Multiplication factor for DDC sleeps", "number"},
+   {"enable-dynamic-sleep", '\0', 0, G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"disable-dynamic-sleep", '\0', G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"min-dynamic-multiplier", '\0', 0, G_OPTION_ARG_STRING, NULL, "Lowest allowed dynamic sleep multiplier", "number"},
+   {"async",   '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Enable asynchronous display detection (deprecated)", NULL},
+   {"i2c-bus-checks-async-min",'\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_INT, NULL, NULL, NULL},
+   {"ddc-checks-async-min",    '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_INT, NULL, NULL, NULL},
+   {"skip-ddc-checks",'\0', 0, G_OPTION_ARG_NONE, NULL, "Skip initial DDC checks", NULL},
+   {"lazy-sleep",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Delay sleeps if possible", NULL},
+   {"less-sleep" , '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Deprecated", NULL},
+   {"discard-cache", '\0', G_OPTION_FLAG_OPTIONAL_ARG, G_OPTION_ARG_CALLBACK, discard_cache_arg_func, "Discard performance caches", "cache type"},
+   {"discard-capabilities-cache", '\0', 0, G_OPTION_ARG_NONE, NULL, "Discard capabilities cache", NULL},
+   {"discard-dynamic-sleep-cache", '\0', 0, G_OPTION_ARG_NONE, NULL, "Discard dynamic sleep cache", NULL},
+   {"maxtries",         '\0', 0, G_OPTION_ARG_STRING, NULL, "Max try adjustment", "comma separated list"},
+   {"verify",           '\0', 0, G_OPTION_ARG_NONE,   NULL, "Verify setvcp value", NULL},
+   {"noverify",         '\0', 0, G_OPTION_ARG_NONE,   NULL, "Do not verify setvcp value", NULL},
+   {"mccs",             '\0', 0, G_OPTION_ARG_STRING, NULL, "Tailor feature handling to MCCS version", "major.minor"},
+   {"enable-udf",       '\0', 0, G_OPTION_ARG_NONE,   NULL, NULL, NULL},
+   {"disable-udf",      '\0', G_OPTION_FLAG_REVERSE,  G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"enable-heuristic-unsupported", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"disable-heuristic-unsupported", '\0', G_OPTION_FLAG_REVERSE|G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"enable-flock",     '\0', 0, G_OPTION_ARG_NONE,   NULL, NULL, NULL},
+   {"disable-flock",    '\0', G_OPTION_FLAG_REVERSE,  G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"enable-try-get-edid-from-sysfs", '\0', 0, G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"disable-try-get-edid-from-sysfs", '\0', G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, NULL, NULL, NULL},
+#ifdef WATCH_DISPLAYS
+   {"disable-watch-displays", '\0', G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, NULL, "Do not watch for display change events", NULL},
+   {"watch-mode", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "How to watch for display changes", NULL},
+#ifdef USE_X11
+   {"xevent-watch-loop-millisec", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_INT, NULL, "Loop delay for mode XEVENT", "milliseconds"},
+#endif
+   {"poll-watch-loop-millisec", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_INT, NULL, "Loop delay for mode POLL", "milliseconds"},
+#endif
+   {"disable-api", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Completely disable API", NULL},
+#ifdef ENABLE_USB
+   {"enable-usb",  '\0', G_OPTION_FLAG_NONE, G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"disable-usb", '\0', G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"edp-ambiguous", '\0', G_OPTION_FLAG_HIDDEN | G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"ignore-usb-vid-pid", '\0', 0, G_OPTION_ARG_STRING_ARRAY, NULL, "USB device to ignore", "vid:pid"},
+   {"ignore-hiddev", '\0', 0, G_OPTION_ARG_CALLBACK, ignored_hiddev_arg_func, "USB device to ignore", "hiddev number"},
+#endif
+   {"ignore-bus",    '\0', 0, G_OPTION_ARG_CALLBACK, ignored_busno_arg_func, "I2C bus to ignore", "bus number"},
+   {"disable-ddc",   '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING_ARRAY, NULL, "Disable DDC for monitor", "monitor model id"},
+   {"ignore-mmid",   '\0', 0, G_OPTION_ARG_STRING_ARRAY, NULL, "Disable DDC for monitor", "monitor model id"},
+   {"force-slave-address", '\0', 0, G_OPTION_ARG_NONE, NULL, "Force I2C slave address", NULL},
+   {"use-file-io",   '\0', 0, G_OPTION_ARG_NONE, NULL, "Use i2c-dev write()/read() calls by default", NULL},
+   {"use-ioctl-io",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Use i2c-dev ioctl() calls by default", NULL},
+   {"x52-no-fifo",   '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Feature x52 does not have a FIFO queue", NULL},
+   {"edid-read-size",'\0', 0, G_OPTION_ARG_INT, NULL, "Number of EDID bytes to read", "128,256"},
+   {"i2c-source-addr",'\0', 0, G_OPTION_ARG_STRING, NULL, "Alternative I2C source address", "source address"},
+   {"force",   'f',  G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Deprecated", NULL},
+   {"permit-unknown-feature", '\0', 0, G_OPTION_ARG_NONE, NULL, "setvcp of unrecognized feature ok", NULL},
+   {"timeout-i2c-io",'\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Deprecated", NULL},
+   {.long_name = NULL},
+};
+
+static GOptionEntry debug_options[] = {
+   {"excp",       '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Report freed exceptions", NULL},
+   {"trace",      '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING_ARRAY, NULL, "Trace classes", "trace class name"},
+   {"trcapi",     '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING_ARRAY, NULL, "Trace API call", "function name"},
+   {"trcfunc",    '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING_ARRAY, NULL, "Trace functions", "function name"},
+   {"trcfrom",    '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING_ARRAY, NULL, "Trace call stack from function", "function name"},
+   {"trcback",    '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING_ARRAY, NULL, "Report caller stack of function", "function name"},
+   {"trcfile",    '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING_ARRAY, NULL, "Trace files", "file name"},
+   {"enable-traced-function-stack", '\0', G_OPTION_FLAG_NONE, G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"disable-traced-function-stack",'\0', G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, NULL, NULL, NULL},
+   {"timestamp",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Prepend trace msgs with elapsed time", NULL},
+   {"wall-timestamp", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Prepend trace msgs with wall time", NULL},
+   {"thread-id",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Prepend trace msgs with thread id", NULL},
+   {"process-id", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Prepend trace msgs with process id", NULL},
+   {"trace-to-syslog-only",'\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Direct trace output only to syslog", NULL},
+   {"trace-to-syslog",'\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Direct trace output to syslog", NULL},
+   {"libddcutil-trace-file",'\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "libddcutil trace file", "file name"},
+   {"stats-to-syslog",'\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Direct stats to syslog", NULL},
+   {"debug-parse",'\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Report parsed command", NULL},
+   {"parse-only", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Terminate after parsing", NULL},
+   {"failsim",    '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_FILENAME, NULL, "Enable simulation", "control file name"},
+   {"quickenv",   '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Skip long running tests", NULL},
+   {"enable-mock-data", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Enable mock feature values", NULL},
+   {"force-null-msg-for-unsupported", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, NULL, "Simulate Null Msg indicates unsupported feature", NULL},
+   {"i1",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 1",  NULL},
+   {"i2",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 2",  NULL},
+   {"i3",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 3",  NULL},
+   {"i4",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 4",  NULL},
+   {"i5",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 5",  NULL},
+   {"i6",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 6",  NULL},
+   {"i7",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 7",  NULL},
+   {"i8",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 8",  NULL},
+   {"i9",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 9",  NULL},
+   {"i10", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 10", NULL},
+   {"i11", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 11", NULL},
+   {"i12", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 12", NULL},
+   {"i13", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 13", NULL},
+   {"i14", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 14", NULL},
+   {"i15", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 15", NULL},
+   {"i16", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special integer 16", NULL},
+   {"fl1", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special float 1", NULL},
+   {"fl2", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special float 2", NULL},
+   {"f1",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 1",    NULL},
+   {"f2",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 2",    NULL},
+   {"f3",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 3",    NULL},
+   {"f4",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 4",    NULL},
+   {"f5",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 5",    NULL},
+   {"f6",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 6",    NULL},
+   {"f7",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 7",    NULL},
+   {"f8",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 8",    NULL},
+   {"f9",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 9",    NULL},
+   {"f10", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 10",   NULL},
+   {"f11", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 11",   NULL},
+   {"f12", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 12",   NULL},
+   {"f13", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 13",   NULL},
+   {"f14", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 14",   NULL},
+   {"f15", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 15",   NULL},
+   {"f16", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 16",   NULL},
+   {"f17", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 17",   NULL},
+   {"f18", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 18",   NULL},
+   {"f19", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 19",   NULL},
+   {"f20", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 20",   NULL},
+   {"f21", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 21",   NULL},
+   {"f22", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 22",   NULL},
+   {"f23", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 23",   NULL},
+   {"f24", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 24",   NULL},
+   {"f25", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 25",   NULL},
+   {"f26", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 26",   NULL},
+   {"f27", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 27",   NULL},
+   {"f28", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 28",   NULL},
+   {"f29", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 29",   NULL},
+   {"f30", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 30",   NULL},
+   {"f31", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 31",   NULL},
+   {"f32", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,   NULL, "Special flag 32",   NULL},
+   {"s1",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special string 1",  "string"},
+   {"s2",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special string 2",  "string"},
+   {"s3",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special string 3",  "string"},
+   {"s4",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING, NULL, "Special string 4",  "string"},
+   {.long_name = NULL}
+};
+
+static void bind_option_pointers(Parser_Work_Context *ctx, Parsed_Cmd *parsed_cmd) {
+   preparser_options[0].arg_data = &ctx->hidden_help;
+
+   initial_options[5].arg_data = &ctx->show_settings_flag;
+   initial_options[6].arg_data = &ctx->version;
+   initial_options[7].arg_data = &ctx->disable_config_flag;
+
+   ddcutil_only_options[0].arg_data = &ctx->dispwork;
+   ddcutil_only_options[1].arg_data = &ctx->dispwork;
+   ddcutil_only_options[2].arg_data = &ctx->buswork;
+   ddcutil_only_options[3].arg_data = &ctx->hidwork;
+   ddcutil_only_options[5].arg_data = &ctx->mfg_id_work;
+   ddcutil_only_options[6].arg_data = &ctx->modelwork;
+   ddcutil_only_options[7].arg_data = &ctx->snwork;
+   ddcutil_only_options[8].arg_data = &ctx->edidwork;
+   ddcutil_only_options[9].arg_data = &ctx->show_unsupported_flag;
+   ddcutil_only_options[10].arg_data = &ctx->notable_flag;
+   ddcutil_only_options[11].arg_data = &ctx->notable_flag;
+   ddcutil_only_options[12].arg_data = &ctx->notable_flag;
+   ddcutil_only_options[13].arg_data = &ctx->rw_only;
+   ddcutil_only_options[14].arg_data = &ctx->ro_only;
+   ddcutil_only_options[15].arg_data = &ctx->wo_only;
+
+   common_options[0].arg_data = &ctx->ddc_flag;
+   common_options[1].arg_data = &ctx->ddc_flag;
+   common_options[5].arg_data = &ctx->profile_api_flag;
+   common_options[6].arg_data        = &ctx->syslog;
+   common_options[6].arg_description = valid_syslog_levels_string;
+   common_options[7].arg_data = &ctx->enable_cc;
+   common_options[8].arg_data = &ctx->enable_cc;
+   common_options[9].arg_data = &ctx->enable_cd;
+   common_options[10].arg_data = &ctx->enable_cd;
+   common_options[11].arg_data = &ctx->sleep_mult;
+   common_options[12].arg_data = &ctx->enable_dsa2;
+   common_options[13].arg_data = &ctx->enable_dsa2;
+   common_options[14].arg_data = &ctx->min_dyn_sleep;
+   common_options[15].arg_data = &ctx->async;
+   common_options[16].arg_data = &parsed_cmd->i2c_bus_check_async_min;
+   common_options[17].arg_data = &parsed_cmd->ddc_check_async_min;
+   common_options[18].arg_data = &ctx->skip_ddc_checks_flag;
+   common_options[19].arg_data = &ctx->deferred_sleep_flag;
+   common_options[20].arg_data = &ctx->reduce_sleeps;
+   common_options[23].arg_data = &ctx->discard_cached_capabilities_flag;
+   common_options[24].arg_data = &ctx->discard_dsa_cache_flag;
+   common_options[25].arg_data = &ctx->maxtry;
+   common_options[26].arg_data = &ctx->verify_set;
+   common_options[27].arg_data = &ctx->noverify_set;
+   common_options[28].arg_data = &ctx->mccs;
+   common_options[29].arg_data = &ctx->enable_udf;
+   common_options[30].arg_data = &ctx->enable_udf;
+   common_options[31].arg_data = &ctx->enable_heuristic_unsupported_flag;
+   common_options[32].arg_data = &ctx->enable_heuristic_unsupported_flag;
+   common_options[33].arg_data = &ctx->enable_flock;
+   common_options[34].arg_data = &ctx->enable_flock;
+   common_options[35].arg_data = &ctx->try_get_edid_sysfs;
+   common_options[36].arg_data = &ctx->try_get_edid_sysfs;
+#ifdef WATCH_DISPLAYS
+   common_options[37].arg_data = &ctx->enable_watch_displays;
+   common_options[38].arg_data = &ctx->watch_mode;
+#ifdef USE_X11
+   common_options[39].arg_data = &ctx->xevent_watch_loop_millis_work;
+   common_options[40].arg_data = &ctx->poll_watch_loop_millis_work;
+#else
+   common_options[39].arg_data = &ctx->poll_watch_loop_millis_work;
+#endif
+#endif
+   common_options[40 + 1].arg_data = &ctx->disable_api_flag;
+#ifdef ENABLE_USB
+   common_options[42].arg_data = &ctx->enable_usb;
+   common_options[43].arg_data = &ctx->enable_usb;
+   common_options[44].arg_data = &ctx->edp_always_laptop_flag;
+   common_options[45].arg_data = &ctx->ignored_vid_pid;
+#endif
+   common_options[47].arg_data = &parsed_cmd->ddc_disabled;
+   common_options[48].arg_data = &parsed_cmd->ddc_disabled;
+   common_options[49].arg_data = &ctx->force_slave_flag;
+   common_options[50].arg_data = &ctx->i2c_io_fileio_flag;
+   common_options[51].arg_data = &ctx->i2c_io_ioctl_flag;
+   common_options[52].arg_data = &ctx->x52_no_fifo_flag;
+   common_options[53].arg_data = &ctx->edid_read_size_work;
+   common_options[54].arg_data = &ctx->i2c_src_addr;
+   common_options[55].arg_data = &ctx->force;
+   common_options[56].arg_data = &ctx->allow_unrecognized_feature_flag;
+   common_options[57].arg_data = &ctx->timeout_i2c;
+
+   debug_options[0].arg_data  = &ctx->report_freed_excp_flag;
+   debug_options[2].arg_data  = &parsed_cmd->traced_api_calls;
+   debug_options[3].arg_data  = &parsed_cmd->traced_functions;
+   debug_options[4].arg_data  = &parsed_cmd->traced_calls;
+   debug_options[5].arg_data  = &parsed_cmd->backtraced_functions;
+   debug_options[6].arg_data  = &parsed_cmd->traced_files;
+   debug_options[7].arg_data  = &ctx->enable_tfs;
+   debug_options[8].arg_data  = &ctx->enable_tfs;
+   debug_options[9].arg_data  = &ctx->timestamp_trace_flag;
+   debug_options[10].arg_data = &ctx->wall_timestamp_trace_flag;
+   debug_options[11].arg_data = &ctx->thread_id_trace_flag;
+   debug_options[12].arg_data = &ctx->process_id_trace_flag;
+   debug_options[13].arg_data = &ctx->trace_to_syslog_only_flag;
+   debug_options[14].arg_data = &ctx->trace_to_syslog_flag;
+   debug_options[15].arg_data = &parsed_cmd->trace_destination;
+   debug_options[16].arg_data = &ctx->stats_to_syslog_only_flag;
+   debug_options[17].arg_data = &ctx->debug_parse_flag;
+   debug_options[18].arg_data = &ctx->parse_only;
+   debug_options[19].arg_data = &ctx->failsim_fn;
+   debug_options[20].arg_data = &ctx->quick_flag;
+   debug_options[21].arg_data = &ctx->mock_data_flag;
+   debug_options[22].arg_data = &ctx->null_msg_for_unsupported_flag;
+
+   for (int i = 0; i < 16; i++) debug_options[23 + i].arg_data = &ctx->i_works[i];
+   debug_options[39].arg_data = &ctx->fl1;
+   debug_options[40].arg_data = &ctx->fl2;
+   for (int i = 0; i < 32; i++) debug_options[41 + i].arg_data = &ctx->f_flags[i];
+
+   debug_options[73].arg_data = &parsed_cmd->s1;
+   debug_options[74].arg_data = &parsed_cmd->s2;
+   debug_options[75].arg_data = &parsed_cmd->s3;
+   debug_options[76].arg_data = &parsed_cmd->s4;
+}
+
+static void handle_version_flag(Parser_Work_Context *ctx, int rest_ct) {
+   if (!ctx->version) return;
+   const char * version = get_full_ddcutil_version();
+   const char * prefix = (output_level > DDCA_OL_TERSE) ? "ddcutil " : "";
+   printf("%s%s\n", prefix, version);
+   if (output_level >= DDCA_OL_VERBOSE)
+      report_ddcutil_build_info();
+   if (rest_ct == 0) {
+      if (output_level > DDCA_OL_TERSE) {
+         puts("Copyright (C) 2015-2026 Sanford Rockowitz");
+         puts("License GPLv2: GNU GPL version 2 or later <http://gnu.org/licenses/gpl.html>");
+         puts("This is free software: you are free to change and redistribute it.");
+         puts("There is NO WARRANTY, to the extent permitted by law.");
+      }
+      exit(0);
+   }
+}
+
+static bool validate_watch_loops(Parser_Work_Context *ctx, GPtrArray *errmsgs) {
+   bool ok = true;
+#ifdef WATCH_DISPLAYS
+#ifdef USE_X11
+   if (ctx->xevent_watch_loop_millis_work <= 0) {
+      EMIT_PARSER_ERROR(errmsgs, "--xevent-watch-loop-millisec not a positive number: %d", ctx->xevent_watch_loop_millis_work);
+      ok = false;
+   } else {
+      ctx->xevent_watch_loop_millis_work = (uint16_t) ctx->xevent_watch_loop_millis_work;
+   }
+#endif
+
+   if (ctx->poll_watch_loop_millis_work <= 0) {
+      EMIT_PARSER_ERROR(errmsgs, "--poll-watch-loop-millisec not a positive number: %d", ctx->poll_watch_loop_millis_work);
+      ok = false;
+   } else {
+      ctx->poll_watch_loop_millis_work = (uint16_t) ctx->poll_watch_loop_millis_work;
+   }
+#else
+   (void)ctx; (void)errmsgs;
+#endif
+   return ok;
+}
+
+static Parser_Work_Context init_parser_work_context(void) {
+   Parser_Work_Context ctx = {
+      .dispwork = -1, .buswork = -1, .hidwork = -1, .notable_flag = true,
+      .enable_udf = DEFAULT_ENABLE_UDF, .enable_dsa2 = DEFAULT_ENABLE_DSA2,
+      .enable_tfs = DEFAULT_ENABLE_TRACED_FUNCTION_STACK, .enable_cc = DEFAULT_ENABLE_CACHED_CAPABILITIES,
+      .enable_cd = DEFAULT_ENABLE_CACHED_DISPLAYS, .enable_flock = DEFAULT_ENABLE_FLOCK,
+      .edp_always_laptop_flag = true, .enable_heuristic_unsupported_flag = true,
+      .try_get_edid_sysfs = DEFAULT_TRY_GET_EDID_FROM_SYSFS, .edid_read_size_work = -1,
+      .poll_watch_loop_millis_work = DEFAULT_POLL_WATCH_LOOP_MILLISEC
+   };
+
+#ifdef WATCH_DISPLAYS
+   ctx.enable_watch_displays = true;
+#ifdef USE_X11
+   ctx.xevent_watch_loop_millis_work = DEFAULT_XEVENT_WATCH_LOOP_MILLISEC;
+#endif
+#endif
+
+#ifdef ENABLE_USB
+   ctx.enable_usb = DEFAULT_ENABLE_USB;
+#endif
+   return ctx;
+}
+
+static GOptionContext * build_goption_context(Execution_Mode parser_mode, GOptionEntry *final_options, bool *out_preparse_verbose, bool *out_preparse_terse, Null_Terminated_String_Array temp_argv, Parser_Work_Context *ctx) {
+   int hh_ndx = ntsa_find(temp_argv, "--hh");
+   if (hh_ndx >= 0) {
+      ctx->hidden_help = true;
+      free(temp_argv[hh_ndx]);
+      temp_argv[hh_ndx] = g_strdup("-h");
+   }
+
+   if (ctx->hidden_help) {
+      unhide_options(initial_options);
+      unhide_options(ddcutil_only_options);
+      unhide_options(common_options);
+      unhide_options(debug_options);
+   }
+
+   *out_preparse_verbose = ntsa_find(temp_argv, "--verbose") >= 0 || ntsa_find(temp_argv, "-v") >= 0;
+   *out_preparse_terse   = ntsa_find(temp_argv, "--terse") >= 0 || ntsa_find(temp_argv, "-t") >= 0 || ntsa_find(temp_argv, "--brief") >= 0;
+
+   GOptionGroup *all_options = g_option_group_new("all", "All options", "Help", NULL, NULL);
+   g_option_group_add_entries(all_options, initial_options);
+   if (parser_mode == MODE_DDCUTIL) {
+      g_option_group_add_entries(all_options, ddcutil_only_options);
+   }
+   g_option_group_add_entries(all_options, common_options);
+   g_option_group_add_entries(all_options, preparser_options);
+   g_option_group_add_entries(all_options, debug_options);
+   g_option_group_add_entries(all_options, final_options);
+
+   return create_parser_context(all_options, *out_preparse_verbose, *out_preparse_terse);
+}
+
+static bool validate_subcommand_presence(Execution_Mode parser_mode, int rest_ct, char **cmd_and_args, bool parsing_ok, GPtrArray *errmsgs) {
+   if (parser_mode == MODE_LIBDDCUTIL && rest_ct > 0) {
+      EMIT_PARSER_ERROR(errmsgs, "Unrecognized: %s", cmd_and_args[0]);
+      return false;
+   }
+   if (parsing_ok && parser_mode == MODE_DDCUTIL && rest_ct == 0) {
+      EMIT_PARSER_ERROR(errmsgs, "No command specified");
+      return false;
+   }
+   return true;
+}
+
+/* ==========================================================================
+ * Primary Parsing Function
+ * ========================================================================== */
+
 Parsed_Cmd *
 parse_command(
       int         argc,
@@ -750,1339 +1375,98 @@ parse_command(
       Execution_Mode parser_mode,
       GPtrArray * errmsgs)
 {
-   bool debug = false;
+   (void)argc;
+
    char * s = getenv("DDCUTIL_DEBUG_PARSE");
-   if (s && strlen(s) > 0)
-      debug = true;
-   DBGF(debug, "Starting. parser_mode = %d", parser_mode );
+   parser_debug = (s && strlen(s) > 0);
+
+   DBGF(parser_debug, "Starting. parser_mode = %d", parser_mode);
+
 #ifndef NDEBUG
-   init_cmd_parser_base();   // assertions
+   init_cmd_parser_base();
 #endif
 
-   if (debug) {
-      DBG("argc=%d", argc);
-      int ndx = 0;
-      for (; ndx < argc; ndx++) {
-         DBGMSG("argv[%d] = |%s|", ndx, argv[ndx]);
-      }
-   }
-
-   Parsed_Cmd * parsed_cmd = new_parsed_cmd();
+   Parsed_Cmd *parsed_cmd = new_parsed_cmd();
    parsed_cmd->parser_mode = parser_mode;
+   parsed_cmd->raw_command = g_strjoinv(" ", argv);
 
-   gchar * original_command = g_strjoinv(" ",argv);
-   DBGF(debug, "original command: %s", original_command);
-   parsed_cmd->raw_command = original_command;
+   Parser_Work_Context ctx = init_parser_work_context();
 
-// gboolean stats_flag       = false;
-   gboolean ddc_flag         = false;
-   gboolean force_flag       = false;
-   gboolean allow_unrecognized_feature_flag = false;
-   gboolean force_slave_flag = false;
-   gboolean show_unsupported_flag = false;
-   gboolean version_flag     = false;
-   gboolean timestamp_trace_flag = false;
-   gboolean wall_timestamp_trace_flag = false;
-   gboolean thread_id_trace_flag = false;
-   gboolean process_id_trace_flag = false;
-   const char * verify_expl   = (DEFAULT_SETVCP_VERIFY) ? "Verify the value set by setvcp (default)"
-                                                        : "Verify the value set by setvcp";
-   const char * noverify_expl = (DEFAULT_SETVCP_VERIFY) ? "Do not verify the value by setvcp"
-                                                        : "Do not verify the value set by setvcp (default)";
-   gboolean verify_set_flag    = false;
-   gboolean noverify_set_flag  = false;
-   gboolean async_flag     = false;
-   // gboolean async_check_i2c_flag = true;
-   gboolean report_freed_excp_flag = false;
-   gboolean notable_flag   = true;
-   gboolean rw_only_flag   = false;
-   gboolean ro_only_flag   = false;
-   gboolean wo_only_flag   = false;
-   gboolean enable_udf_flag = DEFAULT_ENABLE_UDF;
-   const char * enable_udf_expl  = (enable_udf_flag) ? "Enable User Defined Features (default)" : "Enable User Defined Features";
-   const char * disable_udf_expl = (enable_udf_flag) ? "Disable User Defined Features" : "Disable User Defined Features (default)";
-#ifdef ENABLE_USB
-   gboolean enable_usb_flag = DEFAULT_ENABLE_USB;
-   const char * enable_usb_expl  = (enable_usb_flag) ? "Detect USB devices (default)" : "Detect USB devices";
-   const char * disable_usb_expl = (enable_usb_flag) ? "Ignore USB devices" : "Ignore USB devices (default)";
-   gchar**  ignored_vid_pid  = NULL;
-#endif
-   gboolean timeout_i2c_io_flag = false;
-   gboolean reduce_sleeps_specified = false;
-   gboolean deferred_sleep_flag = false;
-   gboolean show_settings_flag = false;
-   gboolean i2c_io_fileio_flag = false;
-   gboolean i2c_io_ioctl_flag  = false;
-   gboolean debug_parse_flag   = false;
-   gboolean parse_only_flag    = false;
-   gboolean x52_no_fifo_flag   = false;
-   gboolean edp_always_laptop_flag = true;
-   gboolean enable_dsa2_flag   = DEFAULT_ENABLE_DSA2;
-   gboolean enable_tfs_flag    = DEFAULT_ENABLE_TRACED_FUNCTION_STACK;
-   const char * enable_tfs_expl  = (DEFAULT_ENABLE_TRACED_FUNCTION_STACK) ? "Enable Traced Function Stack (default)" : "Enable Traced Function Stack";
-   const char * disable_tfs_expl = (DEFAULT_ENABLE_TRACED_FUNCTION_STACK) ? "Disable Traced Function Stack" : "Disable Traced Function Stack (default)";
-   gboolean traced_function_stack_errors_fatal_flag = false;
-   // int      i2c_bus_check_async_min = DEFAULT_I2C_BUS_CHECK_ASYNC_MIN;
-   // int      ddc_check_async_min = DEFAULT_DDC_CHECK_ASYNC_MIN;
-   char     i2c_bus_check_async_expl[80];
-   g_snprintf(i2c_bus_check_async_expl, 80, "Threshold for parallel examination of I2C buses (Experimental). Default=%d.",
-         DEFAULT_BUS_CHECK_ASYNC_THRESHOLD);
-   char     ddc_check_async_expl[80];
-   g_snprintf(ddc_check_async_expl, 80, "Threshold for parallel examination of possible DDC devices. Default=%d.",
-         DEFAULT_DDC_CHECK_ASYNC_THRESHOLD);
-   const char * enable_dsa2_expl  = (enable_dsa2_flag) ? "Enable dynamic sleep algorithm (default)" : "Enable dynamic sleep algorithm";
-   const char * disable_dsa2_expl = (enable_dsa2_flag) ? "Disable dynamic sleep algorithm" : "Disable dynamic sleep algorithm (default)";
-
-   gboolean enable_cc_flag = DEFAULT_ENABLE_CACHED_CAPABILITIES;
-   const char * enable_cc_expl =  (enable_cc_flag) ? "Enable cached capabilities (default)" : "Enable cached capabilities";
-   const char * disable_cc_expl = (enable_cc_flag) ? "Disable cached capabilities" : "Disable cached capabilities (default)";
-
-// #ifdef REMOVED
-   gboolean enable_cd_flag = DEFAULT_ENABLE_CACHED_DISPLAYS;
-   const char * enable_cd_expl =  (enable_cd_flag) ? "Enable cached displays (default)" : "Enable cached displays";
-   const char * disable_cd_expl = (enable_cd_flag) ? "Disable cached displays" : "Disable cached displays (default)";
-// #endif
-
-   gboolean enable_flock_flag = DEFAULT_ENABLE_FLOCK;
-   const char * enable_flock_expl =  (enable_flock_flag) ? "Enable cross-instance locking (default)" : "Enable cross-instance locking";
-   const char * disable_flock_expl = (enable_flock_flag) ? "Disable cross-instance locking" : "Disable cross-instance locking (default)";
-
-   gboolean quick_flag         = false;
-   gboolean mock_data_flag     = false;
-   gboolean profile_api_flag   = false;
-   gboolean null_msg_for_unsupported_flag = false;
-   gboolean enable_heuristic_unsupported_flag = true;
-
-   char *   mfg_id_work     = NULL;
-   char *   modelwork       = NULL;
-   char *   snwork          = NULL;
-   char *   edidwork        = NULL;
-
-   char *   mccswork        = NULL;   // MCCS version
-// // char *   tracework       = NULL;
-   char**   cmd_and_args    = NULL;
-   gchar**  trace_classes   = NULL;
+   gchar **cmd_and_args = NULL;
+   gchar **trace_classes = NULL;
    DDCA_Syslog_Level parsed_syslog_level = (parser_mode == MODE_DDCUTIL) ? DEFAULT_DDCUTIL_SYSLOG_LEVEL
                                                                            : DEFAULT_LIBDDCUTIL_SYSLOG_LEVEL;
-   char *   syslog_work     = NULL;
-   gint     buswork         = -1;
-   gint     hidwork         = -1;
-   gint     dispwork        = -1;
-   char *   maxtrywork      = NULL;
-// char *   trace_destination = NULL;
-   gboolean trace_to_syslog_flag      = false;
-   gboolean trace_to_syslog_only_flag = false;
-   gboolean stats_to_syslog_only_flag = false;
-   gint     edid_read_size_work = -1;
-   gboolean disable_api_flag = false;
-#ifdef FUTURE
-   gboolean enable_early_permission_checks_flag = false;
-#endif
-   gboolean discard_cached_capabilities_flag = false;
-   gboolean discard_dsa_cache_flag = false;
 
-   gboolean try_get_edid_from_sysfs = DEFAULT_TRY_GET_EDID_FROM_SYSFS;
-   char *   enable_tgefs_expl = NULL;
-   char *   disable_tgefs_expl = NULL;
-   if (DEFAULT_TRY_GET_EDID_FROM_SYSFS) {
-      enable_tgefs_expl  = "get EDID from /sys when possible (default)";
-      disable_tgefs_expl = "do not try to get EDID from /sys";
-   }
-   else {
-      enable_tgefs_expl  = "get EDID from /sys when possible";
-      disable_tgefs_expl = "do not try to get EDID from /sys (default)";
-   }
-
-#ifdef WATCH_DISPLAYS
-   DDC_Watch_Mode default_watch_mode = DEFAULT_WATCH_MODE;
-   char * default_watch_mode_keyword;
-   switch(default_watch_mode) {
-   case Watch_Mode_Dynamic:  default_watch_mode_keyword = "DYNAMIC"; break;
-   case Watch_Mode_Xevent:   default_watch_mode_keyword = "XEVENT";  break;
-   case Watch_Mode_Poll:     default_watch_mode_keyword = "POLL";    break;
-   case Watch_Mode_Udev:     default_watch_mode_keyword = "UDEV";    break;
-   default:                  default_watch_mode_keyword = "UNKNOWN"; break;
-   }
-   char watch_mode_expl[80];
-#ifdef USE_X11
-   g_snprintf(watch_mode_expl, 80, "DYNAMIC|XEVENT|UDEV|POLL, default: %s", default_watch_mode_keyword);
-#else
-   g_snprintf(watch_mode_expl, 80, "DYNAMIC|UDEV|POLL, default: %s", default_watch_mode_keyword);
-#endif
-   gboolean enable_watch_displays = true;
-#ifdef USE_X11
-   gint     xevent_watch_loop_millis_work = DEFAULT_XEVENT_WATCH_LOOP_MILLISEC;
-#endif
-   gint     poll_watch_loop_millis_work = DEFAULT_POLL_WATCH_LOOP_MILLISEC;
-#endif
-
-   gboolean f1_flag         = false;
-   gboolean f2_flag         = false;
-   gboolean f3_flag         = false;
-   gboolean f4_flag         = false;
-   gboolean f5_flag         = false;
-   gboolean f6_flag         = false;
-   gboolean f7_flag         = false;
-   gboolean f8_flag         = false;
-   gboolean f9_flag         = false;
-   gboolean f10_flag        = false;
-   gboolean f11_flag        = false;
-   gboolean f12_flag        = false;
-   gboolean f13_flag        = false;
-   gboolean f14_flag        = false;
-   gboolean f15_flag        = false;
-   gboolean f16_flag        = false;
-   gboolean f17_flag        = false;
-   gboolean f18_flag        = false;
-   gboolean f19_flag        = false;
-   gboolean f20_flag        = false;
-   gboolean f21_flag        = false;
-   gboolean f22_flag        = false;
-   gboolean f23_flag        = false;
-   gboolean f24_flag        = false;
-   gboolean f25_flag        = false;
-   gboolean f26_flag        = false;
-   gboolean f27_flag        = false;
-   gboolean f28_flag        = false;
-   gboolean f29_flag        = false;
-   gboolean f30_flag        = false;
-   gboolean f31_flag        = false;
-   gboolean f32_flag        = false;
-   char *   i1_work         = NULL;
-   char *   i2_work         = NULL;
-   char *   i3_work         = NULL;
-   char *   i4_work         = NULL;
-   char *   i5_work         = NULL;
-   char *   i6_work         = NULL;
-   char *   i7_work         = NULL;
-   char *   i8_work         = NULL;
-   char *   i9_work         = NULL;
-   char *   i10_work         = NULL;
-   char *   i11_work         = NULL;
-   char *   i12_work         = NULL;
-   char *   i13_work         = NULL;
-   char *   i14_work         = NULL;
-   char *   i15_work         = NULL;
-   char *   i16_work         = NULL;
-   char *   fl1_work        = NULL;
-   char *   fl2_work        = NULL;
-   char *   failsim_fn_work = NULL;
-   // gboolean enable_failsim_flag = false;
-   char *   sleep_multiplier_work = NULL;
-   char *   min_dynamic_sleep_work = NULL;
-   char *   i2c_source_addr_work = NULL;
-   char *   watch_mode_work = NULL;
-   gboolean skip_ddc_checks_flag = false;
-
-   gboolean hidden_help_flag = false;
-   gboolean disable_config_flag = false;
-
-   GOptionEntry preparser_options[] = {
-         {"hh",         '\0', 0, G_OPTION_ARG_NONE, &hidden_help_flag, "Show hidden options", NULL},
-         {.long_name = NULL},
-   };
-
-   GOptionEntry initial_options[] = {
-         // Output control
-         {"verbose", 'v',  G_OPTION_FLAG_NO_ARG,
-                              G_OPTION_ARG_CALLBACK, output_arg_func,   "Show extended detail",             NULL},
-         {"terse",   't',  G_OPTION_FLAG_NO_ARG,
-                              G_OPTION_ARG_CALLBACK, output_arg_func,   "Show brief detail",                NULL},
-         {"brief",   '\0', G_OPTION_FLAG_NO_ARG,
-                              G_OPTION_ARG_CALLBACK, output_arg_func,   "Show brief detail",                NULL},
-         {"vv",      '\0', G_OPTION_FLAG_NO_ARG | G_OPTION_FLAG_HIDDEN,
-                              G_OPTION_ARG_CALLBACK, output_arg_func,   "Show extra verbose detail",        NULL},
-         {"very-verbose", '\0', G_OPTION_FLAG_NO_ARG | G_OPTION_FLAG_HIDDEN,
-                              G_OPTION_ARG_CALLBACK, output_arg_func,   "Show extra verbose detail",        NULL},
-
-         // Program information
-         {"settings",'\0', 0, G_OPTION_ARG_NONE,     &show_settings_flag,"Show current settings",           NULL},
-         {"version", 'V',  0, G_OPTION_ARG_NONE,     &version_flag,     "Show ddcutil version",             NULL},
-
-         // Miscellaneous
-         // move to preparser_options if also implemented for libddcutil
-         {"noconfig",'\0', 0, G_OPTION_ARG_NONE,     &disable_config_flag, "Do not process configuration file", NULL},
-
-         {.long_name = NULL},
-       };
-
-
-
-   GOptionEntry ddcutil_only_options[] = {
-         //  Monitor selection options
-         {"display", 'd',  0, G_OPTION_ARG_INT,      &dispwork,         "Display number",              "number"},
-         {"dis",    '\0',  0, G_OPTION_ARG_INT,      &dispwork,         "Display number",              "number"},
-         {"bus",     'b',  0, G_OPTION_ARG_INT,      &buswork,          "I2C bus number",              "busnum" },
-         {"hiddev", '\0',  0, G_OPTION_ARG_INT,      &hidwork,          "hiddev device number",        "number" },
-         {"usb",     'u',  0, G_OPTION_ARG_STRING,   &usbwork,          "USB bus and device numbers",  "busnum.devicenum"},
-         {"mfg",     'g',  0, G_OPTION_ARG_STRING,   &mfg_id_work,      "Monitor manufacturer code",   "mfg_id"},
-         {"model",   'l',  0, G_OPTION_ARG_STRING,   &modelwork,        "Monitor model",               "model name"},
-         {"sn",      'n',  0, G_OPTION_ARG_STRING,   &snwork,           "Monitor serial number",       "serial number"},
-         {"edid",    'e',  0, G_OPTION_ARG_STRING,   &edidwork,         "Monitor EDID",            "256 char hex string" },
-
-         // Feature selection filters
-         {"show-unsupported",
-                     'U',  0, G_OPTION_ARG_NONE,     &show_unsupported_flag, "Report unsupported features", NULL},
-         {"notable", '\0', G_OPTION_FLAG_HIDDEN,
-                              G_OPTION_ARG_NONE,     &notable_flag,     "Exclude table type feature codes",  NULL},
-         {"no-table",'\0', 0, G_OPTION_ARG_NONE,     &notable_flag,     "Exclude table type feature codes",  NULL},
-         {"show-table",'\0',G_OPTION_FLAG_REVERSE,
-                              G_OPTION_ARG_NONE,     &notable_flag,     "Report table type feature codes",  NULL},
-         {"rw",      '\0', 0, G_OPTION_ARG_NONE,     &rw_only_flag,     "Include only RW features",         NULL},
-         {"ro",      '\0', 0, G_OPTION_ARG_NONE,     &ro_only_flag,     "Include only RO features",         NULL},
-         {"wo",      '\0', 0, G_OPTION_ARG_NONE,     &wo_only_flag,     "Include only WO features",         NULL},
-
-      {NULL, '\0', 0, 0, NULL, NULL, NULL},
-   };
-
-   GOptionEntry common_options[] = {
-   //  long_name short flags option-type          gpointer           description                    arg description
-
-      // Diagnostic output
-      {"ddc",     '\0', G_OPTION_FLAG_HIDDEN,
-                        G_OPTION_ARG_NONE, &ddc_flag,         "Report DDC protocol and data errors (Deprecated, use --ddcdata)", NULL},
-      {"ddcdata", '\0', 0,
-                        G_OPTION_ARG_NONE,     &ddc_flag,         "Report DDC protocol and data errors", NULL},
-      {"stats",   's',  G_OPTION_FLAG_OPTIONAL_ARG,
-                        G_OPTION_ARG_CALLBACK, stats_arg_func,    "Show performance statistics",  "stats type"},
-      {"vstats",  '\0', G_OPTION_FLAG_OPTIONAL_ARG,
-                        G_OPTION_ARG_CALLBACK, stats_arg_func,    "Show detailed performance statistics",  "stats type"},
-      {"istats",  '\0', G_OPTION_FLAG_OPTIONAL_ARG,
-                        G_OPTION_ARG_CALLBACK, stats_arg_func,    "Show detailed and internal performance statistics",  "stats type"},
-      {"profile-api",'\0', G_OPTION_FLAG_HIDDEN,
-                           G_OPTION_ARG_NONE, &profile_api_flag,      "Profile API calls", NULL},
-      {"syslog",      '\0',0, G_OPTION_ARG_STRING,       &syslog_work,                    "system log level", valid_syslog_levels_string},
-
-      // Performance
-      {"enable-capabilities-cache",
-                  '\0', 0, G_OPTION_ARG_NONE,     &enable_cc_flag,   enable_cc_expl,     NULL},
-      {"disable-capabilities-cache", '\0', G_OPTION_FLAG_REVERSE,
-                           G_OPTION_ARG_NONE,     &enable_cc_flag,   disable_cc_expl ,   NULL},
-
-      {"enable-displays-cache",
-                   '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,     &enable_cd_flag,   enable_cd_expl,     NULL},
-      {"disable-displays-cache", '\0', G_OPTION_FLAG_REVERSE|G_OPTION_FLAG_HIDDEN,
-                            G_OPTION_ARG_NONE,     &enable_cd_flag,   disable_cd_expl ,   NULL},
-
-      {"sleep-multiplier", '\0', 0,
-                            G_OPTION_ARG_STRING,   &sleep_multiplier_work, "Multiplication factor for DDC sleeps", "number"},
-
-      {"enable-dynamic-sleep",    '\0', 0, G_OPTION_ARG_NONE, &enable_dsa2_flag, enable_dsa2_expl,  NULL},
-      {"disable-dynamic-sleep",   '\0', G_OPTION_FLAG_REVERSE,
-                                           G_OPTION_ARG_NONE, &enable_dsa2_flag, disable_dsa2_expl, NULL},
-      {"dynamic-sleep-adjustment",'\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, &enable_dsa2_flag, enable_dsa2_expl,  NULL},
-      {"dsa",                     '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, &enable_dsa2_flag, enable_dsa2_expl,  NULL},
-
-      {"nodsa",                   '\0', G_OPTION_FLAG_HIDDEN | G_OPTION_FLAG_REVERSE,
-                                            G_OPTION_ARG_NONE, &enable_dsa2_flag, disable_dsa2_expl, NULL},
-
-      {"enable-dsa",              '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, &enable_dsa2_flag, enable_dsa2_expl,  NULL},
-      {"disable-dsa",             '\0', G_OPTION_FLAG_HIDDEN |G_OPTION_FLAG_REVERSE,
-                                            G_OPTION_ARG_NONE, &enable_dsa2_flag, disable_dsa2_expl, NULL},
-      {"dsa2",                    '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, &enable_dsa2_flag, enable_dsa2_expl,  NULL},
-      {"disable-dsa2",            '\0', G_OPTION_FLAG_HIDDEN | G_OPTION_FLAG_REVERSE,
-                                            G_OPTION_ARG_NONE, &enable_dsa2_flag, disable_dsa2_expl, NULL},
-      {"min-dynamic-multiplier", '\0', 0,
-                                  G_OPTION_ARG_STRING,  &min_dynamic_sleep_work, "Lowest allowed dynamic sleep multiplier", "number"},
-      {"min-dynamic-sleep-multiplier", '\0', G_OPTION_FLAG_HIDDEN,
-         G_OPTION_ARG_STRING,  &min_dynamic_sleep_work, "Lowest allowed dynamic sleep multiplier", "number"},
-
-#ifdef OUT
-      {"enable-async-ddc-checks",  '\0', 0, G_OPTION_ARG_NONE,     &async_flag,       "Enable asynchronous display detection", NULL},
-      {"disable-async-ddc-checks",  '\0', 0, G_OPTION_ARG_NONE,     &async_flag,       "Disable asynchronous display detection", NULL},
-      {"enable-async-i2c-bus-checks",  '\0', 0, G_OPTION_ARG_NONE, &async_check_i2c_flag, "Enable parallel examination of /dev/i2c devices (default)", NULL},
-      {"disable-async-i2c-bus-checks", '\0', G_OPTION_FLAG_REVERSE,
-                                          G_OPTION_ARG_NONE, &async_check_i2c_flag, "Disable parallel examination of /dev/i2c devices", NULL},
-#endif
-      {"async",   '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,     &async_flag,       "Enable asynchronous display detection (deprecated)", NULL},
-
-      {"i2c-bus-checks-async-min",'\0', G_OPTION_FLAG_HIDDEN,
-                                         G_OPTION_ARG_INT, &parsed_cmd->i2c_bus_check_async_min, i2c_bus_check_async_expl, NULL},
-      {"ddc-checks-async-min",    '\0', G_OPTION_FLAG_HIDDEN,
-                                     G_OPTION_ARG_INT, &parsed_cmd->ddc_check_async_min, ddc_check_async_expl, NULL},
-      {"i2c-init-async-min",'\0', G_OPTION_FLAG_HIDDEN,
-         G_OPTION_ARG_INT, &parsed_cmd->i2c_bus_check_async_min, i2c_bus_check_async_expl, NULL},
-      {"ddc-init-async-min",    '\0', G_OPTION_FLAG_HIDDEN,
-         G_OPTION_ARG_INT, &parsed_cmd->ddc_check_async_min, ddc_check_async_expl, NULL},
-
-
-      {"skip-ddc-checks",'\0',0,G_OPTION_ARG_NONE,     &skip_ddc_checks_flag,     "Skip initial DDC checks",  NULL},
-
-      {"lazy-sleep",  '\0', G_OPTION_FLAG_HIDDEN,
-                            G_OPTION_ARG_NONE, &deferred_sleep_flag, "Delay sleeps if possible",  NULL},
- //   {"defer-sleeps",'\0', 0, G_OPTION_ARG_NONE, &deferred_sleep_flag, "Delay sleeps if possible",  NULL},
-
-      {"less-sleep" ,       '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, &reduce_sleeps_specified, "Deprecated",  NULL},
-      {"sleep-less" ,       '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, &reduce_sleeps_specified, "Deprecated",  NULL},
-      {"enable-sleep-less" ,'\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, &reduce_sleeps_specified, "Deprecated",  NULL},
-      {"disable-sleep-less",'\0', G_OPTION_FLAG_HIDDEN|G_OPTION_FLAG_REVERSE,
-                                                         G_OPTION_ARG_NONE, &reduce_sleeps_specified, "Deprecated",  NULL},
-      {"discard-caches",    '\0', G_OPTION_FLAG_OPTIONAL_ARG|G_OPTION_FLAG_HIDDEN,
-                                  G_OPTION_ARG_CALLBACK, discard_cache_arg_func,    "Discard performance caches",  "cache type"},
-      {"discard-cache",     '\0', G_OPTION_FLAG_OPTIONAL_ARG,
-         G_OPTION_ARG_CALLBACK, discard_cache_arg_func,    "Discard performance caches",  "cache type"},
-      {"discard-capabilities-cache",
-                  '\0', 0, G_OPTION_ARG_NONE, &discard_cached_capabilities_flag, "Discard capabilities cache", NULL},
-      {"discard-dynamic-sleep-cache",
-         '\0', 0, G_OPTION_ARG_NONE, &discard_dsa_cache_flag, "Discard dynamic sleep cache", NULL},
-   // {"discard-dsa-cache",
-   //    '\0', 0, G_OPTION_ARG_NONE, &discard_dsa_cache_flag, "Discard dynamic sleep cache", NULL},
-
-      // Behavior options
-      {"maxtries",'\0', 0, G_OPTION_ARG_STRING,   &maxtrywork,       "Max try adjustment",  "comma separated list" },
-      {"verify",  '\0', 0, G_OPTION_ARG_NONE,     &verify_set_flag,   verify_expl,        NULL},
-      {"noverify",'\0', 0, G_OPTION_ARG_NONE,     &noverify_set_flag, noverify_expl,      NULL},
-
-      {"mccs",    '\0', 0, G_OPTION_ARG_STRING,   &mccswork,         "Tailor feature handling to specific MCCS version",   "major.minor" },
-
-      {"udf",     '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,     &enable_udf_flag,  enable_udf_expl,    NULL},
-      {"enable-udf",'\0',0,G_OPTION_ARG_NONE,     &enable_udf_flag,  enable_udf_expl,    NULL},
-      {"noudf",   '\0', G_OPTION_FLAG_HIDDEN | G_OPTION_FLAG_REVERSE,
-                           G_OPTION_ARG_NONE,     &enable_udf_flag,  disable_udf_expl,   NULL},
-      {"disable-udf",'\0', G_OPTION_FLAG_REVERSE,
-                           G_OPTION_ARG_NONE,     &enable_udf_flag,  disable_udf_expl,   NULL},
-      {"enable-heuristic-unsupported", '\0', G_OPTION_FLAG_HIDDEN,
-         G_OPTION_ARG_NONE,     &enable_heuristic_unsupported_flag, "Perform heuristic unsupported feature detection", NULL},
-      {"disable-heuristic-unsupported", '\0', G_OPTION_FLAG_REVERSE|G_OPTION_FLAG_HIDDEN,
-         G_OPTION_ARG_NONE, &enable_heuristic_unsupported_flag, "Recognize only DDC/CI specified unsupported feature detection", NULL},
-      {"enable-cross-instance-locks",
-            '\0', 0, G_OPTION_ARG_NONE,     &enable_flock_flag,   enable_flock_expl,     NULL},
-      {"disable-cross-instance-locks", '\0', G_OPTION_FLAG_REVERSE,
-                     G_OPTION_ARG_NONE,     &enable_flock_flag,   disable_flock_expl ,   NULL},
-      {"enable-flock",
-            '\0', 0, G_OPTION_ARG_NONE,     &enable_flock_flag,   enable_flock_expl,     NULL},
-      {"disable-flock", '\0', G_OPTION_FLAG_REVERSE,
-                       G_OPTION_ARG_NONE,     &enable_flock_flag,   disable_flock_expl ,   NULL},
-
-      {"enable-try-get-edid-from-sysfs", '\0', 0,
-                            G_OPTION_ARG_NONE,    &try_get_edid_from_sysfs,   enable_tgefs_expl, NULL},
-      {"disable-try-get-edid-from-sysfs", '\0', G_OPTION_FLAG_REVERSE,
-                           G_OPTION_ARG_NONE,     &try_get_edid_from_sysfs,   disable_tgefs_expl, NULL},
-#ifdef WATCH_DISPLAYS
-//      {"enable-watch-displays",  '\0', 0, G_OPTION_ARG_NONE, &watch_displays_flag, "Watch for display hotplug events", NULL },
-      {"disable-watch-displays", '\0', G_OPTION_FLAG_REVERSE,
-                                G_OPTION_ARG_NONE, &enable_watch_displays, "Do not watch for display change events", NULL },
-      {"watch-mode", '\0', G_OPTION_FLAG_HIDDEN,
-                           G_OPTION_ARG_STRING, &watch_mode_work, "How to watch for display changes",  watch_mode_expl},
-#ifdef USE_X11
-      {"xevent-watch-loop-millisec", '\0', G_OPTION_FLAG_HIDDEN,
-                           G_OPTION_ARG_INT, &xevent_watch_loop_millis_work, "Loop delay for mode XEVENT", "milliseconds"},
-#endif
-      {"poll-watch-loop-millisec", '\0', G_OPTION_FLAG_HIDDEN,
-                           G_OPTION_ARG_INT, &poll_watch_loop_millis_work, "Loop delay for mode POLL", "milliseconds"},
-#endif
-      {"disable-api", '\0', G_OPTION_FLAG_HIDDEN,
-                                           G_OPTION_ARG_NONE, &disable_api_flag, "Completely disable API", NULL },
-#ifdef FUTURE
-      {"enable-early-permission-checks",  '\0', G_OPTION_FLAG_HIDDEN,
-                                           G_OPTION_ARG_NONE, &enable_early_permission_checks_flag, "Enable early permission checks", NULL },
-      {"disable-early-permission-checks", '\0', G_OPTION_FLAG_HIDDEN | G_OPTION_FLAG_REVERSE,
-                              G_OPTION_ARG_NONE, &enable_early_permission_checks_flag, "Disable early permission checks", NULL },
-#endif
-#ifdef ENABLE_USB
-      {"enable-usb", '\0', G_OPTION_FLAG_NONE,
-                               G_OPTION_ARG_NONE, &enable_usb_flag,  enable_usb_expl, NULL},
-      {"disable-usb",'\0', G_OPTION_FLAG_REVERSE,
-                               G_OPTION_ARG_NONE, &enable_usb_flag,  disable_usb_expl, NULL},
-      {"nousb",      '\0', G_OPTION_FLAG_HIDDEN | G_OPTION_FLAG_REVERSE,
-                               G_OPTION_ARG_NONE, &enable_usb_flag,  disable_usb_expl, NULL},
-      {"edp-ambiguous", '\0', G_OPTION_FLAG_HIDDEN | G_OPTION_FLAG_REVERSE,
-                               G_OPTION_ARG_NONE, &edp_always_laptop_flag,  "DRM connector name eDP not always laptop display", NULL},
-      {"ignore-usb-vid-pid", '\0', 0, G_OPTION_ARG_STRING_ARRAY, &ignored_vid_pid, "USB device to ignore","vid:pid" },
-      {"ignore-hiddev", '\0', 0, G_OPTION_ARG_CALLBACK, ignored_hiddev_arg_func,  "USB device to ignore", "hiddev number"},
-#endif
-      {"ignore-bus",    '\0', 0, G_OPTION_ARG_CALLBACK, ignored_busno_arg_func,  "I2C bus to ignore", "bus number"},
-
-      {"disable-ddc",   '\0', G_OPTION_FLAG_HIDDEN,
-                                 G_OPTION_ARG_STRING_ARRAY, &parsed_cmd->ddc_disabled,  "Disable DDC for monitor","monitor model id" },
-      {"ignore-mmid",   '\0', 0, G_OPTION_ARG_STRING_ARRAY, &parsed_cmd->ddc_disabled,  "Disable DDC for monitor","monitor model id" },
-
-#ifdef FUTURE
-      {"force-slave-address",
-                  '\0', 0, G_OPTION_ARG_NONE,     &force_slave_flag, "Deprecated",         NULL},
-#endif
-      {"force-slave-address",
-                  '\0', 0, G_OPTION_ARG_NONE,     &force_slave_flag, "Force I2C slave address",         NULL},
-
-      {"use-file-io",
-                  '\0', 0, G_OPTION_ARG_NONE,     &i2c_io_fileio_flag,"Use i2c-dev write()/read() calls by default",     NULL},
-      {"use-ioctl-io",
-                  '\0', G_OPTION_FLAG_HIDDEN,
-                           G_OPTION_ARG_NONE,     &i2c_io_ioctl_flag, "Use i2c-dev ioctl() calls by default",     NULL},
-
-      {"x52-no-fifo",'\0',G_OPTION_FLAG_HIDDEN,
-                          G_OPTION_ARG_NONE,    &x52_no_fifo_flag, "Feature x52 does not have a FIFO queue", NULL},
-
-      {"edid-read-size",
-                      '\0', 0, G_OPTION_ARG_INT,  &edid_read_size_work, "Number of EDID bytes to read", "128,256" },
-      {"i2c-source-addr",
-                      '\0', 0, G_OPTION_ARG_STRING, &i2c_source_addr_work, "Alternative I2C source address", "source address"},
-
-      {"force",   'f',  G_OPTION_FLAG_HIDDEN,
-                           G_OPTION_ARG_NONE,     &force_flag,       "Deprecated",           NULL},
-      {"permit-unknown-feature",
-                     '\0', 0, G_OPTION_ARG_NONE,  &allow_unrecognized_feature_flag, "setvcp of unrecognized feature ok", NULL},
-      {"timeout-i2c-io",'\0', G_OPTION_FLAG_HIDDEN,
-                               G_OPTION_ARG_NONE, &timeout_i2c_io_flag, "Deprecated",  NULL},
-//    {"no-timeout-ddc-io",'\0',G_OPTION_FLAG_REVERSE,
-//                            G_OPTION_ARG_NONE,  &timeout_i2c_io_flag,   "Do not wrap DDC IO in timeout (default)",  NULL},
-      {.long_name = NULL},
-   };
-
-   GOptionEntry debug_options[] = {
-      // Debugging
-      {"excp",       '\0', G_OPTION_FLAG_HIDDEN,
-                              G_OPTION_ARG_NONE,         &report_freed_excp_flag, "Report freed exceptions", NULL},
-      {"trace",      '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING_ARRAY, &trace_classes,        "Trace classes",  "trace class name" },
-//    {"trace",      '\0', 0, G_OPTION_ARG_STRING,       &tracework,            "Trace classes",  "comma separated list" },
-      {"trcapi",     '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING_ARRAY, &parsed_cmd->traced_api_calls,      "Trace API call", "function name"},
-      {"trcfunc",    '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING_ARRAY, &parsed_cmd->traced_functions,  "Trace functions","function name" },
-      {"trcfrom",    '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING_ARRAY, &parsed_cmd->traced_calls,      "Trace call stack from function","function name" },
-	   {"trcback",    '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING_ARRAY, &parsed_cmd->backtraced_functions, "Report caller stack of function","function name" },
-      {"trcfile",    '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING_ARRAY, &parsed_cmd->traced_files,      "Trace files",    "file name" },
-      {"enable-traced-function-stack", '\0', G_OPTION_FLAG_NONE,
-                                           G_OPTION_ARG_NONE, &enable_tfs_flag,  enable_tfs_expl, NULL},
-      {"disable-traced-function-stack",'\0', G_OPTION_FLAG_REVERSE,
-                                           G_OPTION_ARG_NONE, &enable_tfs_flag,  disable_tfs_expl, NULL},
-
-//    {"traced-function-stack-errors-fatal",
-//                '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, &traced_function_stack_errors_fatal_flag, "Traced function stack errors are fatal", NULL},
-
-      {"timestamp",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,         &timestamp_trace_flag, "Prepend trace msgs with elapsed time",  NULL},
-      {"ts",         '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,         &timestamp_trace_flag, "Prepend trace msgs with elapsed time",  NULL},
-      {"wall-timestamp",
-                     '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,         &wall_timestamp_trace_flag, "Prepend trace msgs with wall time",  NULL},
-      {"wts",        '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,         &wall_timestamp_trace_flag, "Prepend trace msgs with wall time",  NULL},
-      {"thread-id",  '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,         &thread_id_trace_flag, "Prepend trace msgs with thread id",  NULL},
-      {"tid",        '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,         &thread_id_trace_flag, "Prepend trace msgs with thread id",  NULL},
-      {"process-id", '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,         &process_id_trace_flag, "Prepend trace msgs with process id",  NULL},
-      {"pid",        '\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE,         &process_id_trace_flag, "Prepend trace msgs with process id",  NULL},
-//    {"trace-to-file",'\0',0,G_OPTION_ARG_STRING,       &parsed_cmd->trace_destination,    "Send trace output here instead of terminal", "file name or \"syslog\""},
-      {"trace-to-syslog-only",'\0', G_OPTION_FLAG_HIDDEN,
-                              G_OPTION_ARG_NONE,         &trace_to_syslog_only_flag,  "Direct trace output only to syslog", NULL},
-      {"trace-to-syslog",'\0', G_OPTION_FLAG_HIDDEN,
-                                                 G_OPTION_ARG_NONE,         &trace_to_syslog_flag,  "Direct trace output to syslog", NULL},
-
-      {"libddcutil-trace-file",'\0', G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING,   &parsed_cmd->trace_destination,  "libddcutil trace file",  "file name"},
-      {"stats-to-syslog",'\0', G_OPTION_FLAG_HIDDEN,
-                              G_OPTION_ARG_NONE,         &stats_to_syslog_only_flag,  "Direct stats to syslog", NULL},
-
-      {"debug-parse",'\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,        &debug_parse_flag,     "Report parsed command",    NULL},
-      {"parse-only", '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,        &parse_only_flag,      "Terminate after parsing",  NULL},
-      {"failsim",    '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_FILENAME,    &failsim_fn_work,      "Enable simulation", "control file name"},
-      {"quickenv",   '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,        &quick_flag,           "Skip long running tests", NULL},
-      {"enable-mock-data",
-                     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,        &mock_data_flag,       "Enable mock feature values", NULL},
-      {"force-null-msg-for-unsupported",
-                     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,        &null_msg_for_unsupported_flag, "Simulate Null Msg indicates unsupported feature", NULL},
-
-      // Generic options to aid development
-      {"i1",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i1_work,         "Special integer 1", "decimal or hex number" },
-      {"i2",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i2_work,         "Special integer 2", "decimal or hex number" },
-      {"i3",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i3_work,         "Special integer 3", "decimal or hex number" },
-      {"i4",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i4_work,         "Special integer 4", "decimal or hex number" },
-      {"i5",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i5_work,         "Special integer 5", "decimal or hex number" },
-      {"i6",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i6_work,         "Special integer 6", "decimal or hex number" },
-      {"i7",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i7_work,         "Special integer 7", "decimal or hex number" },
-      {"i8",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i8_work,         "Special integer 8", "decimal or hex number" },
-      {"i9",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i9_work,         "Special integer 9", "decimal or hex number" },
-      {"i10",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i10_work,        "Special integer 10", "decimal or hex number" },
-      {"i11",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i11_work,        "Special integer 11", "decimal or hex number" },
-      {"i12",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i12_work,        "Special integer 12", "decimal or hex number" },
-      {"i13",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i13_work,        "Special integer 13", "decimal or hex number" },
-      {"i14",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i14_work,        "Special integer 14", "decimal or hex number" },
-      {"i15",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i15_work,        "Special integer 15", "decimal or hex number" },
-      {"i16",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &i16_work,        "Special integer 16", "decimal or hex number" },
-      {"fl1",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &fl1_work,        "Special floating point number 1", "floating point number" },
-      {"fl2",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &fl2_work,        "Special floating point number 2", "floating point number" },
-      {"f1",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,     &f1_flag,         "Special flag 1",    NULL},
-      {"f2",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,     &f2_flag,         "Special flag 2",    NULL},
-      {"f3",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,     &f3_flag,         "Special flag 3",    NULL},
-      {"f4",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,     &f4_flag,         "Special flag 4",    NULL},
-      {"f5",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,     &f5_flag,         "Special flag 5",    NULL},
-      {"f6",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,     &f6_flag,         "Special flag 6",    NULL},
-      {"f7",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,     &f7_flag,         "Special flag 7",    NULL},
-      {"f8",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,     &f8_flag,         "Special flag 8",    NULL},
-      {"f9",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,     &f9_flag,         "Special flag 9",    NULL},
-      {"f10",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f10_flag,         "Special flag 10",   NULL},
-      {"f11",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f11_flag,         "Special flag 11",   NULL},
-      {"f12",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f12_flag,         "Special flag 12",   NULL},
-      {"f13",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f13_flag,         "Special flag 13",   NULL},
-      {"f14",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f14_flag,         "Special flag 14",   NULL},
-      {"f15",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f15_flag,         "Special flag 15",   NULL},
-      {"f16",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f16_flag,         "Special flag 16",   NULL},
-      {"f17",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f17_flag,         "Special flag 17",   NULL},
-      {"f18",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f18_flag,         "Special flag 18",   NULL},
-      {"f19",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f19_flag,         "Special flag 19",   NULL},
-      {"f20",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f20_flag,         "Special flag 20",   NULL},
-      {"f21",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f21_flag,         "Special flag 21",   NULL},
-      {"f22",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f22_flag,         "Special flag 22",   NULL},
-      {"f23",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f23_flag,         "Special flag 23",   NULL},
-      {"f24",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f24_flag,         "Special flag 24",   NULL},
-      {"f25",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f25_flag,         "Special flag 25",   NULL},
-      {"f26",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f26_flag,         "Special flag 26",   NULL},
-      {"f27",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f27_flag,         "Special flag 27",   NULL},
-      {"f28",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f28_flag,         "Special flag 28",   NULL},
-      {"f29",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f29_flag,         "Special flag 29",   NULL},
-      {"f30",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f30_flag,         "Special flag 30",   NULL},
-      {"f31",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f31_flag,         "Special flag 31",   NULL},
-      {"f32",     '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_NONE,    &f32_flag,         "Special flag 32",   NULL},
-
-      {"s1",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &parsed_cmd->s1,  "Special string 1",  "string"},
-      {"s2",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &parsed_cmd->s2,  "Special string 2",  "string"},
-      {"s3",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &parsed_cmd->s3,  "Special string 3",  "string"},
-      {"s4",      '\0', G_OPTION_FLAG_HIDDEN,  G_OPTION_ARG_STRING,   &parsed_cmd->s4,  "Special string 4",  "string"},
-      { .long_name = NULL },
-   };
+   bind_option_pointers(&ctx, parsed_cmd);
+   debug_options[1].arg_data = &trace_classes;
 
    GOptionEntry final_options[] = {
-      {G_OPTION_REMAINING,
-                 '\0', 0,  G_OPTION_ARG_STRING_ARRAY, &cmd_and_args, "ARGUMENTS description",   "command [arguments...]"},
-      { .long_name = NULL }
+      {G_OPTION_REMAINING, '\0', 0, G_OPTION_ARG_STRING_ARRAY, &cmd_and_args, "ARGUMENTS description", "command [arguments...]"},
+      {.long_name = NULL}
    };
 
-   // DBG("Looking for --hh...");
    Null_Terminated_String_Array temp_argv = ntsa_copy(argv, true);
-   int hh_ndx = ntsa_find(temp_argv, "--hh");
-   if (hh_ndx >= 0) {
-      DBGF(debug, "--hh found");
-      hidden_help_flag = true;
-      free(temp_argv[hh_ndx]);
-      temp_argv[hh_ndx] = g_strdup("-h");
-   }
+   bool preparse_verbose = false, preparse_terse = false;
+   GOptionContext *context = build_goption_context(parser_mode, final_options, &preparse_verbose, &preparse_terse, temp_argv, &ctx);
 
-   if (hidden_help_flag) {
-      unhide_options(initial_options);
-      unhide_options(ddcutil_only_options);
-      unhide_options(common_options);
-      unhide_options(debug_options);
-   }
-
-   bool preparse_verbose = ntsa_find(temp_argv, "--verbose") >= 0 ||
-                           ntsa_find(temp_argv, "-v") >= 0;
-   bool preparse_terse   = ntsa_find(temp_argv, "--terse") >= 0 ||
-                           ntsa_find(temp_argv, "-t")      >= 0 ||
-                           ntsa_find(temp_argv, "--brief") >= 0;
-
-   GOptionGroup * all_options = g_option_group_new(
-         "group name", "group description", "help description", NULL, NULL);
-   g_option_group_add_entries(all_options, initial_options);
-   if (parser_mode == MODE_DDCUTIL) {
-      g_option_group_add_entries(all_options, ddcutil_only_options);
-   }
-   g_option_group_add_entries(all_options, common_options);
-   g_option_group_add_entries(all_options, preparser_options);
-
-#ifndef FUTURE
-   g_option_group_add_entries(all_options, debug_options);
-#endif
-   g_option_group_add_entries(all_options, final_options);
-
-#ifdef FUTURE
-   GOptionGroup * debug_option_group =
-   g_option_group_new("debug","Debug Options", "(debug options description)",
-                      NULL,   // user data
-                      NULL);  // function to free user data
-   g_option_group_add_entries(debug_option_group, debug_options);
-   g_option_group_set_parse_hooks(debug_option_group, debug_pre_parse_func, debug_post_parse_func);
-#endif
-
-
-#ifdef WORKS
-   // Preparser
-   GError* preparser_error = NULL;
-   GOptionContext* preparser_context = g_option_context_new("- Preparser");
-   g_option_context_add_main_entries(preparser_context, preparser_options, NULL);
-   // on --help, comes after usage line, before option detail
-    g_option_context_set_summary(preparser_context, "Preparser help_summary");
-    // on --help, comes at end after option detail
-    g_option_context_set_description(preparser_context, "Preparser help description");
-   g_option_context_set_help_enabled(preparser_context, false);
-   Null_Terminated_String_Array temp_argv = ntsa_copy(argv, true);
-   bool preparser_parsing_ok = g_option_context_parse_strv(preparser_context, &temp_argv, &preparser_error);
-   if (!preparser_parsing_ok) {
-      if (preparser_error)
-         printf("%s\n" , preparser_error->message);
-      else
-         printf("Preparser option parsing failed");
-   }
-   ntsa_free(temp_argv, true);
-   printf("(%s) hidden_help_flag: %s\n", __func__, sbool(hidden_help_flag));
-
-   if (hidden_help_flag) {
-
-   }
-#endif
-
-
-   // Main Parser
-
-   GError* error = NULL;
-   // DBG("Allocating context...");
-   GOptionContext* context  = g_option_context_new("- DDC query and manipulation");
-   // g_option_context_add_main_entries(context, option_entries, NULL);
-   g_option_context_set_main_group(context, all_options);
-#ifdef FUTURE
-   g_option_context_add_group(context, debug_option_group);
-#endif
-
-   // comma delimited list of trace identifiers:
-   // char * trace_group_string = strjoin(trace_group_names, trace_group_ct, ", ");
-   // DBGMSG("traceGroupString = %s", traceGroupString);
-   // const char * pieces[] = {tracing_option_help, "  Recognized trace classes: ", trace_group_string, "\n\n"};
-   // tracing_option_help = strjoin(pieces, 4, NULL);
-
-   // const char * pieces2[] = {command_argument_help, "  Recognized trace classes: ", trace_group_string, "\n\n"};
-   // command_argument_help = strjoin(pieces, 4, NULL);
-
-   // const char * pieces3[] = {commands_list_help, command_argument_help};
-   // char * help_summary = strjoin(pieces3, 2, NULL);
-
-   char * help_summary = NULL;
-   if (preparse_verbose) {
-      char * cmd_args_help = assemble_command_argument_help();
-      const char * pieces[] = {commands_list_help, "\n", cmd_args_help};
-      help_summary = strjoin(pieces, 3, NULL);
-      free(cmd_args_help);
-   }
-   else {
-      // const char * pieces[] = {commands_list_help, "\n"};
-      // help_summary = strjoin(pieces, 2, NULL);
-      help_summary = g_strdup(commands_list_help);
-   }
-
-   char * help_description = NULL;
-   if (preparse_verbose) {
-      const char * pieces[] = {monitor_selection_option_help,
-                               tracing_multiple_call_option_help,
-                               "\n",
-                               trcfunc_multiple_call_option_help,
-                               "\n",
-                               trcfile_multiple_call_option_help,
-                               "\n",
-                               stats_multiple_call_option_help,
-                               "\n",
-                               maxtries_option_help,
-                               NULL};
-      help_description = strjoin(pieces, -1, NULL);
-   }
-   else if (preparse_terse) {
-      help_description = NULL;
-   }
-   else {
-      // const char * help_pieces[] = {monitor_selection_option_help};
-      // help_description = strjoin(help_pieces, 1, NULL);
-      // help_description = g_strdup(monitor_selection_option_help);
-      help_description = g_strdup("For detailed help, use option \"--verbose\""
-                                  "\nTo see all options, use option \"--hh\"");
-   }
-
-   // on --help, comes after usage line, before option detail
-   g_option_context_set_summary(context, help_summary);
-   free(help_summary);
-
-   // on --help, comes at end after option detail
-   g_option_context_set_description(context, help_description);
-   free(help_description);
-
-   g_option_context_set_help_enabled(context, true);
-   /* From g_option_parse_documentation():
-      If the parsing is successful, any parsed arguments are removed from the
-      array and argc and argv are updated accordingly.
-
-      From g_option_parse_strv() documentation:
-      This function is similar to g_option_context_parse() except that it
-      respects the normal memory rules when dealing with a strv instead of
-      assuming that the passed-in array is the argv of the main function.
-      In particular, strings that are removed from the arguments list will
-      be freed using g_free().
-
-      Pass a mangleable copy of argv to g_option_context_parse_strv().
-   */
-   // Null_Terminated_String_Array temp_argv = ntsa_copy(argv, true);
-   // DBG("Before g_option_context_parse_strv()");
+   GError *error = NULL;
    bool parsing_ok = g_option_context_parse_strv(context, &temp_argv, &error);
-   DBGF(debug, "g_option_contenxt_parser_strv() returned %s, error=%p", sbool(parsing_ok), error);
    if (!parsing_ok) {
       char * mode_name = (parser_mode == MODE_DDCUTIL) ? "ddcutil" : "libddcutil";
       if (error) {
-         // EMIT_PARSER_ERROR(errmsgs,  "%s option parsing failed: %s", mode_name, error->message);
          EMIT_PARSER_ERROR(errmsgs, "%s", error->message);
-         free(error->message);
-         free(error);
+         g_clear_error(&error);
+      } else {
+         EMIT_PARSER_ERROR(errmsgs, "%s option parsing failed", mode_name);
       }
-      else
-         EMIT_PARSER_ERROR(errmsgs,  "%s option parsing failed", mode_name);
    }
    ntsa_free(temp_argv, true);
 
-   int rwo_flag_ct = 0;
-   if (rw_only_flag)   rwo_flag_ct++;
-   if (ro_only_flag)   rwo_flag_ct++;
-   if (wo_only_flag)   rwo_flag_ct++;
-   if (rwo_flag_ct > 1) {
-      EMIT_PARSER_ERROR(errmsgs, "Options -rw-only, --ro-only, --wo-only are mutually exclusive");
-      parsing_ok = false;
-   }
-
-   if (reduce_sleeps_specified)
-      EMIT_PARSER_ERROR(errmsgs, "Deprecated option ignored: --enable-sleep-less, --disable-sleep-less, etc.");
-   if (timeout_i2c_io_flag)
-      EMIT_PARSER_ERROR(errmsgs, "Deprecated option ignored: --timeout-i2c-io");
-   if (force_flag) {
-      EMIT_PARSER_ERROR(errmsgs,"Deprecated option --force:  Use --permit-unknown-feature");
-      allow_unrecognized_feature_flag = force_flag;
-   }
-   if (enable_cd_flag) {
-      EMIT_PARSER_ERROR(errmsgs, "Warning: Experimental display information caching enabled");
-   }
-   if (async_flag) {
-      EMIT_PARSER_ERROR(errmsgs, "Deprecated option ignored: --async.");
-      EMIT_PARSER_ERROR(errmsgs, "Use --i2c-bus-checks-async-min (experimental) or --ddc-checks-async-min");
-   }
-   if (verify_set_flag && noverify_set_flag) {
-      EMIT_PARSER_ERROR(errmsgs, "Both --verify and --noverify specified");
-      parsing_ok = false;
-   }
-   bool verify_flag = DEFAULT_SETVCP_VERIFY;
-   if (verify_set_flag)
-      verify_flag = true;
-   else if (noverify_set_flag)
-      verify_flag = false;
-
-   if (parsed_cmd->backtraced_functions && !enable_tfs_flag) {
-      EMIT_PARSER_ERROR(errmsgs, "Option --trcback forces --enable-traced-function-stack");
-      enable_tfs_flag = true;
-   }
-
-#define LIBDDCUTIL_ONLY_OPTION(_name,_val) \
-   do \
-   if (_val) { \
-      EMIT_PARSER_ERROR(errmsgs, "libddcutil only option: %s", _name); \
-      parsing_ok = false; \
-   } \
-   while (0)
-
-   if (parser_mode != MODE_LIBDDCUTIL) {
-      LIBDDCUTIL_ONLY_OPTION("--trcapi",                parsed_cmd->traced_api_calls);
-      LIBDDCUTIL_ONLY_OPTION("--profile-api",           profile_api_flag);
-      LIBDDCUTIL_ONLY_OPTION("--libddcutil-trace-file", parsed_cmd->trace_destination);
-#ifdef WATCH_DISPLAYS
-      LIBDDCUTIL_ONLY_OPTION("--disable-watch-displays", !enable_watch_displays);
-#endif
-      LIBDDCUTIL_ONLY_OPTION("--disable-api",           disable_api_flag);
-   }
-
-#undef LIBDDCUTIL_ONLY_OPTION
-
-#define SET_CMDFLAG(_bit, _flag) \
-   do { \
-      if (_flag) \
-         parsed_cmd->flags |= _bit; \
-   } while(0)
-
-#define SET_CMDFLAG2(_bit, _flag) \
-   do { \
-      if (_flag) \
-         parsed_cmd->flags2 |= _bit; \
-   } while(0)
-
-#define SET_CLR_CMDFLAG(_bit, _flag) \
-   do { \
-      if (_flag) \
-         parsed_cmd->flags |= _bit; \
-      else \
-         parsed_cmd->flags &= ~_bit; \
-   } while(0)
-
-#define SET_CLR_CMDFLAG2(_bit, _flag) \
-   do { \
-      if (_flag) \
-         parsed_cmd->flags2 |= _bit; \
-      else \
-         parsed_cmd->flags2 &= ~_bit; \
-   } while(0)
-
-   parsed_cmd->output_level     = output_level;
-   parsed_cmd->stats_types      = stats_work;
-   parsed_cmd->ignored_hiddevs  = ignored_hiddev_work;
+   parsed_cmd->output_level      = output_level;
+   parsed_cmd->stats_types       = stats_work;
+   parsed_cmd->ignored_hiddevs   = ignored_hiddev_work;
    parsed_cmd->ignored_i2c_buses = ignored_busnos_work;
-   SET_CMDFLAG(CMD_FLAG_VERBOSE_STATS,     verbose_stats);
-   SET_CMDFLAG(CMD_FLAG_INTERNAL_STATS,    internal_stats);
-   SET_CMDFLAG(CMD_FLAG_DDCDATA,           ddc_flag);
-   SET_CMDFLAG(CMD_FLAG_FORCE_SLAVE_ADDR,  force_slave_flag);
-   SET_CMDFLAG(CMD_FLAG_TIMESTAMP_TRACE,   timestamp_trace_flag);
-   SET_CMDFLAG(CMD_FLAG_WALLTIME_TRACE,    wall_timestamp_trace_flag);
-   SET_CMDFLAG(CMD_FLAG_THREAD_ID_TRACE,   thread_id_trace_flag);
-   SET_CMDFLAG(CMD_FLAG_PROCESS_ID_TRACE,  process_id_trace_flag);
-   SET_CMDFLAG(CMD_FLAG_VERIFY,            verify_flag);
-   SET_CMDFLAG(CMD_FLAG_REPORT_FREED_EXCP, report_freed_excp_flag);
-   SET_CMDFLAG(CMD_FLAG_NOTABLE,           notable_flag);
-   SET_CMDFLAG(CMD_FLAG_SHOW_UNSUPPORTED,  show_unsupported_flag);
-   SET_CMDFLAG(CMD_FLAG_RW_ONLY,           rw_only_flag);
-   SET_CMDFLAG(CMD_FLAG_RO_ONLY,           ro_only_flag);
-   SET_CMDFLAG(CMD_FLAG_WO_ONLY,           wo_only_flag);
-   SET_CMDFLAG(CMD_FLAG_FORCE_UNRECOGNIZED_VCP_CODE,  allow_unrecognized_feature_flag);
-   SET_CLR_CMDFLAG(CMD_FLAG_ENABLE_UDF,    enable_udf_flag);
-#ifdef ENABLE_USB
-   SET_CMDFLAG(CMD_FLAG_ENABLE_USB,        enable_usb_flag);
-#endif
-   SET_CMDFLAG(CMD_FLAG_EDP_ALWAYS_LAPTOP, edp_always_laptop_flag);
-   SET_CMDFLAG(CMD_FLAG_DSA2,              enable_dsa2_flag);
-   SET_CMDFLAG(CMD_FLAG_DEFER_SLEEPS,      deferred_sleep_flag);
 
-#ifdef WATCH_DISPLAYS
-   SET_CMDFLAG(CMD_FLAG_WATCH_DISPLAY_EVENTS,    enable_watch_displays);
-#endif
-   SET_CMDFLAG(CMD_FLAG_DISABLE_API,       disable_api_flag);
-#ifdef FUTURE
-   SET_CMDFLAG(CMD_FLAG_ENABLE_EARLY_PERMISSION_CHECKS, enable_early_permission_checks_flag);
-#endif
-   SET_CMDFLAG(CMD_FLAG_X52_NO_FIFO,       x52_no_fifo_flag);
-   SET_CMDFLAG(CMD_FLAG_SHOW_SETTINGS,     show_settings_flag);
-   SET_CMDFLAG(CMD_FLAG_I2C_IO_FILEIO,     i2c_io_fileio_flag);
-   SET_CMDFLAG(CMD_FLAG_I2C_IO_IOCTL,      i2c_io_ioctl_flag);
-   SET_CMDFLAG(CMD_FLAG_QUICK,             quick_flag);
-   SET_CMDFLAG(CMD_FLAG_MOCK,              mock_data_flag);
-   SET_CMDFLAG(CMD_FLAG_PROFILE_API,       profile_api_flag);
-   SET_CMDFLAG(CMD_FLAG_TRACE_TO_SYSLOG_ONLY, trace_to_syslog_only_flag);
-   SET_CMDFLAG(CMD_FLAG_TRACE_TO_SYSLOG,   trace_to_syslog_flag);
-   SET_CMDFLAG(CMD_FLAG_STATS_TO_SYSLOG,   stats_to_syslog_only_flag);
-   SET_CMDFLAG(CMD_FLAG_NULL_MSG_INDICATES_UNSUPPORTED_FEATURE, null_msg_for_unsupported_flag);
-   SET_CMDFLAG(CMD_FLAG_HEURISTIC_UNSUPPORTED_FEATURES, enable_heuristic_unsupported_flag);
-   SET_CMDFLAG(CMD_FLAG_SKIP_DDC_CHECKS,   skip_ddc_checks_flag);
-   SET_CMDFLAG(CMD_FLAG_FLOCK,             enable_flock_flag);
-   SET_CMDFLAG(CMD_FLAG_ENABLE_TRACED_FUNCTION_STACK,
-                                           enable_tfs_flag);
-   SET_CMDFLAG(CMD_FLAG_TRACED_FUNCTION_STACK_ERRORS_FATAL,
-                                           traced_function_stack_errors_fatal_flag);
-
-
-   SET_CLR_CMDFLAG(CMD_FLAG_TRY_GET_EDID_FROM_SYSFS,    try_get_edid_from_sysfs);
-   SET_CLR_CMDFLAG(CMD_FLAG_ENABLE_CACHED_CAPABILITIES, enable_cc_flag);
-// #ifdef REMOVED
-   SET_CLR_CMDFLAG(CMD_FLAG_ENABLE_CACHED_DISPLAYS, enable_cd_flag);
-// #endif
-
-   SET_CMDFLAG2(CMD_FLAG2_F1,                f1_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F2,                f2_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F3,                f3_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F4,                f4_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F5,                f5_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F6,                f6_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F7,                f7_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F8,                f8_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F9,                f9_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F10,               f10_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F11,               f11_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F12,               f12_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F13,               f13_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F14,               f14_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F15,               f15_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F16,               f16_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F17,               f17_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F18,               f18_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F19,               f19_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F20,               f20_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F21,               f21_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F22,               f22_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F23,               f23_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F24,               f24_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F25,               f25_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F26,               f26_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F27,               f27_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F28,               f28_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F29,               f29_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F30,               f30_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F31,               f31_flag);
-   SET_CMDFLAG2(CMD_FLAG2_F32,               f32_flag);
-
-   if (discarded_caches_work) {
-      parsed_cmd->discarded_cache_types = discarded_caches_work;
-      SET_CMDFLAG(CMD_FLAG_DISCARD_CACHES, true);
-   }
-   if (discard_cached_capabilities_flag) {
-      parsed_cmd->discarded_cache_types |= CAPABILITIES_CACHE;
-      SET_CMDFLAG(CMD_FLAG_DISCARD_CACHES, true);
-   }
-   if (discard_dsa_cache_flag) {
-      parsed_cmd->discarded_cache_types |= DSA2_CACHE;
-      SET_CMDFLAG(CMD_FLAG_DISCARD_CACHES, true);
-   }
-
-   if (failsim_fn_work) {
-#ifdef ENABLE_FAILSIM
-      // parsed_cmd->enable_failure_simulation = true;
-      parsed_cmd->flags |= CMD_FLAG_ENABLE_FAILSIM;
-      parsed_cmd->failsim_control_fn = failsim_fn_work;
-#else
-      EMIT_PARSER_ERROR(errmsgs, "ddcutil not built with failure simulation support.  --failsim option invalid.");
-      parsing_ok = false;
-#endif
-   }
-
-#undef SET_CMDFLAG
-#undef SET_CMDFLAG2
-#undef SET_CLR_CMDFLAG
-
-   // Create display identifier
-   //
-   // n. at this point parsed_cmd->pdid == NULL
-
-   parsing_ok &= parse_display_identifier(
-                    parsed_cmd,
-                    errmsgs,
-                    dispwork,
-                    buswork,
-                    hidwork,
-                    usbwork,
-                    edidwork,
-                    mfg_id_work,
-                    modelwork,
-                    snwork);
-   FREE(usbwork);
-   FREE(edidwork);
-   FREE(mfg_id_work);
-   FREE(modelwork);
-   FREE(snwork);
-
-   // dbgrpt_display_selector(parsed_cmd->dsel, 0);
-
-   if (maxtrywork) {
-      parsing_ok &= parse_maxtrywork(maxtrywork, parsed_cmd, errmsgs);
-      free(maxtrywork);
-      maxtrywork = NULL;
-   }
-
-   if (mccswork) {
-      parsing_ok &= parse_mccswork(mccswork, parsed_cmd, errmsgs);
-      FREE(mccswork);
-   }
-
-   if (syslog_work) {
-      DDCA_Syslog_Level level;
-      bool this_ok = parse_syslog_level(syslog_work, &level, errmsgs);
-      // printf("(%s) this_ok = %s\n", __func__, sbool(this_ok));
-      if (this_ok)
-         parsed_syslog_level = level;
-      else
-         parsing_ok = false;
-      FREE(syslog_work);
-   }
+   parsing_ok &= validate_parsed_options(parsed_cmd, &ctx, parser_mode, errmsgs);
+   assign_cmd_flags(parsed_cmd, &ctx);
+   parsing_ok &= process_parsed_values(parsed_cmd, &ctx, &parsed_syslog_level, errmsgs);
    parsed_cmd->syslog_level = parsed_syslog_level;
-
-   if (i2c_source_addr_work) {
-      int ival;
-      bool ok = parse_int_work(i2c_source_addr_work, &ival, errmsgs);
-      if (ival < 0 || ival > 255) {
-         EMIT_PARSER_ERROR(errmsgs, "Source address must be a single byte value");
-         ok = false;
-      }
-      if (ok) {
-         parsed_cmd->flags = parsed_cmd->flags | CMD_FLAG_EXPLICIT_I2C_SOURCE_ADDR;
-         parsed_cmd->explicit_i2c_source_addr = (uint8_t) ival;
-      }
-      parsing_ok &= ok;
-      FREE(i2c_source_addr_work);
-   }
-
-#define SET_CMDFLAG_I(_n) \
-      do { \
-      if  (i ## _n ## _work) { \
-         bool ok = parse_int_work(i ## _n ## _work, &parsed_cmd->i##_n, errmsgs); \
-         if (ok) \
-             parsed_cmd->flags2 = parsed_cmd->flags2 | CMD_FLAG2_I##_n##_SET; \
-         parsing_ok &= ok; \
-         free  (i ## _n ## _work); \
-         i ## _n ## _work = NULL; \
-      } \
-   } while (0)
-
-   SET_CMDFLAG_I(1);
-   SET_CMDFLAG_I(2);
-   SET_CMDFLAG_I(3);
-   SET_CMDFLAG_I(4);
-   SET_CMDFLAG_I(5);
-   SET_CMDFLAG_I(6);
-   SET_CMDFLAG_I(7);
-   SET_CMDFLAG_I(8);
-   SET_CMDFLAG_I(9);
-   SET_CMDFLAG_I(10);
-   SET_CMDFLAG_I(11);
-   SET_CMDFLAG_I(12);
-   SET_CMDFLAG_I(13);
-   SET_CMDFLAG_I(14);
-   SET_CMDFLAG_I(15);
-   SET_CMDFLAG_I(16);
-
-#undef SET_CMDFLAG_I
-
-   if (fl1_work) {
-     bool ok = str_to_float(fl1_work, &parsed_cmd->fl1);
-     if (!ok)
-        EMIT_PARSER_ERROR(errmsgs, "Invalid floating point number: %s", fl1_work);
-     else
-         parsed_cmd->flags2 = parsed_cmd->flags2 | CMD_FLAG2_FL1_SET;
-      parsing_ok &= ok;
-      FREE(fl1_work);
-   }
-
-   if (fl2_work) {
-     bool ok = str_to_float(fl2_work, &parsed_cmd->fl2);
-     if (!ok)
-        EMIT_PARSER_ERROR(errmsgs, "Invalid floating point number: %s", fl2_work);
-     else
-         parsed_cmd->flags2 = parsed_cmd->flags2 | CMD_FLAG2_FL2_SET;
-      parsing_ok &= ok;
-      FREE(fl2_work);
-   }
-
-#ifdef ENABLE_USB
-   if (ignored_vid_pid) {
-      int ndx = 0;
-      for (char * cur = ignored_vid_pid[ndx]; cur && ndx < 10; cur=ignored_vid_pid[++ndx]) {
-         // DBGMSG("cur[%d]=%p -> %s", ndx, cur, cur);
-         uint16_t vid;
-         uint16_t pid;
-         bool ok = parse_colon_separated_vid_pid(cur, &vid, &pid);
-         if (!ok) {
-            EMIT_PARSER_ERROR(errmsgs, "Invalid vid:pid value: %s", cur);
-            parsing_ok = false;
-         }
-         else {
-            // DBGMSG("vid = 0x%04x, pid=0x%04x", vid, pid);
-            uint32_t combined_vid_pid = vid << 16 | pid;
-            // DBGMSG("ignored_vid_pid = 0x%08x", combined_vid_pid);
-            if (parsed_cmd->ignored_usb_vid_pid_ct < IGNORED_VID_PID_MAX)
-               parsed_cmd->ignored_usb_vid_pids[parsed_cmd->ignored_usb_vid_pid_ct++] = combined_vid_pid;
-             else {
-                EMIT_PARSER_ERROR(errmsgs, "Too many ignore-usb-vid-pid values");
-                parsing_ok = false;
-             }
-         }
-      }
-      ntsa_free(ignored_vid_pid,true);
-      ignored_vid_pid = NULL;
-   }
-#endif
-
-   if (sleep_multiplier_work) {
-      float multiplier = 0.0f;
-      if (parse_sleep_multiplier(sleep_multiplier_work, &multiplier, errmsgs) ) {
-         parsed_cmd->sleep_multiplier = multiplier;
-         parsed_cmd->flags |= CMD_FLAG_EXPLICIT_SLEEP_MULTIPLIER;
-      }
-      else {
-         parsing_ok = false;
-      }
-      FREE(sleep_multiplier_work);
-   }
-
-   if (min_dynamic_sleep_work) {
-      parsing_ok  &= parse_sleep_multiplier(min_dynamic_sleep_work, &parsed_cmd->min_dynamic_multiplier, errmsgs);
-      FREE(min_dynamic_sleep_work);
-   }
-
-   if (watch_mode_work) {
-      parsing_ok &= parse_watch_mode(watch_mode_work, parsed_cmd, errmsgs);
-      FREE(watch_mode_work);
-   }
-   else
-      parsed_cmd->watch_mode = DEFAULT_WATCH_MODE;
-
-   DBGMSF(debug, "edid_read_size_work = %d", edid_read_size_work);
-   if (edid_read_size_work !=  -1 &&
-       edid_read_size_work != 128 &&
-       edid_read_size_work !=   0 &&
-       edid_read_size_work != 256)
-   {
-      EMIT_PARSER_ERROR(errmsgs, "Invalid EDID read size: %d", edid_read_size_work);
-      parsing_ok = false;
-   }
-   else
-      parsed_cmd->edid_read_size = edid_read_size_work;
 
    if (trace_classes) {
       parsing_ok &= parse_trace_classes(trace_classes, parsed_cmd, errmsgs);
       ntsa_free(trace_classes, true);
    }
 
+   parsing_ok &= apply_generic_debug_flags(parsed_cmd, &ctx, errmsgs);
 
    int rest_ct = 0;
-   // don't pull debug into the if clause, need rest_ct to be set
    if (cmd_and_args) {
-      for (; cmd_and_args[rest_ct] != NULL; rest_ct++) {
-            DBGMSF(debug, "cmd_and_args[%d]: %s", rest_ct, cmd_and_args[rest_ct]);
-      }
+      for (; cmd_and_args[rest_ct] != NULL; rest_ct++);
    }
 
-   if (version_flag) {
-      const char * version = get_full_ddcutil_version();
-      const char * prefix = (output_level > DDCA_OL_TERSE) ? "ddcutil " : "";
-      printf("%s%s\n", prefix, version);
-      if (output_level >= DDCA_OL_VERBOSE)
-         report_ddcutil_build_info();
-      // if no command specified, include license in version information and terminate
-      if (rest_ct == 0) {
-         if (output_level > DDCA_OL_TERSE) {
-            puts("Copyright (C) 2015-2026 Sanford Rockowitz");
-            puts("License GPLv2: GNU GPL version 2 or later <http://gnu.org/licenses/gpl.html>");
-            puts("This is free software: you are free to change and redistribute it.");
-            puts("There is NO WARRANTY, to the extent permitted by law.");
-         }
-         exit(0);
-      }
-   }
+   handle_version_flag(&ctx, rest_ct);
+   parsing_ok &= validate_watch_loops(&ctx, errmsgs);
 
 #ifdef WATCH_DISPLAYS
-#ifdef USE_X11
-   if (xevent_watch_loop_millis_work <= 0) {
-      EMIT_PARSER_ERROR(errmsgs,
-            "--xevent-watch-loop-millisec not a positive number: %d", xevent_watch_loop_millis_work);
-      parsing_ok = false;
-   }
-   else
-      parsed_cmd->xevent_watch_loop_millisec = (uint16_t) xevent_watch_loop_millis_work;
+   parsed_cmd->xevent_watch_loop_millisec = (uint16_t) ctx.xevent_watch_loop_millis_work;
+   parsed_cmd->poll_watch_loop_millisec  = (uint16_t) ctx.poll_watch_loop_millis_work;
 #endif
 
-   if (poll_watch_loop_millis_work <= 0) {
-      EMIT_PARSER_ERROR(errmsgs,
-            "--poll-watch-loop-millisec not a positive number: %d", poll_watch_loop_millis_work);
-      parsing_ok = false;
-   }
-   else
-      parsed_cmd->poll_watch_loop_millisec = (uint16_t) poll_watch_loop_millis_work;
-#endif
+   parsing_ok &= validate_subcommand_presence(parser_mode, rest_ct, cmd_and_args, parsing_ok, errmsgs);
 
-   // All options processed.  Check for consistency, set defaults
-
-   if (parser_mode == MODE_LIBDDCUTIL && rest_ct > 0) {
-      EMIT_PARSER_ERROR(errmsgs, "Unrecognized: %s", cmd_and_args[0]);
-         parsing_ok = false;
-   }
-   else if (parsing_ok && parser_mode == MODE_DDCUTIL && rest_ct == 0) {
-      EMIT_PARSER_ERROR(errmsgs,  "No command specified");
-      parsing_ok = false;
-   }
-   if (parsing_ok && parser_mode == MODE_DDCUTIL) {
-      char * cmd = cmd_and_args[0];
-      if (debug)
-         printf("cmd=|%s|\n", cmd);
-      Cmd_Desc * cmdInfo = find_command(cmd);
-      if (debug)
-         printf("find_command() returned %p\n", cmdInfo);
-      if (cmdInfo == NULL) {
-         EMIT_PARSER_ERROR(errmsgs,  "Unrecognized ddcutil command: %s", cmd);
-         parsing_ok = false;
-      }
-      else {
-         if (debug)
-            show_cmd_desc(cmdInfo);
-         // process command args
-         parsed_cmd->cmd_id = cmdInfo->cmd_id;
-         // parsedCmd->argCt = cmdInfo->argct;
-         int min_arg_ct = cmdInfo->min_arg_ct;
-         int max_arg_ct = cmdInfo->max_arg_ct;
-         int argctr = 1;
-         while ( cmd_and_args[argctr] != NULL) {
-            if (argctr > max_arg_ct) {
-               EMIT_PARSER_ERROR(errmsgs,  "Too many arguments");
-               parsing_ok = false;
-               break;
-            }
-            parsed_cmd->args[argctr-1] = g_strdup(cmd_and_args[argctr]);
-            argctr++;
-         }
-         parsed_cmd->argct = argctr-1;
-         ntsa_free(cmd_and_args, true);
-
-         // no more arguments specified
-         if (argctr <= min_arg_ct) {
-            EMIT_PARSER_ERROR(errmsgs,  "Missing argument(s)");
-            parsing_ok = false;
-         }
-
-         if ( parsing_ok &&
-              (parsed_cmd->cmd_id == CMDID_VCPINFO ||
-               parsed_cmd->cmd_id == CMDID_GETVCP)
-            )
-         {
-            parsed_cmd->fref = parse_feature_ids_or_subset(
-                                  parsed_cmd->cmd_id,  parsed_cmd->args, parsed_cmd->argct);
-            if (!parsed_cmd->fref) {
-               parsing_ok = false;
-               char * feature_str = strjoin((const char **)parsed_cmd->args, parsed_cmd->argct, " ");
-               EMIT_PARSER_ERROR(errmsgs,  "Invalid feature code(s) or subset: %s", feature_str);
-               free(feature_str);
-            }
-         }
-
-         // Ignore option --notable for vcpinfo
-         if ( parsing_ok && parsed_cmd->cmd_id  == CMDID_VCPINFO) {
-            parsed_cmd->flags &= ~CMD_FLAG_NOTABLE;
-         }
-
-         if (parsing_ok && parsed_cmd->cmd_id == CMDID_DISCARD_CACHE)
-            parsing_ok &= parse_discard_args(parsed_cmd, errmsgs);
-
-         if (parsing_ok && parsed_cmd->cmd_id == CMDID_GETVCP
-                        && (parsed_cmd->flags & CMD_FLAG_WO_ONLY) ) {
-            fprintf(stdout, "Ignoring option --wo-only\n");
-            parsed_cmd->flags &= ~CMD_FLAG_WO_ONLY;
-         }
-
-         if (parsing_ok && parsed_cmd->cmd_id == CMDID_SETVCP)
-            parsing_ok &= parse_setvcp_args(parsed_cmd,errmsgs);
-
-         if (parsing_ok && !dsel_is_empty(parsed_cmd->dsel)) {
-            if (!(cmdInfo->supported_options & Option_Explicit_Display)) {
-               EMIT_PARSER_ERROR(errmsgs,  "%s does not support explicit display option\n", cmdInfo->cmd_name);
-               parsing_ok = false;
-            }
-         }
-
-
-#ifdef OUT
-         if (parsing_ok && !(parsed_cmd->cmd_id == CMDID_GETVCP || parsed_cmd->cmd_id == CMDID_SETVCP)) {
-            if (skip_ddc_checks_flag) {
-               EMIT_PARSER_ERROR(errmsgs, "Option --skip-ddc-checks valid only for getvcp or setvcp");
-               parsing_ok = false;
-            }
-         }
-         if (parsing_ok && skip_ddc_checks_flag && buswork < 0) {
-            EMIT_PARSER_ERROR(errmsgs, "Option --skip-ddc-checks valid only with option --bus");
-            parsing_ok = false;
-         }
-#endif
-      }  // recognized command
+   if (parsing_ok && parser_mode == MODE_DDCUTIL && rest_ct > 0) {
+      parsing_ok &= validate_subcommand_args(parsed_cmd, cmd_and_args, errmsgs);
+      ntsa_free(cmd_and_args, true);
    }
 
    parsing_ok &= validate_output_level(parsed_cmd);
 
-   DBGMSF(debug, "Calling g_option_context_free(), context=%p...", context);
    g_option_context_free(context);
 
-   if (debug || debug_parse_flag) {
-      DBGMSG("parsing_ok=%s", sbool(parsing_ok));
-      dbgrpt_parsed_cmd(parsed_cmd, 0);
+   if (!parsing_ok || ctx.parse_only) {
+      free_parsed_cmd(parsed_cmd);
+      return NULL;
    }
 
-   if (!parsing_ok) {
-      free_parsed_cmd(parsed_cmd);
-      parsed_cmd = NULL;
-   }
-   if (debug) {
-      DBGMSG("Before return: argc=%d", argc);
-      int ndx = 0;
-      for (; ndx < argc; ndx++) {
-         DBGMSG("argv[%d] = |%s|", ndx, argv[ndx]);
-      }
-   }
-
-   if (parse_only_flag && parsing_ok) {
-      free_parsed_cmd(parsed_cmd);
-      parsed_cmd = NULL;
-   }
-   DBGMSF(debug, "Returning: %p", parsed_cmd);
    return parsed_cmd;
 }
